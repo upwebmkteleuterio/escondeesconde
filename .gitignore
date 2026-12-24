@@ -4,3 +4,11 @@ lia-preview/app/
 lia-preview/index.html
 .vercel/
 .env*
+
+# Material de trabalho local
+/.local/
+/attachments/
+/library-files/
+/scratch/
+/shared/
+/escondeesconde-publicacao.*/

@@ -1705,7 +1705,7 @@ for(let i=0;i<32;i++){
                 const comando = joyInput.active ? null : horizontal + 3 * vertical;
 
                 const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
-                const targetHeading = seguimento.direcao(moveX, moveY, movendo, comando, controleManual);
+                const targetHeading = seguimento.direcao(moveX, moveY, movendo, comando, controleManual, nowSec);
                 if (salto.roll !== null) {
                     playerState.turnRate = 0;
                 } else if (!playerState.isGrounded) {
@@ -1794,7 +1794,7 @@ for(let i=0;i<32;i++){
                 // 6.3 ATUALIZAÇÃO DA CÂMERA (INÉRCIA ROTACIONAL UE5 + MOTION BLUR + SPRING-ARM)
                 // ============================================================================
                 if (movendo && actualSpeed > .15 && !controleManual) {
-                    seguimento.atualizar(dt, playerState.heading, playerState.isRunningMode);
+                    seguimento.atualizar(dt, playerState.heading, playerState.isRunningMode, nowSec);
                 }
                 const prevYaw = camConfig.yaw;
                 const prevPitch = camConfig.pitch;
