@@ -19,14 +19,19 @@ function criarTexturaAsfaltoBase(scene, nome) {
     return tex;
 }
 
-function criarSuperficieAndavel(quadras) {
+function criarSuperficieAndavel(quadras, superficiesExtras = []) {
     const alturaCalcada = 0.14;
     const inset = (q, x, z) => min(q.rx - abs(x - q.x), q.rz - abs(z - q.z));
     const floor = (x, z) => {
+        let y = 0;
         for (let i = 0; i < quadras.length; i++) {
-            if (inset(quadras[i], x, z) >= 0) return alturaCalcada;
+            if (inset(quadras[i], x, z) >= 0) { y = alturaCalcada; break; }
         }
-        return 0;
+        for (let i = 0; i < superficiesExtras.length; i++) {
+            const s = superficiesExtras[i];
+            if (inset(s, x, z) >= -0.04) y = max(y, s.topo);
+        }
+        return y;
     };
     floor.nearSteps = (x, z) => {
         for (let i = 0; i < quadras.length; i++) {
@@ -36,11 +41,16 @@ function criarSuperficieAndavel(quadras) {
         return false;
     };
     floor.guide = (x, z) => {
+        let y = 0;
         for (let i = 0; i < quadras.length; i++) {
             const f = clamp(0.5 + inset(quadras[i], x, z) / 0.45, 0, 1);
-            if (f > 0) return alturaCalcada * f;
+            if (f > 0) y = max(y, alturaCalcada * f);
         }
-        return 0;
+        for (let i = 0; i < superficiesExtras.length; i++) {
+            const s = superficiesExtras[i];
+            if (inset(s, x, z) >= -0.04) y = max(y, s.topo);
+        }
+        return y;
     };
     return floor;
 }
@@ -178,6 +188,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     const hCalcada = 0.14;
 
     const quadrasAndaveis = [];
+    const superficiesMob = [];
     const superficesSolo = [piso];
     const blocosCidade = []; // { x, z, malhas, ativo }
 
@@ -418,6 +429,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                 const blocoMob = criarBlocoMobiliario(scene, { cercas: specsCercas, bancos: specsBancos }, cacheMob, idBloco);
                 sombras?.registrar(blocoMob.malhasSombra, true);
                 for (const cCol of blocoMob.colisoes) buildingData.push(cCol);
+                superficiesMob.push(...blocoMob.superficies);
                 malhasBloco.push(...blocoMob.todasMalhas);
 
                 const blocoPost = postes.criarBlocoPostes(specsPostes, idBloco);
@@ -430,7 +442,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         }
     }
 
-    const floorHeight = criarSuperficieAndavel(quadrasAndaveis);
+    const floorHeight = criarSuperficieAndavel(quadrasAndaveis, superficiesMob);
 
     // Desliga quarteirões além da penumbra (Fog Culling por bloco sem cortar Sol, Lua ou Estrelas!)
     function atualizarPenumbra(pos, ehNoite) {

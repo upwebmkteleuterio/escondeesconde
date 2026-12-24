@@ -130,19 +130,12 @@ export function criarSistemaEscuridao(buildingData, dirLight, obterLuzPoste = nu
 
             if (registrarComoJogador) estado.nivelAtual = suavizado;
 
-            // À noite, becos ficam bem escuros; embaixo de um poste aceso, a Lia fica mais iluminada e levemente amarelada!
+            // À noite, becos ficam bem escuros; sob um poste aceso, a escuridão é reduzida e a luz real superior do poste ilumina a Lia naturalmente (sem ficar esbranquiçada).
             const reducaoMax = ehNoite ? 0.86 : 0.62;
-            const fatorLuz = Math.max(0.12, 1 - suavizado * estado.forca * reducaoMax) + luzPosteSuave * 0.45;
+            const fatorLuz = Math.max(0.12, 1 - suavizado * estado.forca * reducaoMax);
 
             for (const [mat, base] of bases.entries()) {
                 mat.directIntensity = base * fatorLuz;
-                if (mat.emissiveColor) {
-                    mat.emissiveColor.set(
-                        luzPosteSuave * 0.085,
-                        luzPosteSuave * 0.062,
-                        luzPosteSuave * 0.022
-                    );
-                }
             }
             return suavizado;
         };

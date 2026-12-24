@@ -728,6 +728,7 @@ function matte(hex){
                 lia.meshes[0].parent = playerVisual;
                 personalizarLia(lia.meshes)(coresJogador);
                 sombras.registrar(lia.meshes);
+                postes.registrarPersonagem(lia.meshes);
                 atualizarEscuridaoLia = escuridao.criarControladorPersonagem(lia.meshes, true);
                 const response = await fetch("personagens/lia-ual.json");
                 if (!response.ok) throw new Error("Clipes da Lia indisponíveis");
@@ -1981,22 +1982,33 @@ function matte(hex){
                     }
                 }
                 const playerRadius = .28;
+                let bloqueouX = false;
+                let bloqueouZ = false;
                 for (let i = 0; i < buildingData.length; i++) {
                     const b = buildingData[i];
+                    // Colisão respeita a altura: permite pular por cima ou subir em bancos, cercas vivas e muros baixos!
+                    const topo = (b.baseY || 0) + b.height;
+                    if (playerRoot.position.y >= topo - 0.14) continue;
                     const halfW = b.w * 0.5 + playerRadius;
                     const halfD = b.d * 0.5 + playerRadius;
                     if (Math.abs(nextX - b.x) < halfW && Math.abs(playerRoot.position.z - b.z) < halfD) {
-                        nextX = b.x + Math.sign(playerRoot.position.x - b.x) * halfW;
+                        const ladoX = Math.sign(playerRoot.position.x - b.x) || Math.sign(nextX - b.x) || 1;
+                        nextX = b.x + ladoX * halfW;
+                        bloqueouX = true;
                     }
                     if (Math.abs(nextX - b.x) < halfW && Math.abs(nextZ - b.z) < halfD) {
-                        nextZ = b.z + Math.sign(playerRoot.position.z - b.z) * halfD;
+                        const ladoZ = Math.sign(playerRoot.position.z - b.z) || Math.sign(nextZ - b.z) || 1;
+                        nextZ = b.z + ladoZ * halfD;
+                        bloqueouZ = true;
                     }
                 }
 
-                // Only the velocity that survives collision can carry over into a jump.
+                // Evita ricochete para trás ao encostar em um obstáculo no ar: apenas zera o eixo bloqueado.
                 if (dt > 0) {
-                    playerState.velocityX = (nextX - playerRoot.position.x) / dt;
-                    playerState.velocityZ = (nextZ - playerRoot.position.z) / dt;
+                    if (bloqueouX) playerState.velocityX = 0;
+                    else playerState.velocityX = (nextX - playerRoot.position.x) / dt;
+                    if (bloqueouZ) playerState.velocityZ = 0;
+                    else playerState.velocityZ = (nextZ - playerRoot.position.z) / dt;
                 }
                 const actualSpeed = Math.hypot(playerState.velocityX, playerState.velocityZ);
                 playerRoot.position.x = nextX;
@@ -2005,9 +2017,15 @@ function matte(hex){
 
                 const surface = floorHeight(nextX, nextZ);
                 if (playerState.isGrounded) {
-                    const moving = BABYLON.Scalar.Clamp(actualSpeed / .65, 0, 1);
-                    const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(nextX, nextZ), moving);
-                    playerRoot.position.y = BABYLON.Scalar.Lerp(playerRoot.position.y, guide, 1 - Math.exp(-dt * 20));
+                    if (playerRoot.position.y - surface > 0.22) {
+                        // Desce naturalmente com gravidade ao sair andando de cima de um banco ou cerca viva
+                        playerState.isGrounded = false;
+                        playerState.velocityY = 0;
+                    } else {
+                        const moving = BABYLON.Scalar.Clamp(actualSpeed / .65, 0, 1);
+                        const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(nextX, nextZ), moving);
+                        playerRoot.position.y = BABYLON.Scalar.Lerp(playerRoot.position.y, guide, 1 - Math.exp(-dt * 20));
+                    }
                 }
                 salto.update(dt);
 

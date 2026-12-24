@@ -108,8 +108,9 @@ export function criarBlocoMobiliario(scene, { cercas = [], bancos = [] }, cache,
     const listaMadeira = [];
     const listaFerro = [];
     const colisoes = [];
+    const superficies = [];
 
-    // 1) Divisórias de grama / cercas vivas retangulares (como no print da cidade)
+    // 1) Divisórias de grama / cercas vivas retangulares (puláveis e subíveis!)
     for (let i = 0; i < cercas.length; i++) {
         const c = cercas[i];
         const h = c.h || 0.42;
@@ -121,10 +122,11 @@ export function criarBlocoMobiliario(scene, { cercas = [], bancos = [] }, cache,
         }, scene);
         box.position.set(c.x, baseY + h * 0.5, c.z);
         listaCerca.push(box);
-        colisoes.push({ x: c.x, z: c.z, w: c.w, d: c.d, height: h });
+        colisoes.push({ x: c.x, z: c.z, w: c.w, d: c.d, baseY, height: h });
+        superficies.push({ x: c.x, z: c.z, rx: c.w * 0.5, rz: c.d * 0.5, topo: baseY + h });
     }
 
-    // 2) Bancos / cadeiras de praça estilizados (pés metálicos + assento e encosto de ripas)
+    // 2) Bancos / cadeiras de praça estilizados (pés metálicos + assento subível + encosto)
     for (let i = 0; i < bancos.length; i++) {
         const b = bancos[i];
         const baseY = b.y || 0;
@@ -158,7 +160,7 @@ export function criarBlocoMobiliario(scene, { cercas = [], bancos = [] }, cache,
             coletar(travessa, listaFerro);
         }
 
-        // 2 ripas do assento (madeira quente)
+        // 2 ripas do assento (madeira quente, topo em baseY + 0.49m)
         for (const sz of [0.13, -0.06]) {
             const ripa = MeshBuilder.CreateBox('b_ass', { width: larg, height: 0.055, depth: 0.16 }, scene);
             ripa.position.set(0, 0.46, sz);
@@ -175,15 +177,26 @@ export function criarBlocoMobiliario(scene, { cercas = [], bancos = [] }, cache,
 
         ancora.dispose();
 
-        // Colisão simples aproximada do banco
+        // Colisão na altura do assento (0.49m) + superfície reta subível onde o jogador pode ficar em pé!
         const cosA = Math.abs(Math.cos(rot));
         const sinA = Math.abs(Math.sin(rot));
+        const wCol = larg * cosA + 0.46 * sinA;
+        const dCol = larg * sinA + 0.46 * cosA;
+        const alturaAssento = 0.49;
         colisoes.push({
             x: b.x,
             z: b.z,
-            w: larg * cosA + 0.56 * sinA,
-            d: larg * sinA + 0.56 * cosA,
-            height: 0.86,
+            w: wCol,
+            d: dCol,
+            baseY,
+            height: alturaAssento,
+        });
+        superficies.push({
+            x: b.x,
+            z: b.z,
+            rx: wCol * 0.5,
+            rz: dCol * 0.5,
+            topo: baseY + alturaAssento,
         });
     }
 
@@ -207,5 +220,5 @@ export function criarBlocoMobiliario(scene, { cercas = [], bancos = [] }, cache,
     fecharGrupo(listaMadeira, 'bancos_madeira', cache.matMadeiraBanco);
     fecharGrupo(listaFerro, 'bancos_ferro', cache.matFerroBanco);
 
-    return { todasMalhas, malhasSombra, colisoes };
+    return { todasMalhas, malhasSombra, colisoes, superficies };
 }

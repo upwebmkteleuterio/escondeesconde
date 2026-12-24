@@ -219,24 +219,29 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     const escadaFloor = criarEscada(scene, matte, cameraObstacleMeshes);
     sombras?.registrar(cameraObstacleMeshes.filter(m => m.isVisible));
 
-    // Permite subir na calçada e no canteiro das árvores no Asset Zoo (0.14m), além da escada
+    // Permite subir na calçada, canteiro, bancos e cercas vivas no Asset Zoo
     const plataformasZoo = [
-        { x: -21.5, z: -0.5, rx: 4.5, rz: 2.2, h: 0.14 },
-        { x: -2.0, z: -10.5, rx: 16.0, rz: 2.4, h: 0.14 },
+        { x: -21.5, z: -0.5, rx: 4.5, rz: 2.2, h: 0.14, degrau: true },
+        { x: -2.0, z: -10.5, rx: 16.0, rz: 2.4, h: 0.14, degrau: true },
+        ...blocoMob.superficies.map(s => ({ x: s.x, z: s.z, rx: s.rx, rz: s.rz, h: s.topo, degrau: false })),
     ];
     const insetPlat = (p, x, z) => Math.min(p.rx - Math.abs(x - p.x), p.rz - Math.abs(z - p.z));
     const floorHeight = (x, z) => {
         let y = escadaFloor(x, z);
-        for (const p of plataformasZoo) if (insetPlat(p, x, z) >= 0) y = Math.max(y, p.h);
+        for (const p of plataformasZoo) if (insetPlat(p, x, z) >= -0.04) y = Math.max(y, p.h);
         return y;
     };
     floorHeight.nearSteps = (x, z) => escadaFloor.nearSteps(x, z)
-        || plataformasZoo.some(p => { const d = insetPlat(p, x, z); return d > -0.45 && d < 0.45; });
+        || plataformasZoo.some(p => { if (!p.degrau) return false; const d = insetPlat(p, x, z); return d > -0.45 && d < 0.45; });
     floorHeight.guide = (x, z) => {
         let y = escadaFloor.guide(x, z);
         for (const p of plataformasZoo) {
-            const f = BABYLON.Scalar.Clamp(0.5 + insetPlat(p, x, z) / 0.45, 0, 1);
-            if (f > 0) y = Math.max(y, p.h * f);
+            if (p.degrau) {
+                const f = BABYLON.Scalar.Clamp(0.5 + insetPlat(p, x, z) / 0.45, 0, 1);
+                if (f > 0) y = Math.max(y, p.h * f);
+            } else if (insetPlat(p, x, z) >= -0.04) {
+                y = Math.max(y, p.h);
+            }
         }
         return y;
     };
