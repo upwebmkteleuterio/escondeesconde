@@ -934,7 +934,6 @@ for(let i=0;i<32;i++){
                 collisionMargin: 0.45,     // Folga da parede para não entrar na textura do prédio
                 smoothTarget: new BABYLON.Vector3(0, 1.65, -4), // Ponto suavizado com Ease-Out
                 lookAheadOffset: new BABYLON.Vector3(0, 0, 0),  // Deslocamento suave na direção da curva
-                lastManualLookTime: -Infinity // Última rotação pedida pelo mouse ou toque
             };
 
             // ============================================================================
@@ -1170,10 +1169,10 @@ for(let i=0;i<32;i++){
                     lookInput.lastY = e.clientY;
 
                     if (!dx && !dy) return;
+                    seguimento.registrarOlhar(performance.now() * 0.001);
                     camConfig.targetYaw += dx * 0.0085;
                     // Permite descer a câmera até -0.55 rad (rente ao chão para olhar para cima!)
                     camConfig.targetPitch = Math.max(-0.55, Math.min(1.18, camConfig.targetPitch + dy * 0.0065));
-                    camConfig.lastManualLookTime = performance.now() * 0.001;
                 }
             });
 
@@ -1187,9 +1186,9 @@ for(let i=0;i<32;i++){
             });
             document.addEventListener("mousemove", (event) => {
                 if (document.pointerLockElement !== canvas || (!event.movementX && !event.movementY)) return;
+                seguimento.registrarOlhar(performance.now() * 0.001);
                 camConfig.targetYaw += event.movementX * 0.0085;
                 camConfig.targetPitch = Math.max(-0.55, Math.min(1.18, camConfig.targetPitch + event.movementY * 0.0065));
-                camConfig.lastManualLookTime = performance.now() * 0.001;
             });
 
             function releasePointer(e) {
@@ -1201,6 +1200,9 @@ for(let i=0;i<32;i++){
                     joystickStick.style.transform = "translate(0px, 0px)";
                 }
                 if (lookInput.active && e.pointerId === lookInput.pointerId) {
+                    if (e.pointerId !== playerState.sprintPointerId) {
+                        seguimento.registrarOlhar(performance.now() * 0.001);
+                    }
                     lookInput.active = false;
                     lookInput.pointerId = null;
                 }
@@ -1702,10 +1704,9 @@ for(let i=0;i<32;i++){
                 const movendo = inputMag > .08;
                 const olharDedicado = lookInput.active && lookInput.pointerId !== playerState.sprintPointerId;
                 const controleManual = seguimento.temControleManual(nowSec, olharDedicado);
-                const comando = joyInput.active ? null : horizontal + 3 * vertical;
 
                 const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
-                const targetHeading = seguimento.direcao(moveX, moveY, movendo, comando, controleManual, nowSec);
+                const targetHeading = seguimento.direcao(moveX, moveY);
                 if (salto.roll !== null) {
                     playerState.turnRate = 0;
                 } else if (!playerState.isGrounded) {
@@ -1793,9 +1794,8 @@ for(let i=0;i<32;i++){
                 // ============================================================================
                 // 6.3 ATUALIZAÇÃO DA CÂMERA (INÉRCIA ROTACIONAL UE5 + MOTION BLUR + SPRING-ARM)
                 // ============================================================================
-                if (movendo && actualSpeed > .15 && !controleManual) {
-                    seguimento.atualizar(dt, playerState.heading, playerState.isRunningMode, nowSec);
-                }
+                seguimento.atualizar(dt, playerState.heading, moveX, moveY,
+                    movendo && actualSpeed > .15 && salto.roll === null, controleManual);
                 const prevYaw = camConfig.yaw;
                 const prevPitch = camConfig.pitch;
 

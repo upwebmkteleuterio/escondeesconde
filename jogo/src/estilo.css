@@ -7,10 +7,30 @@ button:focus-visible, a:focus-visible { outline: 2px solid #367384; outline-offs
 #root { height: 100dvh; display: flex; flex-direction: column; }
 .barra { flex: none; position: relative; z-index: 2; padding: 7px 14px; background: #f6f3eb; border-bottom: 1px solid #23394120; }
 .botao-menu { padding: 6px 11px; border-radius: 8px; background: transparent; border: 1px solid #23394148; color: inherit; }
-.botao-menu span { display: inline-block; width: 1.15em; }
+.botao-menu [aria-hidden] { display: inline-block; width: 1.15em; }
 nav { position: absolute; top: calc(100% + 6px); left: 14px; width: 170px; padding: 6px; background: #233941; border-radius: 9px; box-shadow: 0 12px 32px #14212b38; }
 nav a { display: block; padding: 10px; border-radius: 6px; text-decoration: none; color: #fff9ec; }
 nav a:hover, nav a[aria-current] { background: #ffffff24; }
+.fundo-menu { position: fixed; inset: 0; z-index: 2; }
+.menu-flutuante {
+    position: fixed;
+    left: 50%;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 3;
+    color: #f8fbff;
+}
+.menu-flutuante .botao-menu {
+    min-height: 44px;
+    min-width: 44px;
+    background: #0f172ae8;
+    border-color: #94a3b86b;
+    box-shadow: 0 4px 14px #08122355;
+}
+.menu-flutuante nav { top: auto; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); }
+@media (max-width: 365px) {
+    .menu-flutuante .texto-menu { display: none; }
+}
 .selecao { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(295px, 330px); align-items: center; gap: 30px; width: min(1110px, 100%); margin: auto; padding: 16px 28px; overflow: auto; }
 .previa { position: relative; height: min(740px, calc(100dvh - 88px)); min-height: 280px; background: radial-gradient(ellipse at center, #fffdf5, #f6f3eb 70%); }
 .previa canvas { width: 100%; height: 100%; display: block; touch-action: none; }

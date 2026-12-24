@@ -1,63 +1,54 @@
-const intervaloManual = .55;
-const pausaNaMudanca = .18;
-const anguloParaNovaDirecao = 14 * Math.PI / 180;
-const toleranciaDoJoystick = 4 * Math.PI / 180;
-const limiteAngular = Math.PI;
+const pausaDepoisDoOlhar = 1.35;
+const limiteLateral = 16 * Math.PI / 180;
+const limiteFrontal = 48 * Math.PI / 180;
 
 export function criarSeguimento(camera, diferencaAngular) {
-    let referencia = camera.yaw;
-    let comandoAnterior = null;
-    let emMovimento = false;
-    let anguloDoComando = 0;
-    let aguardarAte = -Infinity;
+    let giroAutomatico = false;
+    let ultimoOlhar = -Infinity;
 
-    function resetar() {
-        referencia = camera.yaw;
-        comandoAnterior = null;
-        emMovimento = false;
-        aguardarAte = -Infinity;
-        camera.lastManualLookTime = -Infinity;
+    function cancelarGiroAutomatico() {
+        if (!giroAutomatico) return;
+        camera.targetYaw = camera.yaw;
+        giroAutomatico = false;
     }
 
-    function direcao(x, y, movimento, comando, controleManual, agora) {
-        const angulo = Math.atan2(x, y);
-        const analogico = comando === null;
-        const mudanca = Math.abs(diferencaAngular(anguloDoComando, angulo));
-        const novaEntrada = !emMovimento || comando !== comandoAnterior;
+    function resetar() {
+        giroAutomatico = false;
+        ultimoOlhar = -Infinity;
+    }
 
-        if (!movimento || controleManual) {
-            referencia = camera.yaw;
-            anguloDoComando = angulo;
-            aguardarAte = -Infinity;
-        } else if (novaEntrada || (analogico && agora >= aguardarAte && mudanca >= anguloParaNovaDirecao)) {
-            // Uma nova direção usa a vista atual como referência. Ao girar
-            // automaticamente, a câmera não altera a trajetória já escolhida.
-            referencia = camera.yaw;
-            anguloDoComando = angulo;
-            aguardarAte = agora + pausaNaMudanca;
-            camera.targetYaw = camera.yaw;
-        } else if (analogico && agora < aguardarAte && mudanca >= toleranciaDoJoystick) {
-            // Durante uma curva contínua, espere o polegar estabilizar.
-            anguloDoComando = angulo;
-            aguardarAte = agora + pausaNaMudanca;
-        }
-
-        emMovimento = movimento;
-        comandoAnterior = comando;
-        return referencia + angulo;
+    function registrarOlhar(agora) {
+        cancelarGiroAutomatico();
+        ultimoOlhar = agora;
     }
 
     function temControleManual(agora, arrastando) {
-        return arrastando || agora - camera.lastManualLookTime < intervaloManual;
+        if (arrastando) registrarOlhar(agora);
+        return agora - ultimoOlhar < pausaDepoisDoOlhar;
     }
 
-    function atualizar(dt, direcaoLia, correndo, agora) {
-        if (agora < aguardarAte) return;
-        const taxa = camera.curveAutoAlignStrength * (correndo ? 2.1 : 1.5);
+    function direcao(x, y) {
+        return camera.yaw + Math.atan2(x, y);
+    }
+
+    function atualizar(dt, direcaoLia, x, y, ativo, controleManual) {
+        const frontal = y / (Math.hypot(x, y) || 1);
+        if (!ativo || controleManual || frontal < -.15 || camera.curveAutoAlignStrength <= 0) {
+            cancelarGiroAutomatico();
+            return;
+        }
+
+        // A direção segue a câmera atual. Limitar o giro lateral mantém o arco
+        // aberto. Frente e diagonais à frente recebem mais assistência.
+        const pesoFrontal = Math.max(0, frontal);
+        const taxa = camera.curveAutoAlignStrength * (.16 + .85 * pesoFrontal);
+        const limite = limiteLateral + (limiteFrontal - limiteLateral) * pesoFrontal;
         const erro = diferencaAngular(camera.targetYaw, direcaoLia);
+        if (pesoFrontal < .15 && erro*x < 0) return;
         const passo = erro * -Math.expm1(-taxa * dt);
-        camera.targetYaw += Math.max(-limiteAngular * dt, Math.min(limiteAngular * dt, passo));
+        camera.targetYaw += Math.max(-limite * dt, Math.min(limite * dt, passo));
+        giroAutomatico = true;
     }
 
-    return { resetar, direcao, temControleManual, atualizar };
+    return { resetar, registrarOlhar, direcao, temControleManual, atualizar };
 }
