@@ -4,7 +4,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 export default function Menu() {
     const [aberto, abrir] = useState(false);
     const local = useLocation();
-    const flutuante = local.pathname === "/playground";
+    const flutuante = local.pathname === "/playground" || local.pathname === "/cidade" || local.pathname === "/zoo";
     const area = useRef(null);
     const botao = useRef(null);
 
@@ -30,7 +30,9 @@ export default function Menu() {
                 onClick={() => abrir(!aberto)}><span aria-hidden="true">{aberto ? '×' : '☰'}</span> <span className="texto-menu">Menu</span></button>
             <nav id="navegacao" aria-label="Navegação principal" hidden={!aberto}>
                 <NavLink to="/" end onClick={() => abrir(false)}>Personagem</NavLink>
+                <NavLink to="/cidade" onClick={() => abrir(false)}>Fase Cidade</NavLink>
                 <NavLink to="/playground" onClick={() => abrir(false)}>Playground</NavLink>
+                <NavLink to="/zoo" onClick={() => abrir(false)}>Asset Zoo</NavLink>
             </nav>
         </header>
     </>;

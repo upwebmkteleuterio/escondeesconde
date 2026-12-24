@@ -567,6 +567,9 @@
         import { criarPrediosPlayground } from './cenario/predios.js';
         import { criarSistemaClima } from './cenario/clima.js';
         import { criarSistemaEscuridao } from './cenario/escuridao.js';
+        import { criarSistemaPostes } from './cenario/postes.js';
+        import { criarFaseCidade } from './cenario/cidade.js';
+        import { criarAssetZoo } from './cenario/zoo.js';
         import { lerCores, personalizarLia } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
         import { lerAnalogico } from './controles/analogico.js';
@@ -647,53 +650,75 @@ function matte(hex){
   material.diffuseColor.scaleInPlace(.51)
   return material
 }
-const asfalto = criarAsfalto(scene);
-sombras.registrar(asfalto, false);
-const plazaRadius = 15;
-const gardenRadius = plazaRadius + 2.5;
-const grass=matte('#86ad80')
-const wood=matte('#84634b')
-const leaves=['#538a75','#83a35f','#538477','#e7a755'].map(matte)
-for(let i=0;i<32;i++){
-  const angle=i*Math.PI/16
-  const x=gardenRadius*Math.sin(angle),z=gardenRadius*Math.cos(angle)
-  const bed=BABYLON.MeshBuilder.CreateCylinder('Jardim',{height:.25,diameter:4.3,tessellation:12},scene)
-  bed.position.set(x,0,z)
-  bed.material=grass
-  sombras.registrar([bed],false)
-  const trunk=BABYLON.MeshBuilder.CreateCylinder('Tronco',{height:1.7,diameter:.23,tessellation:7},scene)
-  cameraObstacleMeshes.push(trunk)
-  trunk.material=wood
-  trunk.position.set(x,.8,z)
-  const tree=BABYLON.MeshBuilder.CreateIcoSphere('Copa',{radius:1,subdivisions:2,flat:true},scene)
-  tree.position.set(x,2.1+.4*Math.cos(i*7),z)
-  tree.scaling.y=1.2+.5*Math.cos(i*7)
-  cameraObstacleMeshes.push(tree)
-  tree.material=leaves[i%4]
-}
+            const modoCena = new URLSearchParams(window.location.search).get('modo') || 'playground';
+            const postes = criarSistemaPostes(scene);
+            const plazaRadius = 15;
+            let asfalto, floorHeight, limitesMundo, atualizarPenumbra;
+            let spawnX = 0, spawnZ = -4;
 
-            const wall = BABYLON.MeshBuilder.CreateBox("muroTeste", { width: 3, height: 2.2, depth: .34 }, scene);
-            wall.position.set(-5, 1.1, 3);
-            wall.material = matte("#aaa28c");
-            cameraObstacleMeshes.push(wall);
-            buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
-            criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras });
-            const clima = criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes });
-            const escuridao = criarSistemaEscuridao(buildingData, dirLight);
-            const oclusao = criarOclusaoDoPiso(scene, buildingData);
-            oclusao.registrar(asfalto);
-            const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
-            sombras.registrar(cameraObstacleMeshes.filter(m => m.isVisible));
-            // Copas facetadas (flat-shaded) projetam sombra no chão, mas não recebem auto-sombra p/ evitar pontilhados.
-            for (const m of cameraObstacleMeshes) {
-                if (m.name === 'Copa') m.receiveShadows = false;
+            if (modoCena === 'cidade') {
+                const fase = criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, sombras, postes });
+                asfalto = fase.asfalto;
+                floorHeight = fase.floorHeight;
+                limitesMundo = fase.limites;
+                atualizarPenumbra = fase.atualizarPenumbra;
+                spawnX = fase.spawn.x;
+                spawnZ = fase.spawn.z;
+            } else if (modoCena === 'zoo') {
+                const zoo = criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombras, postes, matte });
+                asfalto = zoo.asfalto;
+                floorHeight = zoo.floorHeight;
+                limitesMundo = zoo.limites;
+                spawnX = zoo.spawn.x;
+                spawnZ = zoo.spawn.z;
+            } else {
+                asfalto = criarAsfalto(scene);
+                sombras.registrar(asfalto, false);
+                const gardenRadius = plazaRadius + 2.5;
+                const grass = matte('#86ad80');
+                const wood = matte('#84634b');
+                const leaves = ['#538a75','#83a35f','#538477','#e7a755'].map(matte);
+                for (let i = 0; i < 32; i++) {
+                    const angle = i * Math.PI / 16;
+                    const x = gardenRadius * Math.sin(angle), z = gardenRadius * Math.cos(angle);
+                    const bed = BABYLON.MeshBuilder.CreateCylinder('Jardim', { height: .25, diameter: 4.3, tessellation: 12 }, scene);
+                    bed.position.set(x, 0, z);
+                    bed.material = grass;
+                    sombras.registrar([bed], false);
+                    const trunk = BABYLON.MeshBuilder.CreateCylinder('Tronco', { height: 1.7, diameter: .23, tessellation: 7 }, scene);
+                    cameraObstacleMeshes.push(trunk);
+                    trunk.material = wood;
+                    trunk.position.set(x, .8, z);
+                    const tree = BABYLON.MeshBuilder.CreateIcoSphere('Copa', { radius: 1, subdivisions: 2, flat: true }, scene);
+                    tree.position.set(x, 2.1 + .4 * Math.cos(i * 7), z);
+                    tree.scaling.y = 1.2 + .5 * Math.cos(i * 7);
+                    cameraObstacleMeshes.push(tree);
+                    tree.material = leaves[i % 4];
+                }
+                const wall = BABYLON.MeshBuilder.CreateBox("muroTeste", { width: 3, height: 2.2, depth: .34 }, scene);
+                wall.position.set(-5, 1.1, 3);
+                wall.material = matte("#aaa28c");
+                cameraObstacleMeshes.push(wall);
+                buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
+                criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras });
+                floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
+                sombras.registrar(cameraObstacleMeshes.filter(m => m.isVisible));
+                for (const m of cameraObstacleMeshes) {
+                    if (m.name === 'Copa') m.receiveShadows = false;
+                }
+                limitesMundo = { tipo: 'circulo', raio: plazaRadius };
             }
+
+            const clima = criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes });
+            const escuridao = criarSistemaEscuridao(buildingData, dirLight, postes.obterIluminacao);
+            const oclusao = criarOclusaoDoPiso(scene, buildingData);
+            if (modoCena === 'playground') oclusao.registrar(asfalto);
             const limitarCamera = criarAnticolisao(cameraObstacleMeshes);
             const ancoraCamera = new BABYLON.Vector3();
             const deslocamentoAlvo = new BABYLON.Vector3();
 
             const playerRoot = new BABYLON.TransformNode("playerRoot", scene);
-            playerRoot.position.set(0, 0, -4);
+            playerRoot.position.set(spawnX, floorHeight(spawnX, spawnZ), spawnZ);
             const playerVisual = new BABYLON.TransformNode("playerVisual", scene);
             playerVisual.parent = playerRoot;
             let poseLia, clipesLia, atualizarEscuridaoLia;
@@ -1945,10 +1970,15 @@ for(let i=0;i<32;i++){
                 let nextZ = playerRoot.position.z + playerState.velocityZ * dt;
 
 
-                const proposedRadius = Math.hypot(nextX, nextZ);
-                if (proposedRadius > plazaRadius) {
-                    nextX *= plazaRadius / proposedRadius;
-                    nextZ *= plazaRadius / proposedRadius;
+                if (limitesMundo.tipo === 'retangulo') {
+                    nextX = BABYLON.Scalar.Clamp(nextX, -limitesMundo.xMax, limitesMundo.xMax);
+                    nextZ = BABYLON.Scalar.Clamp(nextZ, -limitesMundo.zMax, limitesMundo.zMax);
+                } else {
+                    const proposedRadius = Math.hypot(nextX, nextZ);
+                    if (proposedRadius > limitesMundo.raio) {
+                        nextX *= limitesMundo.raio / proposedRadius;
+                        nextZ *= limitesMundo.raio / proposedRadius;
+                    }
                 }
                 const playerRadius = .28;
                 for (let i = 0; i < buildingData.length; i++) {
@@ -1986,6 +2016,8 @@ for(let i=0;i<32;i++){
                 poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02, salto.numeroPulos);
 
                 const ehNoite = clima.modo === 'noite';
+                postes.atualizar(playerRoot.position, ehNoite);
+                atualizarPenumbra?.(playerRoot.position, ehNoite);
                 if (npcEnabled) updateNpc(dt, nowSec);
                 multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite);
                 sombras.atualizar(playerRoot.position);

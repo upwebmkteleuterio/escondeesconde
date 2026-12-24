@@ -586,10 +586,7 @@ export function criarBlocoPredios(scene, specs, cacheTemas) {
     return { colisores, dadosPredios, malhasComSombra, todasMalhas };
 }
 
-/**
- * Cria os prédios de teste no playground (4 grafite + 3 brancos), todos mesclados por material.
- */
-export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras }) {
+export function criarCachePredios(scene) {
     const glowMat = criarMaterialGlowCompartilhado(scene);
     const cacheTemas = {};
     for (const tema of ['escuro', 'branco']) {
@@ -602,6 +599,14 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
             cobertura: criarMateriaisCobertura(scene, tema, glowMat),
         };
     }
+    return cacheTemas;
+}
+
+/**
+ * Cria os prédios de teste no playground (4 grafite + 3 brancos), todos mesclados por material.
+ */
+export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras }) {
+    const cacheTemas = criarCachePredios(scene);
 
     // === PRÉDIOS ESCUROS (GRAFITE) ===
     const specMusica = {

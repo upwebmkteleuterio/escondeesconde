@@ -41,7 +41,9 @@ export default function Personagem({ cores, alterarCores }) {
                 </div>
             </fieldset>)}
             <button type="button" className="restaurar" onClick={() => alterarCores({ ...coresPadrao })}>Restaurar cores</button>
-            <Link className="acao" to="/playground">Ir para o playground <span aria-hidden="true">→</span></Link>
+            <Link className="acao" to="/cidade">Entrar na Fase Cidade <span aria-hidden="true">→</span></Link>
+            <Link className="acao" to="/playground">Ir para o Playground <span aria-hidden="true">→</span></Link>
+            <Link className="acao" to="/zoo">Abrir Asset Zoo (Elementos) <span aria-hidden="true">→</span></Link>
         </section>
     </main>;
 }

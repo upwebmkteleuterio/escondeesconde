@@ -71,7 +71,7 @@ function medirConfinamentoBeco(px, pz, alcance, buildingData) {
     return Math.min(1, oclusao);
 }
 
-export function criarSistemaEscuridao(buildingData, dirLight) {
+export function criarSistemaEscuridao(buildingData, dirLight, obterLuzPoste = null) {
     const estado = {
         ativo: true,
         forca: 0.75,      // 0..1 (intensidade do escurecimento em becos/sombras)
@@ -89,7 +89,13 @@ export function criarSistemaEscuridao(buildingData, dirLight) {
         const naSombra = estaNaSombraSolar(pos.x, pos.y + 1.0, pos.z, dirParaLuz, buildingData) ? 1 : 0;
 
         // Sombra aberta contribui um pouco; beco fechado + sombra chega perto de 100%
-        const combinado = Math.min(1, beco * 0.78 + naSombra * (ehNoite ? 0.34 : 0.26) + beco * naSombra * 0.25);
+        let combinado = Math.min(1, beco * 0.78 + naSombra * (ehNoite ? 0.34 : 0.26) + beco * naSombra * 0.25);
+
+        // À noite, estar debaixo de um poste aceso reduz a escuridão sobre o personagem
+        if (ehNoite && obterLuzPoste) {
+            const luzPoste = obterLuzPoste(pos.x, pos.z, true);
+            combinado *= Math.max(0.08, 1 - luzPoste * 0.92);
+        }
         return combinado;
     }
 

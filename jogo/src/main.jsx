@@ -19,7 +19,9 @@ function App() {
         <Suspense fallback={<p className="espera" role="status">Carregando…</p>}>
             <Routes>
                 <Route path="/" element={<Personagem cores={cores} alterarCores={alterarCores} />} />
-                <Route path="/playground" element={<Playground />} />
+                <Route path="/cidade" element={<Playground modo="cidade" />} />
+                <Route path="/playground" element={<Playground modo="playground" />} />
+                <Route path="/zoo" element={<Playground modo="zoo" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
         </Suspense>
