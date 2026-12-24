@@ -196,6 +196,10 @@
                     <span>Filtros</span>
                 </button>
                 <button id="toggleBotsBtn" type="button" aria-pressed="false" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200 aria-pressed:text-emerald-300">Bots: 0</button>
+                <button id="toggleSkyPanelBtn" type="button" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-amber-200 hover:bg-amber-500/20 active:scale-95 transition flex items-center gap-1">
+                    <span id="skyBtnIcon">☀️</span>
+                    <span id="skyBtnLabel">Céu</span>
+                </button>
                 <button id="toggleDayShadowsBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Sombras: ligadas</button>
                 <button id="toggleMotionBlurBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Blur: ligado</button>
                 <button id="toggleRunPanelBtn" class="glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200">Corrida</button>
@@ -203,6 +207,76 @@
                     <span>🎥</span>
                     <span>Lente UE5</span>
                 </button>
+            </div>
+
+            <!-- PAINEL DE CÉU (DIA / NOITE, SOL + LENS FLARE E ESCURECIMENTO REAL EM BECOS) -->
+            <div id="skySettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
+                <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">☀️ Céu, Noite &amp; Becos</span>
+                    <span id="skyModeTag" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200">Dia</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <button id="skyModeDayBtn" type="button" class="py-1.5 rounded-xl bg-amber-500/30 border border-amber-400/60 text-white font-semibold">
+                        ☀️ Dia
+                    </button>
+                    <button id="skyModeNightBtn" type="button" class="py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium">
+                        🌙 Noite
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-between pt-0.5">
+                    <span class="text-[11px] text-slate-200">✨ Lens Flare do Sol</span>
+                    <button id="toggleLensFlareBtn" type="button" aria-pressed="true" class="px-2.5 py-1 rounded-lg bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-semibold">
+                        ATIVO
+                    </button>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Escuridão da Noite</span>
+                        <span id="nightIntensityLabel" class="font-mono text-indigo-300">75%</span>
+                    </div>
+                    <input id="nightIntensitySlider" type="range" min="10" max="100" step="5" value="75">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Dessaturação Noturna</span>
+                        <span id="nightDesatLabel" class="font-mono text-indigo-300">48%</span>
+                    </div>
+                    <input id="nightDesatSlider" type="range" min="0" max="85" step="5" value="48">
+                </div>
+
+                <div class="border-t border-white/10 pt-2 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-sky-300">🕶️ Escurecimento em Becos</span>
+                        <span id="alleyDarknessBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-sky-200">0%</span>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] text-slate-200">Sombra real no personagem</span>
+                        <button id="toggleAlleyDarkBtn" type="button" aria-pressed="true" class="px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold">
+                            ATIVO
+                        </button>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-200">Força do Escurecimento</span>
+                            <span id="alleyStrengthLabel" class="font-mono text-sky-300">75%</span>
+                        </div>
+                        <input id="alleyStrengthSlider" type="range" min="0" max="100" step="5" value="75">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-200">Alcance do Beco (Raio)</span>
+                            <span id="alleyRangeLabel" class="font-mono text-sky-300">3.6m</span>
+                        </div>
+                        <input id="alleyRangeSlider" type="range" min="1.2" max="7.0" step="0.2" value="3.6">
+                    </div>
+                </div>
             </div>
 
             <!-- NOVO PAINEL: CAPACIDADE DE OUVIR (VER O SOM EM 3D + SOMBRA E GRADE ATRAVÉS DA PAREDE) -->
@@ -491,6 +565,8 @@
         import { criarCeuComNuvens } from './cenario/nuvens.js';
         import { criarAsfalto } from './cenario/asfalto.js';
         import { criarPrediosPlayground } from './cenario/predios.js';
+        import { criarSistemaClima } from './cenario/clima.js';
+        import { criarSistemaEscuridao } from './cenario/escuridao.js';
         import { lerCores, personalizarLia } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
         import { lerAnalogico } from './controles/analogico.js';
@@ -602,6 +678,8 @@ for(let i=0;i<32;i++){
             cameraObstacleMeshes.push(wall);
             buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
             criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras });
+            const clima = criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes });
+            const escuridao = criarSistemaEscuridao(buildingData, dirLight);
             const oclusao = criarOclusaoDoPiso(scene, buildingData);
             oclusao.registrar(asfalto);
             const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
@@ -614,13 +692,14 @@ for(let i=0;i<32;i++){
             playerRoot.position.set(0, 0, -4);
             const playerVisual = new BABYLON.TransformNode("playerVisual", scene);
             playerVisual.parent = playerRoot;
-            let poseLia, clipesLia;
+            let poseLia, clipesLia, atualizarEscuridaoLia;
             const coresJogador = lerCores();
             try {
                 const lia = await BABYLON.SceneLoader.ImportMeshAsync("", "personagens/", "Lia.glb", scene);
                 lia.meshes[0].parent = playerVisual;
                 personalizarLia(lia.meshes)(coresJogador);
                 sombras.registrar(lia.meshes);
+                atualizarEscuridaoLia = escuridao.criarControladorPersonagem(lia.meshes, true);
                 const response = await fetch("personagens/lia-ual.json");
                 if (!response.ok) throw new Error("Clipes da Lia indisponíveis");
                 clipesLia = await response.json();
@@ -634,7 +713,7 @@ for(let i=0;i<32;i++){
                 return;
             }
 
-            const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras, buildingData);
+            const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras, buildingData, escuridao);
             const toggleBotsBtn = document.getElementById("toggleBotsBtn");
             toggleBotsBtn.addEventListener("click", async () => {
                 if (toggleBotsBtn.getAttribute("aria-pressed") === "true") {
@@ -1031,9 +1110,31 @@ for(let i=0;i<32;i++){
                 uniform vec2 playerScreenPos;  // Posição do personagem na tela (geralmente centro)
                 uniform vec2 soundScreenPos;   // Coordenada 3D->2D na tela de onde o som do NPC está vindo!
                 uniform float soundPower;      // Intensidade da onda sonora (0 = silêncio, >0 = passos audíveis)
+                uniform float nightDesat;      // Dessaturação noturna (visão escotópica)
+                uniform float nightVignette;   // Penumbra / vinheta noturna + beco
+                uniform float nightGrade;      // Tom frio e contraste noturno
 
                 float randGrain(vec2 co) {
                     return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+                }
+
+                vec3 aplicarClimaNoturno(vec3 col, vec2 uv) {
+                    if (nightDesat > 0.001) {
+                        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+                        col = mix(col, vec3(luma), nightDesat);
+                    }
+                    if (nightGrade > 0.001) {
+                        // Puxa sombras para um azul noturno frio e aprofunda a penumbra
+                        col = pow(max(col, vec3(0.0)), vec3(1.0 + nightGrade * 0.24));
+                        col *= mix(vec3(1.0), vec3(0.84, 0.90, 1.06), nightGrade * 0.7);
+                    }
+                    if (nightVignette > 0.001) {
+                        vec2 c = (uv - vec2(0.5)) * vec2(1.15, 1.0);
+                        float d = length(c);
+                        float vig = 1.0 - smoothstep(0.22, 0.88, d) * nightVignette;
+                        col *= max(0.18, vig);
+                    }
+                    return col;
                 }
 
                 void main(void) {
@@ -1084,6 +1185,7 @@ for(let i=0;i<32;i++){
                         vec4 cleanCol = texture2D(textureSampler, clamp(baseUV, vec2(0.002), vec2(0.998)));
                         // Leve brilho ciano-acústico na crista da onda de distorção sonora no chão/ar
                         cleanCol.rgb += vec3(0.08, 0.22, 0.32) * acousticHighlight * 0.35;
+                        cleanCol.rgb = aplicarClimaNoturno(cleanCol.rgb, baseUV);
                         gl_FragColor = cleanCol;
                         return;
                     }
@@ -1136,6 +1238,7 @@ for(let i=0;i<32;i++){
                         finalColor.r *= (1.0 + 0.04 * chromaStrength);
                     }
 
+                    finalColor.rgb = aplicarClimaNoturno(finalColor.rgb, baseUV);
                     gl_FragColor = finalColor;
                 }
             `;
@@ -1151,7 +1254,7 @@ for(let i=0;i<32;i++){
             const ue5PostProcess = new BABYLON.PostProcess(
                 "ue5CineBlur",
                 "ue5CineBlur",
-                ["blurVector", "defocusAmount", "chromaStrength", "filterMode", "timeSec", "playerScreenPos", "soundScreenPos", "soundPower"],
+                ["blurVector", "defocusAmount", "chromaStrength", "filterMode", "timeSec", "playerScreenPos", "soundScreenPos", "soundPower", "nightDesat", "nightVignette", "nightGrade"],
                 null,
                 1.0,
                 camera,
@@ -1164,13 +1267,19 @@ for(let i=0;i<32;i++){
             new BABYLON.FxaaPostProcess('Suavização FXAA',1,camera);
             let cineAtivo = true;
             function atualizarPosProcesso() {
-                const precisaDeCine = motionBlurAtivo || camConfig.filterMode >= 3 || camConfig.soundDistortPower > .001;
+                const ehNoite = clima.modo === 'noite';
+                const gradeClima = clima.obterPosProcesso();
+                const vinhetaTotal = Math.min(0.85, gradeClima.vinheta + escuridao.obterVinhetaBeco(ehNoite));
+                const precisaDeCine = motionBlurAtivo || camConfig.filterMode >= 3 || camConfig.soundDistortPower > .001 || gradeClima.desat > .001 || vinhetaTotal > .001;
                 if (cineAtivo === precisaDeCine) return;
                 if (precisaDeCine) camera.attachPostProcess(ue5PostProcess,0);
                 else camera.detachPostProcess(ue5PostProcess);
                 cineAtivo = precisaDeCine;
             }
             ue5PostProcess.onApply = (effect) => {
+                const ehNoite = clima.modo === 'noite';
+                const gradeClima = clima.obterPosProcesso();
+                const vinhetaTotal = Math.min(0.85, gradeClima.vinheta + escuridao.obterVinhetaBeco(ehNoite));
                 effect.setFloat2("blurVector", motionBlurAtivo ? camConfig.currentBlurVelX : 0, motionBlurAtivo ? camConfig.currentBlurVelY : 0);
                 effect.setFloat("defocusAmount", motionBlurAtivo ? camConfig.whipPanFocusLoss : 0);
                 effect.setFloat("chromaStrength", camConfig.chromaStrengthMultiplier);
@@ -1182,6 +1291,9 @@ for(let i=0;i<32;i++){
                 effect.setFloat2("playerScreenPos", projected.x / viewport.width, 1 - projected.y / viewport.height);
                 effect.setFloat2("soundScreenPos", camConfig.soundScreenUV.x, camConfig.soundScreenUV.y);
                 effect.setFloat("soundPower", camConfig.soundDistortPower);
+                effect.setFloat("nightDesat", gradeClima.desat);
+                effect.setFloat("nightVignette", vinhetaTotal);
+                effect.setFloat("nightGrade", gradeClima.tomNoturno);
             };
 
             const playerState = {
@@ -1869,9 +1981,18 @@ for(let i=0;i<32;i++){
                 const speedRatio = actualSpeed / playerState.moveSpeed;
                 poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02, salto.numeroPulos);
 
+                const ehNoite = clima.modo === 'noite';
                 if (npcEnabled) updateNpc(dt, nowSec);
-                multiplayerTeste.atualizar(dt, playerRoot.position);
+                multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite);
                 sombras.atualizar(playerRoot.position);
+                if (atualizarEscuridaoLia) {
+                    const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
+                    const badgeEscuro = document.getElementById("alleyDarknessBadge");
+                    if (badgeEscuro) {
+                        const pct = `${Math.round(nivelEscuro * 100)}%`;
+                        if (badgeEscuro.textContent !== pct) badgeEscuro.textContent = pct;
+                    }
+                }
 
                 // ============================================================================
                 // 6.3 ATUALIZAÇÃO DA CÂMERA (INÉRCIA ROTACIONAL UE5 + MOTION BLUR + SPRING-ARM)
@@ -2006,23 +2127,90 @@ for(let i=0;i<32;i++){
             const filterSettingsPanel = document.getElementById("filterSettingsPanel");
             const npcSettingsPanel = document.getElementById("npcSettingsPanel");
             const hearingSettingsPanel = document.getElementById("hearingSettingsPanel");
+            const skySettingsPanel = document.getElementById("skySettingsPanel");
 
             function closeAllPanelsExcept(keepPanel) {
-                [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel].forEach((p) => {
+                [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel].forEach((p) => {
                     if (p && p !== keepPanel) p.classList.add("hidden");
                 });
             }
 
+            // Controles do Painel de Céu (Dia/Noite, Lens Flare e Escurecimento Real em Becos)
+            const skyBtnIcon = document.getElementById("skyBtnIcon");
+            const skyBtnLabel = document.getElementById("skyBtnLabel");
+            const skyModeTag = document.getElementById("skyModeTag");
+            const skyModeDayBtn = document.getElementById("skyModeDayBtn");
+            const skyModeNightBtn = document.getElementById("skyModeNightBtn");
+            const toggleLensFlareBtn = document.getElementById("toggleLensFlareBtn");
+            const nightIntensitySlider = document.getElementById("nightIntensitySlider");
+            const nightIntensityLabel = document.getElementById("nightIntensityLabel");
+            const nightDesatSlider = document.getElementById("nightDesatSlider");
+            const nightDesatLabel = document.getElementById("nightDesatLabel");
+            const toggleAlleyDarkBtn = document.getElementById("toggleAlleyDarkBtn");
+            const alleyStrengthSlider = document.getElementById("alleyStrengthSlider");
+            const alleyStrengthLabel = document.getElementById("alleyStrengthLabel");
+            const alleyRangeSlider = document.getElementById("alleyRangeSlider");
+            const alleyRangeLabel = document.getElementById("alleyRangeLabel");
+
+            function atualizarUIClima() {
+                const ehNoite = clima.modo === 'noite';
+                skyBtnIcon.textContent = ehNoite ? "🌙" : "☀️";
+                skyBtnLabel.textContent = ehNoite ? "Noite" : "Céu";
+                skyModeTag.textContent = ehNoite ? "Noite" : "Dia";
+                skyModeTag.className = ehNoite
+                    ? "text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200"
+                    : "text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200";
+                skyModeDayBtn.className = !ehNoite
+                    ? "py-1.5 rounded-xl bg-amber-500/30 border border-amber-400/60 text-white font-semibold"
+                    : "py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium";
+                skyModeNightBtn.className = ehNoite
+                    ? "py-1.5 rounded-xl bg-indigo-500/35 border border-indigo-400/60 text-white font-semibold"
+                    : "py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium";
+
+                toggleLensFlareBtn.setAttribute("aria-pressed", String(clima.estado.lensFlareAtivo));
+                toggleLensFlareBtn.textContent = clima.estado.lensFlareAtivo ? "ATIVO" : "DESLIGADO";
+                toggleLensFlareBtn.className = clima.estado.lensFlareAtivo
+                    ? "px-2.5 py-1 rounded-lg bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-semibold"
+                    : "px-2.5 py-1 rounded-lg bg-slate-800/70 border border-white/10 text-slate-400 text-[11px] font-semibold";
+
+                nightIntensityLabel.textContent = `${Math.round(clima.estado.intensidadeNoite * 100)}%`;
+                nightDesatLabel.textContent = `${Math.round(clima.estado.dessaturacaoNoite * 100)}%`;
+
+                toggleAlleyDarkBtn.setAttribute("aria-pressed", String(escuridao.estado.ativo));
+                toggleAlleyDarkBtn.textContent = escuridao.estado.ativo ? "ATIVO" : "DESLIGADO";
+                toggleAlleyDarkBtn.className = escuridao.estado.ativo
+                    ? "px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold"
+                    : "px-2.5 py-1 rounded-lg bg-slate-800/70 border border-white/10 text-slate-400 text-[11px] font-semibold";
+
+                alleyStrengthLabel.textContent = `${Math.round(escuridao.estado.forca * 100)}%`;
+                alleyRangeLabel.textContent = `${escuridao.estado.alcance.toFixed(1)}m`;
+            }
+
+            document.getElementById("toggleSkyPanelBtn").addEventListener("click", () => {
+                const willOpen = skySettingsPanel.classList.contains("hidden");
+                skySettingsPanel.classList.toggle("hidden");
+                if (willOpen) closeAllPanelsExcept(skySettingsPanel);
+            });
+            skyModeDayBtn.addEventListener("click", () => { clima.setModo('dia'); atualizarUIClima(); });
+            skyModeNightBtn.addEventListener("click", () => { clima.setModo('noite'); atualizarUIClima(); });
+            toggleLensFlareBtn.addEventListener("click", () => { clima.setLensFlare(!clima.estado.lensFlareAtivo); atualizarUIClima(); });
+            nightIntensitySlider.addEventListener("input", () => { clima.setIntensidadeNoite(nightIntensitySlider.valueAsNumber / 100); atualizarUIClima(); });
+            nightDesatSlider.addEventListener("input", () => { clima.setDessaturacaoNoite(nightDesatSlider.valueAsNumber / 100); atualizarUIClima(); });
+            toggleAlleyDarkBtn.addEventListener("click", () => { escuridao.setAtivo(!escuridao.estado.ativo); atualizarUIClima(); });
+            alleyStrengthSlider.addEventListener("input", () => { escuridao.setForca(alleyStrengthSlider.valueAsNumber / 100); atualizarUIClima(); });
+            alleyRangeSlider.addEventListener("input", () => { escuridao.setAlcance(alleyRangeSlider.valueAsNumber); atualizarUIClima(); });
+            atualizarUIClima();
+
             // Fechar automaticamente qualquer menu aberto ao clicar/tocar fora dele!
             window.addEventListener("pointerdown", (e) => {
-                const openPanels = [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel].filter(
+                const openPanels = [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel].filter(
                     (p) => p && !p.classList.contains("hidden")
                 );
                 if (openPanels.length === 0) return;
 
                 // Se o toque foi dentro de um dos painéis ou nos botões que abrem os painéis, mantém o comportamento do botão
-                const clickedInsidePanel = e.target.closest("#runSettingsPanel, #camSettingsPanel, #filterSettingsPanel, #npcSettingsPanel, #hearingSettingsPanel");
-                const clickedToggleBtn = e.target.closest("#toggleRunPanelBtn, #toggleCamPanelBtn, #toggleFilterPanelBtn, #toggleNpcPanelBtn, #toggleHearingPanelBtn");
+                const clickedInsidePanel = e.target.closest("#runSettingsPanel, #camSettingsPanel, #filterSettingsPanel, #npcSettingsPanel, #hearingSettingsPanel, #skySettingsPanel");
+                const clickedToggleBtn = e.target.closest("#toggleRunPanelBtn, #toggleCamPanelBtn, #toggleFilterPanelBtn, #toggleNpcPanelBtn, #toggleHearingPanelBtn, #toggleSkyPanelBtn");
                 if (!clickedInsidePanel && !clickedToggleBtn) {
                     closeAllPanelsExcept(null);
                 }
@@ -2489,7 +2677,14 @@ for(let i=0;i<32;i++){
                         soundDistortionStrength: npcState.soundDistortionStrength,
                         wallShadowEnabled: npcState.wallShadowEnabled,
                         lightPresetVersion: LIGHT_PRESET_VERSION,
-                        lightValues: lightControls.map(({ slider }) => Number(slider.value))
+                        lightValues: lightControls.map(({ slider }) => Number(slider.value)),
+                        skyMode: clima.modo,
+                        lensFlareAtivo: clima.estado.lensFlareAtivo,
+                        intensidadeNoite: clima.estado.intensidadeNoite,
+                        dessaturacaoNoite: clima.estado.dessaturacaoNoite,
+                        alleyDarkAtivo: escuridao.estado.ativo,
+                        alleyDarkForca: escuridao.estado.forca,
+                        alleyDarkAlcance: escuridao.estado.alcance
                     };
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
                 } catch (err) {
@@ -2612,6 +2807,26 @@ for(let i=0;i<32;i++){
                         npcState.wallShadowEnabled = d.wallShadowEnabled;
                         toggleWallShadowBtn.textContent = npcState.wallShadowEnabled ? "👻 Sombra + Grade: ON" : "👻 Sombra + Grade: OFF";
                     }
+                    if (typeof d.lensFlareAtivo === "boolean") clima.setLensFlare(d.lensFlareAtivo);
+                    if (Number.isFinite(d.intensidadeNoite)) {
+                        clima.setIntensidadeNoite(d.intensidadeNoite);
+                        nightIntensitySlider.value = Math.round(d.intensidadeNoite * 100);
+                    }
+                    if (Number.isFinite(d.dessaturacaoNoite)) {
+                        clima.setDessaturacaoNoite(d.dessaturacaoNoite);
+                        nightDesatSlider.value = Math.round(d.dessaturacaoNoite * 100);
+                    }
+                    if (d.skyMode === "dia" || d.skyMode === "noite") clima.setModo(d.skyMode);
+                    if (typeof d.alleyDarkAtivo === "boolean") escuridao.setAtivo(d.alleyDarkAtivo);
+                    if (Number.isFinite(d.alleyDarkForca)) {
+                        escuridao.setForca(d.alleyDarkForca);
+                        alleyStrengthSlider.value = Math.round(d.alleyDarkForca * 100);
+                    }
+                    if (Number.isFinite(d.alleyDarkAlcance)) {
+                        escuridao.setAlcance(d.alleyDarkAlcance);
+                        alleyRangeSlider.value = d.alleyDarkAlcance;
+                    }
+                    atualizarUIClima();
                 } catch (err) {
                     // Ignora se o cache estiver vazio ou inválido
                 }
@@ -2621,13 +2836,15 @@ for(let i=0;i<32;i++){
             [
                 alturaPuloSlider, camBlurSlider, camChromaSlider, camRotSmoothSlider, camLagSlider,
                 camCurveSlider, camDistSlider, camLensSlider, camTiltSlider, npcRangeSlider, npcFovSlider,
-                npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider
+                npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider,
+                nightIntensitySlider, nightDesatSlider, alleyStrengthSlider, alleyRangeSlider
             ].forEach((slider) => {
                 if (slider) slider.addEventListener("input", saveSettingsToCache);
             });
 
             [
                 toggleQualityBtn, toggleDayShadowsBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
+                skyModeDayBtn, skyModeNightBtn, toggleLensFlareBtn, toggleAlleyDarkBtn,
                 ...filterButtons, ...gaitBtns
             ].forEach((btn) => {
                 if (btn) btn.addEventListener("click", saveSettingsToCache);

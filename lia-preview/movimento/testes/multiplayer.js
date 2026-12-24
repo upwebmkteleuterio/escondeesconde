@@ -55,7 +55,7 @@ function estaOcluido(ax, az, bx, bz, obstaculos) {
     return false;
 }
 
-export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras, obstaculos = []) {
+export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras, obstaculos = [], escuridao = null) {
     let modelo;
     let carregando;
     const bots = [];
@@ -94,6 +94,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 personalizarLia(malhas)(cores);
                 posicionar(bot);
                 bot.posar = animacaoHumana(instancia.skeletons[0], root, clipes, chao);
+                bot.atualizarEscuridao = escuridao?.criarControladorPersonagem(malhas, false) || null;
             });
         } catch (erro) {
             desativar();
@@ -119,7 +120,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
     const detalhesBot = { ik: true, balanco: true };
 
-    function atualizar(dt, referencia = null) {
+    function atualizar(dt, referencia = null, ehNoite = false) {
         for (const bot of bots) {
             bot.tempo += dt;
             // Alternate walking and running with no pathfinding or networking.
@@ -147,6 +148,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
             detalhesBot.ik = detalhesCompletos;
             detalhesBot.balanco = detalhesCompletos;
             bot.posar(dt, velocidade, true, corrida, null, false, 0, detalhesBot);
+            bot.atualizarEscuridao?.(dt, bot.root.position, ehNoite);
         }
     }
 
