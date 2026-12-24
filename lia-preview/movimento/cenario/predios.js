@@ -1,6 +1,6 @@
 // Prédios modulares padronizados (estilo cidade utópica monocromática)
-// com Shader/Material LOD em 3 níveis (Perto: PBR+POM+Normal, Médio: Normal sem POM, Longe: Standard só albedo),
-// sistema de encaixe lateral e ícones luminosos de cobertura com reflexo difuso.
+// com Shader/Material LOD em 3 níveis (Perto: POM + Normal + Specular, Médio: Normal sem POM, Longe: só Albedo),
+// degradê vertical de oclusão ambiente (AO) da base ao topo, encaixe lateral e ícones luminosos de cobertura.
 
 export const PADRAO_ANDARES = Object.freeze({
     terreo: Object.freeze({ altura: 2.7, tipo: 'terreo', janelas: 2 }),
@@ -44,7 +44,7 @@ function clampByte(v) {
 
 /**
  * Gera texturas procedurais compartilhadas (Albedo + Baked AO, Normal + Height p/ POM,
- * e Metallic/Roughness) para cada padrão de andar padronizado.
+ * e Specular Map p/ reflexo seletivo nos vidros) para cada padrão de andar padronizado.
  */
 function criarConjuntoTexturas(scene, tipo) {
     const W = 512;
@@ -52,10 +52,10 @@ function criarConjuntoTexturas(scene, tipo) {
 
     const albedoTex = new BABYLON.DynamicTexture(`fachada_${tipo}_albedo`, { width: W, height: H }, scene, true);
     const bumpTex = new BABYLON.DynamicTexture(`fachada_${tipo}_bump`, { width: W, height: H }, scene, true);
-    const mrTex = new BABYLON.DynamicTexture(`fachada_${tipo}_mr`, { width: W, height: H }, scene, true);
+    const specTex = new BABYLON.DynamicTexture(`fachada_${tipo}_spec`, { width: W, height: H }, scene, true);
 
     const maxAniso = Math.min(8, scene.getEngine().getCaps().maxAnisotropy || 1);
-    for (const tex of [albedoTex, bumpTex, mrTex]) {
+    for (const tex of [albedoTex, bumpTex, specTex]) {
         tex.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
         tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
         tex.anisotropicFilteringLevel = maxAniso;
@@ -66,22 +66,34 @@ function criarConjuntoTexturas(scene, tipo) {
     altura.fill(0.76);
 
     const ctxA = albedoTex.getContext();
-    const ctxMR = mrTex.getContext();
+    const ctxS = specTex.getContext();
 
-    // Base cinza-grafite escuro fosco-acetinado (estilo maquete utópica do print)
+    // Base grafite escuro fosco-acetinado com gradiente vertical suave (mais escuro na base de cada andar)
     const baseGrad = ctxA.createLinearGradient(0, 0, 0, H);
-    baseGrad.addColorStop(0.0, '#363b45');   // Borda superior da laje pegando luz do céu
-    baseGrad.addColorStop(0.11, '#20242c');  // Sombra sutil logo abaixo da laje (Baked AO)
-    baseGrad.addColorStop(0.50, '#2a2f39');  // Corpo principal do painel
-    baseGrad.addColorStop(0.90, '#232730');  // Base do andar
-    baseGrad.addColorStop(1.0, '#181b22');   // Junta inferior (Baked AO)
+    baseGrad.addColorStop(0.0, '#363b45');   // Borda superior da laje pegando luz
+    baseGrad.addColorStop(0.11, '#22262f');  // Sombra assada logo abaixo da laje (Baked AO)
+    baseGrad.addColorStop(0.50, '#2c313b');  // Corpo principal do painel
+    baseGrad.addColorStop(0.90, '#242932');  // Parte inferior do andar
+    baseGrad.addColorStop(1.0, '#1a1e26');   // Junta inferior (Baked AO)
     ctxA.fillStyle = baseGrad;
     ctxA.fillRect(0, 0, W, H);
 
-    // Metallic (B) e Roughness (G) padrão para fachada arquitetônica fosca-acetinada
-    // Em Babylon PBR: metallicTexture usa G = roughness, B = metallic
-    ctxMR.fillStyle = 'rgb(255, 178, 28)'; // roughness ~0.70, metallic ~0.11
-    ctxMR.fillRect(0, 0, W, H);
+    // Sombra sutil nas quinas verticais laterais (AO de esquina do prédio)
+    const cantoEsq = ctxA.createLinearGradient(0, 0, 26, 0);
+    cantoEsq.addColorStop(0, 'rgba(5, 7, 11, 0.34)');
+    cantoEsq.addColorStop(1, 'rgba(5, 7, 11, 0)');
+    ctxA.fillStyle = cantoEsq;
+    ctxA.fillRect(0, 0, 26, H);
+
+    const cantoDir = ctxA.createLinearGradient(W - 26, 0, W, 0);
+    cantoDir.addColorStop(0, 'rgba(5, 7, 11, 0)');
+    cantoDir.addColorStop(1, 'rgba(5, 7, 11, 0.34)');
+    ctxA.fillStyle = cantoDir;
+    ctxA.fillRect(W - 26, 0, 26, H);
+
+    // Specular suave e difuso na alvenaria grafite (dá volume sem lavar o cinza escuro)
+    ctxS.fillStyle = 'rgb(34, 38, 46)';
+    ctxS.fillRect(0, 0, W, H);
 
     // Textura sutil de concreto/painel arquitetônico
     for (let y = 0; y < H; y += 4) {
@@ -112,7 +124,7 @@ function criarConjuntoTexturas(scene, tipo) {
     }
 
     // Laje horizontal superior e inferior em relevo (padroniza visualmente cada andar)
-    ctxA.fillStyle = '#3b414c';
+    ctxA.fillStyle = '#3c424e';
     ctxA.fillRect(0, 0, W, 16);
     ctxA.fillStyle = 'rgba(4, 6, 10, 0.62)';
     ctxA.fillRect(0, 16, W, 11); // Sombra assada sob a cornija
@@ -123,7 +135,7 @@ function criarConjuntoTexturas(scene, tipo) {
     marcarRetanguloAltura(0, H - 12, W, 12, 0.90, 3);
 
     // Helper para desenhar uma janela rebaixada com vidro escuro profundo + AO + altura POM
-    function desenharJanela(x, y, w, h, aquecida = false) {
+    function desenharJanela(x, y, w, h) {
         // Sombra externa de oclusão na moldura (Baked AO)
         ctxA.fillStyle = 'rgba(4, 5, 8, 0.72)';
         ctxA.fillRect(x - 5, y - 5, w + 10, h + 10);
@@ -134,16 +146,10 @@ function criarConjuntoTexturas(scene, tipo) {
 
         // Vidro escuro profundo com reflexo sutil
         const glass = ctxA.createLinearGradient(x, y, x + w * 0.25, y + h);
-        if (aquecida) {
-            glass.addColorStop(0.0, '#1a1a1d');
-            glass.addColorStop(0.45, '#2b261d');
-            glass.addColorStop(1.0, '#12141a');
-        } else {
-            glass.addColorStop(0.0, '#090c12');
-            glass.addColorStop(0.35, '#131924');
-            glass.addColorStop(0.55, '#0d121b');
-            glass.addColorStop(1.0, '#07090f');
-        }
+        glass.addColorStop(0.0, '#090c12');
+        glass.addColorStop(0.35, '#131924');
+        glass.addColorStop(0.55, '#0d121b');
+        glass.addColorStop(1.0, '#07090f');
         ctxA.fillStyle = glass;
         ctxA.fillRect(x, y, w, h);
 
@@ -162,9 +168,9 @@ function criarConjuntoTexturas(scene, tipo) {
         ctxA.fillStyle = '#3c424e';
         ctxA.fillRect(x - 3, y + h + 1, w + 6, 5);
 
-        // Vidro tem roughness baixo (mais refletivo) e metallic levemente maior
-        ctxMR.fillStyle = 'rgb(255, 42, 62)'; // roughness ~0.16, metallic ~0.24
-        ctxMR.fillRect(x, y, w, h);
+        // Vidro tem reflexo especular mais nítido que a parede fosca
+        ctxS.fillStyle = 'rgb(125, 140, 165)';
+        ctxS.fillRect(x, y, w, h);
 
         // Rebaixo profundo no mapa de altura (efeito Parallax Occlusion Mapping)
         marcarRetanguloAltura(x - 2, y - 2, w + 4, h + 4, 0.14, 7);
@@ -179,7 +185,7 @@ function criarConjuntoTexturas(scene, tipo) {
         const largJanela = (W - margemX * 2 - espaco * (colunas - 1)) / colunas;
         for (let i = 0; i < colunas; i++) {
             const x = margemX + i * (largJanela + espaco);
-            desenharJanela(x, 54, largJanela, 148, false);
+            desenharJanela(x, 54, largJanela, 148);
         }
         // Linhas verticais sutis de junta entre painéis
         ctxA.fillStyle = 'rgba(10, 12, 16, 0.25)';
@@ -196,7 +202,7 @@ function criarConjuntoTexturas(scene, tipo) {
         const largJanela = (W - margemX * 2 - espaco * (colunas - 1)) / colunas;
         for (let i = 0; i < colunas; i++) {
             const x = margemX + i * (largJanela + espaco);
-            desenharJanela(x, 52, largJanela, 152, false);
+            desenharJanela(x, 52, largJanela, 152);
             // Divisória fina de esquadria no meio da janela larga
             const meio = x + largJanela * 0.5;
             ctxA.fillStyle = '#262b35';
@@ -204,16 +210,9 @@ function criarConjuntoTexturas(scene, tipo) {
             marcarRetanguloAltura(meio - 3, 52, 6, 152, 0.56, 2);
         }
     } else if (tipo === 'terreo') {
-        // Andar térreo: base mais escura (AO do solo), porta central ampla + vitrines laterais
-        const baseSolo = ctxA.createLinearGradient(0, H - 70, 0, H);
-        baseSolo.addColorStop(0, 'rgba(10, 12, 16, 0)');
-        baseSolo.addColorStop(1, 'rgba(10, 12, 16, 0.55)');
-        ctxA.fillStyle = baseSolo;
-        ctxA.fillRect(0, H - 70, W, 70);
-
         // Vitrines laterais
-        desenharJanela(32, 64, 118, 134, false);
-        desenharJanela(W - 150, 64, 118, 134, false);
+        desenharJanela(32, 64, 118, 134);
+        desenharJanela(W - 150, 64, 118, 134);
 
         // Portal central de entrada (até a base do térreo)
         const portaW = 132;
@@ -222,35 +221,42 @@ function criarConjuntoTexturas(scene, tipo) {
         const portaH = H - portaY;
 
         // Marquise / moldura saliente sobre a entrada
-        ctxA.fillStyle = '#535b6a';
+        ctxA.fillStyle = '#474e5c';
         ctxA.fillRect(portaX - 16, portaY - 14, portaW + 32, 14);
         marcarRetanguloAltura(portaX - 16, portaY - 14, portaW + 32, 14, 1.0, 3);
 
-        // Vão da entrada com leve brilho interno acolhedor
+        // Vão da entrada
         const hall = ctxA.createLinearGradient(portaX, portaY, portaX, H);
-        hall.addColorStop(0, '#141821');
-        hall.addColorStop(0.55, '#1f2633');
-        hall.addColorStop(1, '#2a2926');
+        hall.addColorStop(0, '#0c1018');
+        hall.addColorStop(0.55, '#151b26');
+        hall.addColorStop(1, '#12151c');
         ctxA.fillStyle = hall;
         ctxA.fillRect(portaX, portaY, portaW, portaH);
 
         // Folhas da porta de vidro + linha central
-        ctxA.strokeStyle = 'rgba(195, 210, 232, 0.22)';
+        ctxA.strokeStyle = 'rgba(180, 198, 224, 0.20)';
         ctxA.lineWidth = 3;
         ctxA.strokeRect(portaX + 4, portaY + 4, portaW - 8, portaH - 6);
-        ctxA.fillStyle = '#2c3340';
+        ctxA.fillStyle = '#222834';
         ctxA.fillRect(W * 0.5 - 3, portaY, 6, portaH);
 
-        // Reflexo suave no vidro da porta
-        ctxMR.fillStyle = 'rgb(255, 42, 64)';
-        ctxMR.fillRect(portaX, portaY, portaW, portaH);
+        ctxS.fillStyle = 'rgb(135, 150, 175)';
+        ctxS.fillRect(portaX, portaY, portaW, portaH);
         marcarRetanguloAltura(portaX, portaY, portaW, portaH, 0.08, 8);
+
+        // Degradê de oclusão de contato com o solo (AO) subindo da base do térreo
+        const baseSolo = ctxA.createLinearGradient(0, H - 108, 0, H);
+        baseSolo.addColorStop(0.0, 'rgba(6, 8, 12, 0.0)');
+        baseSolo.addColorStop(0.55, 'rgba(6, 8, 12, 0.28)');
+        baseSolo.addColorStop(1.0, 'rgba(4, 6, 10, 0.68)');
+        ctxA.fillStyle = baseSolo;
+        ctxA.fillRect(0, H - 108, W, 108);
     }
 
     // Converte mapa de altura para Normal Map (RGB) + Height Map (Alpha, usado no POM)
     const ctxB = bumpTex.getContext();
     const imgB = ctxB.createImageData(W, H);
-    const forcaNormal = 4.2;
+    const forcaNormal = 4.4;
     for (let y = 0; y < H; y++) {
         const ym = Math.max(0, y - 1);
         const yp = Math.min(H - 1, y + 1);
@@ -274,59 +280,50 @@ function criarConjuntoTexturas(scene, tipo) {
 
     albedoTex.update(true);
     bumpTex.update(true);
-    mrTex.update(true);
+    specTex.update(true);
 
-    return { albedoTex, bumpTex, mrTex };
+    return { albedoTex, bumpTex, specTex };
 }
 
 /**
- * Cria os 3 níveis de material (Shader/Material LOD) para um padrão de andar:
- * - perto (0-20m): PBR completo + POM + Normal Map + reflexo acetinado difuso
- * - medio (20-50m): Desliga POM, mantém Normal Map + PBR leve
- * - longe (>50m): StandardMaterial simples apenas com albedo (fachada)
+ * Cria os 3 níveis de material (Shader/Material LOD) com EXATA consistência de cor
+ * entre perto, médio e longe (evitando mudança de tom ao se aproximar):
+ * - perto (0-20m): Parallax Occlusion Mapping (POM) + Normal Map + Specular Map seletivo nos vidros
+ * - medio (20-50m): Desliga POM e Specular Map, mantém Normal Map simples
+ * - longe (>50m): Apenas albedo leve (sem bump, sem reflexo)
  */
 function criarMateriaisAndar(scene, tipo) {
-    const { albedoTex, bumpTex, mrTex } = criarConjuntoTexturas(scene, tipo);
-    const { PBRMaterial, StandardMaterial, Color3 } = BABYLON;
+    const { albedoTex, bumpTex, specTex } = criarConjuntoTexturas(scene, tipo);
+    const { StandardMaterial, Color3 } = BABYLON;
 
-    // LOD 0 — Perto (0m a 20m): PBR completo + Parallax Occlusion Mapping + Normal Map + sheen difuso
-    const perto = new PBRMaterial(`mat_predio_${tipo}_perto`, scene);
-    perto.albedoTexture = albedoTex;
-    perto.albedoColor = new Color3(0.88, 0.90, 0.94);
+    // LOD 0 — Perto (0m a 20m): POM + Normal Map + reflexo seletivo nos vidros
+    // Sem emissiveColor artificial: lados na sombra ficam naturalmente mais escuros!
+    const perto = new StandardMaterial(`mat_predio_${tipo}_perto`, scene);
+    perto.diffuseTexture = albedoTex;
     perto.bumpTexture = bumpTex;
     perto.bumpTexture.level = 0.9;
     perto.useParallax = true;
     perto.useParallaxOcclusion = true;
     perto.parallaxScaleBias = 0.045;
-    perto.metallicTexture = mrTex;
-    perto.useRoughnessFromMetallicTextureAlpha = false;
-    perto.useRoughnessFromMetallicTextureGreen = true;
-    perto.useMetallnessFromMetallicTextureBlue = true;
-    perto.metallic = 1.0;
-    perto.roughness = 1.0;
-    perto.directIntensity = 1.15;
-    perto.specularIntensity = 0.78;
-    // Em PBR o emissiveColor é linear: valor bem sutil preserva o grafite profundo sem lavar o preto.
-    perto.emissiveColor = new Color3(0.007, 0.008, 0.011);
-    perto.sheen.isEnabled = true;
-    perto.sheen.intensity = 0.24;
-    perto.sheen.color = new Color3(0.54, 0.59, 0.68);
-    perto.sheen.roughness = 0.62;
+    perto.specularTexture = specTex;
+    perto.specularColor = new Color3(0.45, 0.49, 0.56);
+    perto.specularPower = 38;
+    perto.emissiveColor = Color3.Black();
 
-    // LOD 1 — Médio (20m a 50m): Desliga POM e sheen, fica só o Normal Map simples
+    // LOD 1 — Médio (20m a 50m): Desliga POM e Specular Map, mantém Normal Map simples
     const medio = new StandardMaterial(`mat_predio_${tipo}_medio`, scene);
     medio.diffuseTexture = albedoTex;
     medio.bumpTexture = bumpTex;
     medio.bumpTexture.level = 0.7;
-    medio.specularColor = new Color3(0.14, 0.16, 0.20);
-    medio.specularPower = 26;
-    medio.emissiveColor = new Color3(0.018, 0.020, 0.026);
+    medio.specularColor = new Color3(0.10, 0.11, 0.14);
+    medio.specularPower = 24;
+    medio.emissiveColor = Color3.Black();
 
     // LOD 2 — Longe (>50m): StandardMaterial leve apenas com albedo
     const longe = new StandardMaterial(`mat_predio_${tipo}_longe`, scene);
     longe.diffuseTexture = albedoTex;
     longe.specularColor = Color3.Black();
-    longe.emissiveColor = new Color3(0.018, 0.020, 0.026);
+    longe.emissiveColor = Color3.Black();
 
     return { perto, medio, longe };
 }
@@ -336,23 +333,18 @@ function criarMateriaisAndar(scene, tipo) {
  * e o brilho refletido sobre o teto e borda superior do prédio.
  */
 function criarMateriaisCobertura(scene) {
-    const { PBRMaterial, StandardMaterial, DynamicTexture, Color3 } = BABYLON;
+    const { StandardMaterial, DynamicTexture, Color3 } = BABYLON;
 
-    const tetoPerto = new PBRMaterial('mat_predio_teto_perto', scene);
-    tetoPerto.albedoColor = Color3.FromHexString('#262a33');
-    tetoPerto.metallic = 0.14;
-    tetoPerto.roughness = 0.56;
-    tetoPerto.directIntensity = 1.15;
-    tetoPerto.emissiveColor = new Color3(0.006, 0.007, 0.010);
-    tetoPerto.sheen.isEnabled = true;
-    tetoPerto.sheen.intensity = 0.22;
-    tetoPerto.sheen.color = new Color3(0.54, 0.59, 0.68);
-    tetoPerto.sheen.roughness = 0.60;
+    const tetoPerto = new StandardMaterial('mat_predio_teto_perto', scene);
+    tetoPerto.diffuseColor = Color3.FromHexString('#282d36');
+    tetoPerto.specularColor = new Color3(0.12, 0.14, 0.18);
+    tetoPerto.specularPower = 28;
+    tetoPerto.emissiveColor = Color3.Black();
 
     const tetoLonge = new StandardMaterial('mat_predio_teto_longe', scene);
-    tetoLonge.diffuseColor = Color3.FromHexString('#262a33');
+    tetoLonge.diffuseColor = Color3.FromHexString('#282d36');
     tetoLonge.specularColor = Color3.Black();
-    tetoLonge.emissiveColor = new Color3(0.016, 0.018, 0.024);
+    tetoLonge.emissiveColor = Color3.Black();
 
     const iconeMat = new StandardMaterial('mat_predio_icone_luz', scene);
     iconeMat.diffuseColor = Color3.FromHexString('#fff6df');
@@ -386,6 +378,32 @@ function criarMateriaisCobertura(scene) {
 }
 
 /**
+ * Aplica um degradê vertical de AO diretamente nas cores de vértice da malha:
+ * mais escuro junto ao chão e suavemente mais claro conforme sobe para o céu.
+ * Custo zero de GPU e funciona igualmente em LOD 0, LOD 1 e LOD 2.
+ */
+function aplicarGradienteVerticalAO(mesh, yBase, yTopo, alturaTotal) {
+    const posicoes = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+    if (!posicoes) return;
+    const alturaAndar = yTopo - yBase;
+    const cores = new Float32Array((posicoes.length / 3) * 4);
+    for (let i = 0, c = 0; i < posicoes.length; i += 3, c += 4) {
+        const yLocal = posicoes[i + 1];
+        const yMundo = yBase + (yLocal + alturaAndar * 0.5);
+        // Curva suave: 0.46 no encontro com o chão -> sobe rápido nos primeiros 3m -> 1.0 no topo
+        const tSolo = Math.min(1, Math.max(0, yMundo / 3.4));
+        const fatorSolo = 0.46 + 0.40 * (tSolo * (2 - tSolo));
+        const tAltura = alturaTotal > 0 ? Math.min(1, Math.max(0, yMundo / alturaTotal)) : 1;
+        const tom = Math.min(1, fatorSolo + 0.14 * tAltura);
+        cores[c] = tom;
+        cores[c + 1] = tom;
+        cores[c + 2] = tom;
+        cores[c + 3] = 1;
+    }
+    mesh.setVerticesData(BABYLON.VertexBuffer.ColorKind, cores);
+}
+
+/**
  * Constrói um ícone 3D minimalista luminoso no topo do prédio + plano de reflexo
  * difuso no teto e halo na borda superior da fachada.
  */
@@ -400,18 +418,6 @@ function criarIconeCobertura(scene, tipo, parent, yTopo, largura, profundidade, 
 
     if (tipo === 'fone') {
         // Fone de ouvido minimalista (loja de música do print de referência)
-        const arco = MeshBuilder.CreateTorus('icone_fone_arco', {
-            diameter: 1.05 * escala,
-            thickness: 0.12 * escala,
-            tessellation: 20,
-        }, scene);
-        arco.scaling.y = 1.05;
-        arco.position.y = 0.72 * escala;
-        arco.rotation.x = Math.PI * 0.5;
-        // Mantém só a metade superior visível embutindo a base ou usando cápsulas laterais
-        // Melhor: construir arco superior real via Tube para não sobrar metade inferior
-        arco.dispose();
-
         const pontosArco = [];
         for (let i = 0; i <= 14; i++) {
             const ang = (i / 14) * Math.PI;
@@ -436,7 +442,6 @@ function criarIconeCobertura(scene, tipo, parent, yTopo, largura, profundidade, 
             pecas.push(concha);
         }
 
-        // Haste discreta ligando à cobertura
         const suporte = MeshBuilder.CreateCylinder('icone_fone_base', {
             diameter: 0.06 * escala,
             height: 0.30 * escala,
@@ -445,7 +450,6 @@ function criarIconeCobertura(scene, tipo, parent, yTopo, largura, profundidade, 
         suporte.position.set(0, 0.15 * escala, 0);
         pecas.push(suporte);
     } else if (tipo === 'balao') {
-        // Balão de fala minimalista (como no print de referência)
         const corpo = MeshBuilder.CreateBox('icone_balao_corpo', {
             width: 0.96 * escala,
             height: 0.64 * escala,
@@ -463,7 +467,6 @@ function criarIconeCobertura(scene, tipo, parent, yTopo, largura, profundidade, 
         ponta.rotation.z = Math.PI * 0.25;
         pecas.push(ponta);
     } else if (tipo === 'grafico') {
-        // Três barras crescentes minimalistas (como no prédio alto do print)
         const alturas = [0.36, 0.58, 0.84];
         alturas.forEach((h, idx) => {
             const barra = MeshBuilder.CreateBox(`icone_graf_${idx}`, {
@@ -475,7 +478,6 @@ function criarIconeCobertura(scene, tipo, parent, yTopo, largura, profundidade, 
             pecas.push(barra);
         });
     } else {
-        // Cubo/emblema luminoso simples
         const cubo = MeshBuilder.CreateBox('icone_emblema', {
             size: 0.58 * escala,
         }, scene);
@@ -500,7 +502,7 @@ function criarIconeCobertura(scene, tipo, parent, yTopo, largura, profundidade, 
     reflexoTeto.material = materiais.glowMat;
     reflexoTeto.isPickable = false;
 
-    // Halo sutil vazando na parte superior da fachada frontal (para ser perceptível também olhando de baixo)
+    // Halo sutil vazando na parte superior da fachada frontal
     const reflexoBorda = MeshBuilder.CreatePlane('icone_reflexo_borda', {
         width: Math.min(largura * 0.88, 3.0 * escala),
         height: 1.05 * escala,
@@ -514,12 +516,11 @@ function criarIconeCobertura(scene, tipo, parent, yTopo, largura, profundidade, 
 }
 
 /**
- * Cria um andar padronizado com 3 níveis de Shader/Material LOD (0-20m, 20-50m, >50m).
- * A malha base (LOD 0) recebe as malhas de LOD 1 e LOD 2 via addLODLevel.
+ * Cria um andar padronizado com 3 níveis de Shader/Material LOD (0-20m, 20-50m, >50m)
+ * e degradê vertical de AO aplicado em todos os níveis.
  */
-function criarMalhaAndarComLOD(scene, nome, largura, altura, profundidade, materiaisAndar, parent, yCentro) {
+function criarMalhaAndarComLOD(scene, nome, largura, altura, profundidade, materiaisAndar, parent, yBase, alturaTotal) {
     const { MeshBuilder, Vector4 } = BABYLON;
-    // Mapeia a textura de fachada nas 4 faces laterais (topo e base usam cor limpa)
     const faceUV = [
         new Vector4(0, 0, 1, 1), // frente
         new Vector4(0, 0, 1, 1), // trás
@@ -530,19 +531,24 @@ function criarMalhaAndarComLOD(scene, nome, largura, altura, profundidade, mater
     ];
 
     const opts = { width: largura, height: altura, depth: profundidade, faceUV };
+    const yTopo = yBase + altura;
+    const yCentro = yBase + altura * 0.5;
 
     const malhaPerto = MeshBuilder.CreateBox(`${nome}_lod0`, opts, scene);
     malhaPerto.material = materiaisAndar.perto;
     malhaPerto.parent = parent;
     malhaPerto.position.y = yCentro;
+    aplicarGradienteVerticalAO(malhaPerto, yBase, yTopo, alturaTotal);
 
     const malhaMedia = MeshBuilder.CreateBox(`${nome}_lod1`, opts, scene);
     malhaMedia.material = materiaisAndar.medio;
     malhaMedia.isPickable = false;
+    aplicarGradienteVerticalAO(malhaMedia, yBase, yTopo, alturaTotal);
 
     const malhaLonge = MeshBuilder.CreateBox(`${nome}_lod2`, opts, scene);
     malhaLonge.material = materiaisAndar.longe;
     malhaLonge.isPickable = false;
+    aplicarGradienteVerticalAO(malhaLonge, yBase, yTopo, alturaTotal);
 
     malhaPerto.addLODLevel(DISTANCIA_LOD_MEDIO, malhaMedia);
     malhaPerto.addLODLevel(DISTANCIA_LOD_LONGE, malhaLonge);
@@ -558,13 +564,19 @@ export function criarPredioModular(scene, spec, cacheMateriais) {
     const raiz = new BABYLON.TransformNode(spec.nome, scene);
     raiz.position.set(spec.x, 0, spec.z);
 
+    const alturaCobertura = 0.24;
+    const alturaCorpo = spec.andares.reduce(
+        (soma, chave) => soma + (PADRAO_ANDARES[chave] || PADRAO_ANDARES.padrao4).altura,
+        0
+    );
+    const alturaTotal = alturaCorpo + alturaCobertura;
+
     const malhasVisuais = [];
     let yAtual = 0;
 
     spec.andares.forEach((chaveAndar, indice) => {
         const padrao = PADRAO_ANDARES[chaveAndar] || PADRAO_ANDARES.padrao4;
         const materiaisAndar = cacheMateriais.andares[padrao.tipo];
-        const yCentro = yAtual + padrao.altura * 0.5;
         const andarMesh = criarMalhaAndarComLOD(
             scene,
             `${spec.nome}_andar_${indice}_${padrao.tipo}`,
@@ -573,14 +585,14 @@ export function criarPredioModular(scene, spec, cacheMateriais) {
             spec.d,
             materiaisAndar,
             raiz,
-            yCentro
+            yAtual,
+            alturaTotal
         );
         malhasVisuais.push(andarMesh);
         yAtual += padrao.altura;
     });
 
     // Platibanda / cobertura padronizada no topo do prédio
-    const alturaCobertura = 0.24;
     const coberturaPerto = MeshBuilder.CreateBox(`${spec.nome}_cobertura_lod0`, {
         width: spec.w + 0.08,
         height: alturaCobertura,
@@ -600,8 +612,6 @@ export function criarPredioModular(scene, spec, cacheMateriais) {
     coberturaPerto.addLODLevel(DISTANCIA_LOD_LONGE, coberturaLonge);
     malhasVisuais.push(coberturaPerto);
 
-    const alturaTotal = yAtual + alturaCobertura;
-
     if (spec.icone) {
         criarIconeCobertura(
             scene,
@@ -614,7 +624,7 @@ export function criarPredioModular(scene, spec, cacheMateriais) {
         );
     }
 
-    // Caixa única invisível para colisão de câmera / raycast rápido (evita testar andar por andar)
+    // Caixa única invisível para colisão de câmera / raycast rápido
     const colisor = MeshBuilder.CreateBox(`${spec.nome}_colisor`, {
         width: spec.w,
         height: alturaTotal,
@@ -658,7 +668,7 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         icone: 'fone',
     };
 
-    // 2) Bloco baixo e largo com janelas mais amplas (fácil de ver o brilho do ícone de cima/ângulo)
+    // 2) Bloco baixo e largo com janelas mais amplas
     const specGaleria = {
         nome: 'predioGaleria',
         x: -8.2,
