@@ -1,0 +1,2504 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3ª Pessoa Mobile • Spring-Arm Camera & Ease-Out (Babylon.js)</title>
+    <!-- Tailwind CSS -->
+    <script src="vendor/tailwind-3.4.17.js"></script>
+    <link rel="icon" href="data:,">
+    <!-- Babylon.js Core -->
+    <script src="vendor/babylon.js"></script>
+
+    <style>
+        #runSettingsPanel { position: absolute; top: 100%; right: 12px; max-width: calc(100vw - 24px); }
+        @media (max-width: 620px) {
+            #topHudContainer { flex-direction: column; align-items: flex-end; }
+            #leftHudCard { align-self: flex-start; max-width: 100%; }
+        }
+        @media (hover: hover) and (pointer: fine) {
+            #leftTouchZone, #rightTouchZone { display: none; }
+        }
+        @media (pointer: coarse) {
+            #previewLinks { left: 50%; transform: translateX(-50%); white-space: nowrap; }
+        }
+        #settingsJson { user-select: text; -webkit-user-select: text; }
+        #settingsJson[hidden] { display: none; }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        #renderCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            outline: none;
+            touch-action: none;
+        }
+        .glass-hud {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        }
+        /* Permite rolagem vertical nos menus quando o celular está na horizontal (landscape) */
+        .scrollable-menu {
+            max-height: calc(100vh - 76px);
+            max-height: calc(100dvh - 76px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            touch-action: pan-y !important;
+            -webkit-overflow-scrolling: touch;
+        }
+        .scrollable-menu * {
+            touch-action: pan-y;
+        }
+        .scrollable-menu input[type="range"] {
+            touch-action: pan-x !important;
+        }
+        .scrollable-menu::-webkit-scrollbar {
+            width: 5px;
+        }
+        .scrollable-menu::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+            border-radius: 999px;
+        }
+        .scrollable-menu::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.55);
+            border-radius: 999px;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: rgba(51, 65, 85, 0.9);
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #ffffff;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <!-- Canvas 3D Principal do Babylon.js -->
+    <canvas id="renderCanvas"></canvas>
+    <div id="previewLinks" class="fixed bottom-3 left-3 z-20 flex items-center gap-2 text-xs">
+        <a href="../" class="glass-hud px-3 py-2 rounded-xl">Ver Lia e cores</a>
+        <span class="glass-hud px-3 py-2 rounded-xl hidden lg:inline">Clique na praça · WASD · Shift · Espaço · Esc para soltar o mouse</span>
+    </div>
+
+    <!-- Botão Flutuante Discreto para Restaurar HUD quando a Tela Estiver Limpa -->
+    <button id="restoreHudFloatingBtn" class="fixed top-3 right-3 z-30 glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200 hover:bg-white/15 active:scale-95 transition hidden items-center gap-1.5 shadow-lg">
+        <span>👁️</span>
+        <span>Mostrar Menus</span>
+    </button>
+
+    <!-- HUD Superior: Status da Câmera + Botões de Tela Cheia, Qualidade, Filtros e Lente UE5 -->
+    <div id="topHudContainer" class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none transition-opacity duration-200">
+        <!-- Card Esquerdo: Status em Tempo Real -->
+        <div id="leftHudCard" class="glass-hud rounded-2xl px-3.5 py-2.5 pointer-events-auto max-w-[54%] sm:max-w-xs">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 truncate">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="text-xs sm:text-sm font-bold text-white truncate">Câmera UE5 • Motion Blur</span>
+                </div>
+                <span id="fpsBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400/30 text-sky-300 shrink-0">60 FPS</span>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <span id="springRayBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300">
+                    ✓ Câmera Livre (6.5m)
+                </span>
+                <span id="motionBlurBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300">
+                    🎬 Foco Estável
+                </span>
+                <span id="npcStatusBadge" hidden class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300">
+                    🕵️ NPC: Buscando...
+                </span>
+                <span id="hearingStatusBadge" hidden class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/25 border border-cyan-400/50 text-cyan-200">
+                    👂 Audição: Silêncio
+                </span>
+            </div>
+        </div>
+
+        <!-- Botão Direito: Abrir/Fechar Ajustes de Ease-Out da Câmera, Filtros, NPC, Audição e Tela Cheia -->
+        <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+            <div class="flex flex-wrap items-center justify-end gap-1.5">
+                <!-- Botão Limpar Tela (Ocultar HUD e Menus Superiores) -->
+                <button id="cleanScreenBtn" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-slate-200 hover:bg-white/15 active:scale-95 transition flex items-center gap-1" title="Ocultar todos os menus superiores">
+                    <span>🙈</span>
+                    <span class="hidden sm:inline">Limpar Tela</span>
+                </button>
+                <!-- Botão Reiniciar Jogo -->
+                <button id="restartGameBtn" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-rose-300 hover:bg-rose-500/20 active:scale-95 transition flex items-center gap-1" title="Reiniciar partida com NPC longe">
+                    <span>🔄</span>
+                    <span>Reiniciar</span>
+                </button>
+                <!-- Botão de Tela Cheia -->
+                <button id="fullscreenBtn" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-slate-200 hover:bg-white/15 active:scale-95 transition flex items-center gap-1" title="Alternar Tela Cheia">
+                    <span id="fullscreenIcon">⛶</span>
+                    <span id="fullscreenLabel" class="hidden sm:inline">Tela Cheia</span>
+                </button>
+                <button id="toggleQualityBtn" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 active:scale-95 transition flex items-center gap-1">
+                    <span>💎</span>
+                    <span id="qualityBtnLabel">HD Nativo</span>
+                </button>
+                <!-- Novo Botão: Sentido de Audição (Ver o Som 3D) -->
+                <button id="toggleHearingPanelBtn" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 active:scale-95 transition flex items-center gap-1 border border-cyan-400/40">
+                    <span>👂</span>
+                    <span>Ver o Som</span>
+                </button>
+                <button id="toggleNpcEnabledBtn" type="button" aria-pressed="false" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-slate-200 aria-pressed:text-amber-300 hover:bg-amber-500/20">
+                    Buscador <span id="npcEnabledLabel">desligado</span>
+                </button>
+                <!-- Botão de Configuração da Visão do NPC -->
+                <button id="toggleNpcPanelBtn" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-amber-300 hover:bg-amber-500/20 active:scale-95 transition flex items-center gap-1">
+                    <span>👁️</span>
+                    <span>Visão NPC</span>
+                </button>
+                <!-- Botão do Painel Secundário de Filtros -->
+                <button id="toggleFilterPanelBtn" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-fuchsia-300 hover:bg-fuchsia-500/20 active:scale-95 transition flex items-center gap-1">
+                    <span>🎨</span>
+                    <span>Filtros</span>
+                </button>
+                <button id="toggleRunPanelBtn" class="glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200">Corrida</button>
+                <button id="toggleCamPanelBtn" class="glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200 hover:bg-sky-500/20 active:scale-95 transition flex items-center gap-1.5">
+                    <span>🎥</span>
+                    <span>Lente UE5</span>
+                </button>
+            </div>
+
+            <!-- NOVO PAINEL: CAPACIDADE DE OUVIR (VER O SOM EM 3D + SOMBRA E GRADE ATRAVÉS DA PAREDE) -->
+            <div id="runSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
+                <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <strong class="text-xs text-sky-200">Corrida da Lia</strong>
+                    <button class="text-xs underline">Restaurar padrão</button>
+                </div>
+                <p class="text-[11px] text-slate-300">Reduza o ritmo para alongar as passadas na mesma velocidade. Valores extremos podem fazer os pés deslizar.</p>
+            </div>
+            <div id="hearingSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
+                <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">👂 Capacidade de Ouvir (3D)</span>
+                    <span id="npcGaitTag" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-200">Correndo</span>
+                </div>
+
+                <p class="text-[10px] text-slate-300 leading-tight">
+                    Esconda-se atrás de um prédio! Quando o NPC <b>anda</b>, o chão distorce ondas de som. Quando ele <b>corre</b>, você vê a <b>sombra 3D + malha de grade vibrando no chão</b> através da parede!
+                </p>
+
+                <!-- Alternar Marcha do NPC para Testar: Correndo (Faz barulho alto) vs Andando vs Automático -->
+                <div>
+                    <span class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Passo do NPC (Teste de Ruído):</span>
+                    <div class="grid grid-cols-3 gap-1 text-[10px]">
+                        <button data-gait="RUN" class="npc-gait-btn py-1.5 rounded-xl bg-cyan-500/30 border border-cyan-400/60 text-white font-bold">
+                            🏃 Correr
+                        </button>
+                        <button data-gait="WALK" class="npc-gait-btn py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium">
+                            🚶 Andar
+                        </button>
+                        <button data-gait="AUTO" class="npc-gait-btn py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium">
+                            🤖 Auto
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1. Raio Máximo de Audição -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Raio de Audição (Alcance)</span>
+                        <span id="hearingRangeLabel" class="font-mono text-cyan-300">28.0m</span>
+                    </div>
+                    <input id="hearingRangeSlider" type="range" min="10.0" max="48.0" step="1.0" value="28.0">
+                </div>
+
+                <!-- 2. Força da Distorção Acústica no Ar/Chão -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Distorção Sonora no Chão/Ar</span>
+                        <span id="soundWaveStrengthLabel" class="font-mono text-cyan-300">1.4x</span>
+                    </div>
+                    <input id="soundWaveStrengthSlider" type="range" min="0.0" max="2.5" step="0.1" value="1.4">
+                </div>
+
+                <!-- 3. Toggles de Sombra Através da Parede + Grade de Chão -->
+                <div class="pt-1 flex items-center justify-between gap-1.5 border-t border-white/10">
+                    <button id="toggleWallShadowBtn" class="flex-1 py-1.5 rounded-xl bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-[10px] font-semibold">
+                        👻 Sombra + Grade: ON
+                    </button>
+                    <button id="BringNpcNearWallBtn" class="px-2 py-1.5 rounded-xl bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] font-semibold" title="Coloca você atrás de um prédio e o NPC correndo do outro lado da parede para testar na hora!">
+                        🧱 Testar Parede
+                    </button>
+                </div>
+            </div>
+
+            <!-- PAINEL DO NPC: RAIO DE VISÃO, ÂNGULO DO CONE E COMPORTAMENTO DE BUSCA -->
+            <div id="npcSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
+                <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">👁️ IA & Cone de Visão (NPC)</span>
+                    <span id="npcStateMiniTag" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Patrulha</span>
+                </div>
+
+                <p class="text-[10px] text-slate-300 leading-tight">
+                    O cone no chão é cortado em tempo real pelas paredes dos prédios (Raycast). Esconda-se atrás das quinas!
+                </p>
+
+                <!-- 1. Raio / Distância da Visão do NPC -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Raio / Distância da Visão</span>
+                        <span id="npcRangeLabel" class="font-mono text-amber-300">18.0m</span>
+                    </div>
+                    <input id="npcRangeSlider" type="range" min="6.0" max="36.0" step="1.0" value="18.0">
+                </div>
+
+                <!-- 2. Abertura Angular do Olho (FOV do NPC) -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Ângulo de Visão Frontal</span>
+                        <span id="npcFovLabel" class="font-mono text-amber-300">75°</span>
+                    </div>
+                    <input id="npcFovSlider" type="range" min="30" max="150" step="5" value="75">
+                </div>
+
+                <!-- 3. Velocidade de Caminhada do NPC -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Velocidade do NPC</span>
+                        <span id="npcSpeedLabel" class="font-mono text-amber-300">4.2 m/s</span>
+                    </div>
+                    <input id="npcSpeedSlider" type="range" min="0.0" max="7.5" step="0.3" value="4.2">
+                </div>
+
+                <div class="pt-1 flex items-center justify-between gap-2 border-t border-white/10">
+                    <button id="toggleConeVisBtn" class="flex-1 py-1.5 rounded-xl bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-semibold">
+                        Cone no Chão: ON
+                    </button>
+                    <button id="respawnNpcBtn" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-white/15 text-slate-200 text-[11px] hover:bg-white/10">
+                        Reposicionar
+                    </button>
+                </div>
+            </div>
+
+            <!-- PAINEL SECUNDÁRIO: ESCOLHA DO FILTRO DE GIRO / LENTE -->
+            <div id="filterSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
+                <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-fuchsia-400">🎨 Painel de Filtros da Lente</span>
+                    <span id="activeFilterTag" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-200">Cromático</span>
+                </div>
+
+                <p class="text-[10px] text-slate-300 leading-tight">
+                    Escolha qual efeito óptico acompanha o rastro de giro (Motion Blur) ou atua sobre a imagem:
+                </p>
+
+                <!-- Grade de Seleção de Filtro -->
+                <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <button data-filter="1" class="filter-mode-btn px-2.5 py-2 rounded-xl bg-fuchsia-500/30 border border-fuchsia-400/60 text-white font-semibold text-left flex items-center gap-1.5 transition">
+                        <span>🌈</span>
+                        <span class="truncate">Aberração Crom.</span>
+                    </button>
+                    <button data-filter="2" class="filter-mode-btn px-2.5 py-2 rounded-xl bg-slate-800/60 border border-white/10 text-slate-300 font-medium text-left flex items-center gap-1.5 transition">
+                        <span>🔍</span>
+                        <span class="truncate">Zoom Radial</span>
+                    </button>
+                    <button data-filter="3" class="filter-mode-btn px-2.5 py-2 rounded-xl bg-slate-800/60 border border-white/10 text-slate-300 font-medium text-left flex items-center gap-1.5 transition">
+                        <span>💠</span>
+                        <span class="truncate">Anamórfico Cine</span>
+                    </button>
+                    <button data-filter="4" class="filter-mode-btn px-2.5 py-2 rounded-xl bg-slate-800/60 border border-white/10 text-slate-300 font-medium text-left flex items-center gap-1.5 transition">
+                        <span>🎞️</span>
+                        <span class="truncate">Filme 35mm</span>
+                    </button>
+                    <button data-filter="0" class="filter-mode-btn col-span-2 px-2.5 py-1.5 rounded-xl bg-slate-800/60 border border-white/10 text-slate-300 font-medium text-center flex items-center justify-center gap-1.5 transition">
+                        <span>✨</span>
+                        <span>Apenas Motion Blur Puro (Sem Filtro Extra)</span>
+                    </button>
+                </div>
+
+                <!-- Intensidade do Filtro Selecionado -->
+                <div class="pt-1 border-t border-white/10">
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Intensidade do Filtro</span>
+                        <span id="chromaValLabel" class="font-mono text-fuchsia-300">Sutil (0.6x)</span>
+                    </div>
+                    <input id="camChromaSlider" type="range" min="0.0" max="2.0" step="0.1" value="0.6">
+                </div>
+            </div>
+
+            <!-- Painel Retrátil Principal com Sliders de Ease-Out, Motion Blur UE5 e Distância -->
+            <div id="camSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
+                <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-sky-400">CineCamera UE5 & Ajustes</span>
+                    <button id="resetCamDefaultsBtn" class="text-[10px] text-slate-300 hover:text-white underline">Padrão</button>
+                </div>
+
+                <!-- 1. Intensidade do Rastro / Desfoque de Fundo ao Girar Rápido (UE5 Motion Blur) -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Rastro de Giro (Motion Blur)</span>
+                        <span id="blurValLabel" class="font-mono text-indigo-300">Forte (1.3x)</span>
+                    </div>
+                    <input id="camBlurSlider" type="range" min="0.0" max="2.5" step="0.1" value="1.3">
+                </div>
+
+                <!-- 2. Amortecimento do Giro do Dedo (Rotational Damping UE5) -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Suavidade do Giro (Lente)</span>
+                        <span id="rotSmoothLabel" class="font-mono text-sky-300">Cinema (8)</span>
+                    </div>
+                    <input id="camRotSmoothSlider" type="range" min="2.0" max="25.0" step="1.0" value="8.0">
+                </div>
+
+                <!-- 3. Suavidade de Seguimento (Ease-Out / Lag do Alvo) -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Inércia / Ease-Out ao Andar</span>
+                        <span id="lagValLabel" class="font-mono text-sky-300">Suave (6.5)</span>
+                    </div>
+                    <input id="camLagSlider" type="range" min="2.0" max="16.0" step="0.5" value="6.5">
+                </div>
+
+                <!-- 4. Força de Alinhamento nas Curvas (Auto-Orbit quando você vira o boneco) -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Seguir nas Curvas (Auto-Giro)</span>
+                        <span id="curveValLabel" class="font-mono text-sky-300">Médio (2.2)</span>
+                    </div>
+                    <input id="camCurveSlider" type="range" min="0.0" max="6.0" step="0.2" value="2.2">
+                </div>
+
+                <!-- 5. Distância Ideal da Câmera -->
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-200">Distância do Personagem</span>
+                        <span id="distValLabel" class="font-mono text-sky-300">6.5m</span>
+                    </div>
+                    <input id="camDistSlider" type="range" min="3.5" max="11.0" step="0.5" value="6.5">
+                </div>
+
+                <!-- 6. Liga/Desliga o Sensor Anti-Colisão nos Prédios -->
+                <div class="pt-1 flex items-center justify-between border-t border-white/10">
+                    <span class="text-[11px] text-slate-200">Anticolisão</span>
+                    <button id="toggleSpringRayBtn" class="px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold">
+                        ATIVO
+                    </button>
+                </div>
+                <fieldset class="border-t border-white/10 pt-2 space-y-2 text-xs">
+                    <legend class="text-sky-300">Iluminação</legend>
+                    <label class="block">Luz ambiente <output id="hemiLevel"></output>
+                        <input id="hemiIntensity" type="range" min="0" max="2" step=".01" value=".78">
+                    </label>
+                    <label class="block">Sol <output id="sunLevel"></output>
+                        <input id="sunIntensity" type="range" min="0" max="3" step=".01" value=".95">
+                    </label>
+                    <label class="block">Névoa <output id="fogLevel"></output>
+                        <input id="fogDensity" type="range" min="0" max=".05" step=".0005" value=".0065">
+                    </label>
+                </fieldset>
+                <div class="border-t border-white/10 pt-2 space-y-2">
+                    <button id="copySettings" class="rounded-lg bg-sky-600 px-3 py-2 text-xs">Copiar JSON</button>
+                    <span id="copyStatus" role="status" class="text-xs text-sky-200"></span>
+                    <textarea id="settingsJson" hidden readonly rows="7" aria-label="JSON de câmera, iluminação e corrida" class="w-full rounded-lg bg-slate-900 p-2 text-xs"></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================================ -->
+    <!-- CONTROLES TOUCH DE CELULAR (ESQUERDA: ANALÓGICO DE MOVIMENTO | DIREITA: OLHAR)-->
+    <!-- ============================================================================ -->
+    <!-- Zona Touch Esquerda (50% da tela): Analógico Virtual para Andar / Fazer Curvas -->
+    <div id="leftTouchZone" class="fixed bottom-0 left-0 w-1/2 h-[72%] z-10 flex items-end justify-start p-5 sm:p-8">
+        <!-- Base Visual do Joystick -->
+        <div id="joystickBase" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900/55 border-2 border-sky-400/40 backdrop-blur-md flex items-center justify-center shadow-[0_0_25px_rgba(0,0,0,0.5)]">
+            <!-- Marcações direcionais sutis -->
+            <span class="absolute top-1.5 text-[9px] font-bold text-sky-300/60">▲</span>
+            <span class="absolute bottom-1.5 text-[9px] font-bold text-sky-300/60">▼</span>
+            <span class="absolute left-2 text-[9px] font-bold text-sky-300/60">◀</span>
+            <span class="absolute right-2 text-[9px] font-bold text-sky-300/60">▶</span>
+
+            <!-- Alavanca (Thumb) do Joystick -->
+            <div id="joystickStick" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 border-2 border-white shadow-lg flex items-center justify-center transition-transform duration-75">
+                <div class="w-4 h-4 rounded-full bg-white/40"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zona Touch Direita (50% da tela): Arrastar livremente para Girar a Câmera 360° + Botões Inclinados (Pular embaixo e Correr acima/inclinado) -->
+    <div id="rightTouchZone" class="fixed bottom-0 right-0 w-1/2 h-[82%] z-10">
+        <!-- Disposição ergonômica inclinada em arco para o polegar direito: PULAR abaixo e CORRER mais acima em diagonal -->
+        <div class="absolute bottom-5 right-5 sm:bottom-8 sm:right-8 w-32 h-32 pointer-events-none">
+            <!-- Botão de CORRER (Segurar para Correr + Permite deslizar o mesmo dedo para girar a câmera!) -->
+            <button id="playerSprintBtn" class="pointer-events-auto absolute top-0 right-2 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-800/85 border-2 border-cyan-300/70 text-cyan-200 font-extrabold text-xs shadow-lg flex flex-col items-center justify-center transition">
+                <span>🏃</span>
+                <span id="playerSprintLabel" class="text-[9px] tracking-tight">SEGURAR</span>
+            </button>
+
+            <!-- Botão de PULAR: Posicionado mais abaixo na diagonal ergonômica do polegar -->
+            <button id="jumpBtn" class="pointer-events-auto absolute bottom-0 right-14 w-15 h-15 sm:w-16 sm:h-16 w-[60px] h-[60px] rounded-full bg-amber-500/85 active:bg-amber-400 border-2 border-amber-200 text-slate-950 font-extrabold text-xs shadow-[0_6px_20px_rgba(245,158,11,0.45)] flex flex-col items-center justify-center active:scale-90 transition">
+                <span>⬆️</span>
+                <span class="text-[10px] tracking-tight">PULAR</span>
+            </button>
+        </div>
+    </div>
+
+    <script src="vendor/babylonjs.loaders.min.js"></script>
+    <script type="module">
+        import { criarAsfalto } from './cenario/asfalto.js';
+        import { lerCores, personalizarLia } from './personagens/personalizacao.js';
+        import { criarEscada } from './cenario/escada.js';
+        import { corrida, configurarCorrida } from './personagens/corrida.js';
+        import { criarSalto } from './fisica/salto.js';
+        import { criarImpulso } from './efeitos/impulso.js';
+        import { animacaoHumana } from './personagens/animacao.js';
+
+        if (window.parent !== window) document.querySelector('#previewLinks a').hidden = true;
+        window.onload = async function () {
+            // ============================================================================
+            // 1. INICIALIZAÇÃO DO MOTOR BABYLON.JS E CENA URBANA (GRAMA, RUAS E PRÉDIOS)
+            // ============================================================================
+            const canvas = document.getElementById("renderCanvas");
+            const engine = new BABYLON.Engine(canvas, true, {
+                preserveDrawingBuffer: false,
+                stencil: false,
+                antialias: true,
+                adaptToDeviceRatio: true,
+                powerPreference: "high-performance"
+            });
+
+            // Modo HD Nativo por padrão (usa a densidade real de pixels da tela do celular sem serrilhado!)
+            let isHighQuality = true;
+            function applyGraphicsQuality(high) {
+                isHighQuality = high;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+                if (high) {
+                    engine.setHardwareScalingLevel(1 / dpr);
+                } else {
+                    engine.setHardwareScalingLevel(1.25);
+                }
+            }
+            applyGraphicsQuality(true);
+
+            const scene = new BABYLON.Scene(engine);
+            window.addEventListener('pagehide', event => {
+                if (!event.persisted) engine.dispose();
+            });
+            scene.clearColor = new BABYLON.Color4(0.48, 0.72, 0.95, 1.0);
+            scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+            scene.fogDensity = 0.0065;
+            scene.fogColor = new BABYLON.Color3(0.58, 0.78, 0.96);
+
+            // Iluminação Solar + Hemisférica
+            const hemiLight = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(0, 1, 0), scene);
+            hemiLight.intensity = 0.78;
+            hemiLight.groundColor = new BABYLON.Color3(0.22, 0.30, 0.25);
+
+            const dirLight = new BABYLON.DirectionalLight("sun", new BABYLON.Vector3(-0.6, -1.1, 0.5).normalize(), scene);
+            dirLight.position = new BABYLON.Vector3(30, 50, -30);
+            dirLight.intensity = 0.95;
+
+            // ============================================================================
+            // 2. CONSTRUÇÃO DO MUNDO: GRAMA, AVENIDAS CRUZADAS, CALÇADAS E PRÉDIOS
+            // ============================================================================
+            const cameraObstacleMeshes = [];
+            const buildingData = [];
+
+            // A praça leve usa o céu, a névoa e as luzes do playground de referência.
+function matte(hex){
+  const material=new BABYLON.StandardMaterial(hex,scene)
+  material.diffuseColor=BABYLON.Color3.FromHexString(hex)
+  material.specularColor=BABYLON.Color3.Black()
+  material.diffuseColor.scaleInPlace(.51)
+  return material
+}
+criarAsfalto(scene);
+const plazaRadius = 15;
+const gardenRadius = plazaRadius + 2.5;
+const grass=matte('#86ad80')
+const wood=matte('#84634b')
+const leaves=['#538a75','#83a35f','#538477','#e7a755'].map(matte)
+for(let i=0;i<32;i++){
+  const angle=i*Math.PI/16
+  const x=gardenRadius*Math.sin(angle),z=gardenRadius*Math.cos(angle)
+  const bed=BABYLON.MeshBuilder.CreateCylinder('Jardim',{height:.25,diameter:4.3,tessellation:12},scene)
+  bed.position.set(x,0,z)
+  bed.material=grass
+  const trunk=BABYLON.MeshBuilder.CreateCylinder('Tronco',{height:1.7,diameter:.23,tessellation:7},scene)
+  cameraObstacleMeshes.push(trunk)
+  trunk.material=wood
+  trunk.position.set(x,.8,z)
+  const tree=BABYLON.MeshBuilder.CreateIcoSphere('Copa',{radius:1,subdivisions:2,flat:true},scene)
+  tree.position.set(x,2.1+.4*Math.cos(i*7),z)
+  tree.scaling.y=1.2+.5*Math.cos(i*7)
+  cameraObstacleMeshes.push(tree)
+  tree.material=leaves[i%4]
+}
+
+            const wall = BABYLON.MeshBuilder.CreateBox("muroTeste", { width: 3, height: 2.2, depth: .34 }, scene);
+            wall.position.set(-5, 1.1, 3);
+            wall.material = matte("#aaa28c");
+            cameraObstacleMeshes.push(wall);
+            buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
+            const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
+
+            const playerRoot = new BABYLON.TransformNode("playerRoot", scene);
+            playerRoot.position.set(0, 0, -4);
+            const playerVisual = new BABYLON.TransformNode("playerVisual", scene);
+            playerVisual.parent = playerRoot;
+            let poseLia;
+            try {
+                const lia = await BABYLON.SceneLoader.ImportMeshAsync("", "personagens/", "Lia.glb", scene);
+                lia.meshes[0].parent = playerVisual;
+                personalizarLia(lia.meshes)(lerCores());
+                const response = await fetch("personagens/lia-ual.json");
+                if (!response.ok) throw new Error("Clipes da Lia indisponíveis");
+                poseLia = animacaoHumana(lia.skeletons[0], playerRoot, await response.json(), floorHeight, buildingData[0]);
+            } catch (error) {
+                const notice = document.createElement("p");
+                notice.className = "fixed bottom-4 left-4 z-40 glass-hud p-3";
+                notice.textContent = "Falha ao carregar a Lia. Recarregue a página.";
+                document.body.append(notice);
+                console.error(error);
+                return;
+            }
+
+            // 3.5 CRIAÇÃO DO NPC BUSCADOR (ESCONDE-ESCONDE) + CONE DE VISÃO COM RAYCAST
+            // O cone de visão é dividido em feixes que batem nas paredes dos prédios,
+            // mostrando visualmente as sombras onde o jogador pode se esconder!
+            // ============================================================================
+            const npcRoot = new BABYLON.TransformNode("npcRoot", scene);
+            // Começa no centro livre da Avenida Norte (X=0, Z=34), longe de qualquer prédio!
+            npcRoot.position.set(6, 0, 4);
+
+            const npcVisual = new BABYLON.TransformNode("npcVisual", scene);
+            npcVisual.parent = npcRoot;
+
+            const darkMat = new BABYLON.StandardMaterial("darkMat", scene);
+            darkMat.diffuseColor = new BABYLON.Color3(0.12, 0.16, 0.24);
+            const npcSuitMat = new BABYLON.StandardMaterial("npcSuitMat", scene);
+            npcSuitMat.diffuseColor = new BABYLON.Color3(0.90, 0.22, 0.28);
+            const npcVisorMat = new BABYLON.StandardMaterial("npcVisorMat", scene);
+            npcVisorMat.diffuseColor = new BABYLON.Color3(0.1, 0.95, 0.85);
+            npcVisorMat.emissiveColor = new BABYLON.Color3(0.05, 0.75, 0.55);
+
+            const npcTorso = BABYLON.MeshBuilder.CreateBox("npcTorso", { width: 0.58, height: 0.70, depth: 0.34 }, scene);
+            npcTorso.position.y = 1.06;
+            npcTorso.material = npcSuitMat;
+            npcTorso.parent = npcVisual;
+
+            const npcHead = BABYLON.MeshBuilder.CreateSphere("npcHead", { diameter: 0.48, segments: 10 }, scene);
+            npcHead.position.y = 1.68;
+            npcHead.material = darkMat;
+            npcHead.parent = npcVisual;
+
+            // Visor luminoso na frente do rosto do NPC (indica claramente para onde o "olho" está virado!)
+            const npcVisor = BABYLON.MeshBuilder.CreateBox("npcVisor", { width: 0.34, height: 0.12, depth: 0.14 }, scene);
+            npcVisor.position.set(0, 1.69, 0.20);
+            npcVisor.material = npcVisorMat;
+            npcVisor.parent = npcVisual;
+
+            const npcLegL = BABYLON.MeshBuilder.CreateBox("npcLegL", { width: 0.20, height: 0.68, depth: 0.22 }, scene);
+            npcLegL.setPivotPoint(new BABYLON.Vector3(0, 0.34, 0));
+            npcLegL.position.set(-0.15, 0.36, 0);
+            npcLegL.material = darkMat;
+            npcLegL.parent = npcVisual;
+
+            const npcLegR = BABYLON.MeshBuilder.CreateBox("npcLegR", { width: 0.20, height: 0.68, depth: 0.22 }, scene);
+            npcLegR.setPivotPoint(new BABYLON.Vector3(0, 0.34, 0));
+            npcLegR.position.set(0.15, 0.36, 0);
+            npcLegR.material = darkMat;
+            npcLegR.parent = npcVisual;
+
+            const npcArmL = BABYLON.MeshBuilder.CreateBox("npcArmL", { width: 0.16, height: 0.60, depth: 0.18 }, scene);
+            npcArmL.setPivotPoint(new BABYLON.Vector3(0, 0.26, 0));
+            npcArmL.position.set(-0.39, 1.05, 0);
+            npcArmL.material = npcSuitMat;
+            npcArmL.parent = npcVisual;
+
+            const npcArmR = BABYLON.MeshBuilder.CreateBox("npcArmR", { width: 0.16, height: 0.60, depth: 0.18 }, scene);
+            npcArmR.setPivotPoint(new BABYLON.Vector3(0, 0.26, 0));
+            npcArmR.position.set(0.39, 1.05, 0);
+            npcArmR.material = npcSuitMat;
+            npcArmR.parent = npcVisual;
+
+            // ============================================================================
+            // 3.6 SISTEMA "VER O SOM" (ECOLOCALIZAÇÃO VISUAL 3D):
+            // 1) Silhueta Sombra Através da Parede (RenderingGroupId = 1, sem deixar a parede transparente!)
+            // 2) Malha de Grades Vibrando no Chão sob os pés do NPC (mostra a distância exata 3D!)
+            // 3) Trilha / Anéis de Distorção Sonora no Chão vindo da direção do som!
+            // ============================================================================
+            const ghostShadowMat = new BABYLON.StandardMaterial("ghostShadowMat", scene);
+            ghostShadowMat.diffuseColor = new BABYLON.Color3(0.04, 0.08, 0.14);
+            ghostShadowMat.emissiveColor = new BABYLON.Color3(0.08, 0.72, 0.96);
+            ghostShadowMat.specularColor = new BABYLON.Color3(0, 0, 0);
+            ghostShadowMat.alpha = 0.0; // Fica visível quando o NPC corre dentro do raio de audição!
+            ghostShadowMat.disableLighting = true;
+
+            // Criamos o "Corpo de Sombra Acústica" sincronizado com os membros do NPC
+            // Como está no renderingGroupId = 1, ele aparece projetado na frente da parede quando o NPC corre atrás dela!
+            function createGhostPart(name, opts, yPos, zPos, parentNode, pivotVec) {
+                const m = BABYLON.MeshBuilder.CreateBox(name, opts, scene);
+                if (pivotVec) m.setPivotPoint(pivotVec);
+                m.position.set(0, yPos, zPos || 0);
+                m.material = ghostShadowMat;
+                m.renderingGroupId = 1;
+                m.isPickable = false;
+                m.parent = parentNode;
+                return m;
+            }
+
+            const ghostTorso = createGhostPart("gTorso", { width: 0.62, height: 0.74, depth: 0.38 }, 1.06, 0, npcVisual);
+            const ghostHead = BABYLON.MeshBuilder.CreateSphere("gHead", { diameter: 0.52, segments: 10 }, scene);
+            ghostHead.position.set(0, 1.68, 0);
+            ghostHead.material = ghostShadowMat;
+            ghostHead.renderingGroupId = 1;
+            ghostHead.isPickable = false;
+            ghostHead.parent = npcVisual;
+
+            const ghostLegL = createGhostPart("gLegL", { width: 0.23, height: 0.70, depth: 0.25 }, 0, 0, npcLegL, new BABYLON.Vector3(0, 0.34, 0));
+            const ghostLegR = createGhostPart("gLegR", { width: 0.23, height: 0.70, depth: 0.25 }, 0, 0, npcLegR, new BABYLON.Vector3(0, 0.34, 0));
+            const ghostArmL = createGhostPart("gArmL", { width: 0.19, height: 0.62, depth: 0.20 }, 0, 0, npcArmL, new BABYLON.Vector3(0, 0.26, 0));
+            const ghostArmR = createGhostPart("gArmR", { width: 0.19, height: 0.62, depth: 0.20 }, 0, 0, npcArmR, new BABYLON.Vector3(0, 0.26, 0));
+
+            // 2) MALHA DE GRADES VIBRANDO NO CHÃO SOB O NPC (visível através da parede para dar a distância exata 3D!)
+            const sonarGridTex = new BABYLON.DynamicTexture("sonarGridTex", { width: 512, height: 512 }, scene, true);
+            sonarGridTex.hasAlpha = true;
+            const sonarGridMat = new BABYLON.StandardMaterial("sonarGridMat", scene);
+            sonarGridMat.diffuseTexture = sonarGridTex;
+            sonarGridMat.emissiveColor = new BABYLON.Color3(0.20, 0.90, 1.0);
+            sonarGridMat.disableLighting = true;
+            sonarGridMat.useAlphaFromDiffuseTexture = true;
+            sonarGridMat.backFaceCulling = false;
+
+            const sonarGridDisc = BABYLON.MeshBuilder.CreateGround("sonarGridDisc", { width: 6.8, height: 6.8 }, scene);
+            sonarGridDisc.position.set(0, 0.11, 0);
+            sonarGridDisc.material = sonarGridMat;
+            sonarGridDisc.renderingGroupId = 1; // Renderiza por cima da parede mantendo a perspectiva real do chão!
+            sonarGridDisc.isPickable = false;
+            sonarGridDisc.parent = npcRoot;
+
+            function updateSonarGroundGridTexture(phase, isRunningNow, intensity) {
+                const ctx = sonarGridTex.getContext();
+                ctx.clearRect(0, 0, 512, 512);
+                if (intensity <= 0.02) {
+                    sonarGridTex.update();
+                    return;
+                }
+
+                const cx = 256, cy = 256;
+                // Desenha a malha quadriculada de piso vibrando com queda suave nas bordas (fade radial)
+                ctx.save();
+                const step = 32;
+                for (let x = 0; x <= 512; x += step) {
+                    const distFromCenter = Math.abs(x - cx) / 256;
+                    const waveOffset = Math.sin(phase * 6.0 - distFromCenter * 5.0) * (isRunningNow ? 5.0 : 2.0);
+                    const alphaLine = Math.max(0, (1.0 - distFromCenter * 1.05)) * 0.68 * intensity;
+                    ctx.strokeStyle = isRunningNow
+                        ? `rgba(56, 189, 248, ${alphaLine.toFixed(2)})`
+                        : `rgba(148, 163, 184, ${(alphaLine * 0.65).toFixed(2)})`;
+                    ctx.lineWidth = 2;
+
+                    // Linhas verticais da grade com vibração acústica
+                    ctx.beginPath();
+                    ctx.moveTo(x + waveOffset, 32);
+                    ctx.lineTo(x - waveOffset, 480);
+                    ctx.stroke();
+
+                    // Linhas horizontais da grade com vibração acústica
+                    ctx.beginPath();
+                    ctx.moveTo(32, x - waveOffset);
+                    ctx.lineTo(480, x + waveOffset);
+                    ctx.stroke();
+                }
+
+                // 3 Anéis de Pulso Acústico expandindo a partir da pisada do NPC no chão
+                for (let r = 0; r < 3; r++) {
+                    const normR = ((phase * (isRunningNow ? 1.35 : 0.75) + r * 0.33) % 1.0);
+                    const radiusPx = 18 + normR * 215;
+                    const ringAlpha = (1.0 - normR) * (isRunningNow ? 0.92 : 0.55) * intensity;
+                    ctx.strokeStyle = isRunningNow
+                        ? `rgba(125, 211, 252, ${ringAlpha.toFixed(2)})`
+                        : `rgba(186, 230, 253, ${ringAlpha.toFixed(2)})`;
+                    ctx.lineWidth = isRunningNow ? 4 : 2.5;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, radiusPx, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // Ponto central onde os pés tocam o chão
+                ctx.fillStyle = `rgba(56, 189, 248, ${(0.85 * intensity).toFixed(2)})`;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+                sonarGridTex.update();
+            }
+
+            // 3) FEIXE DE ONDAS DE DISTORÇÃO NO CHÃO (substitui aquela linha sólida por ondas translúcidas no piso
+            // indicando de qual direção/rua o som dos passos está vindo até você!)
+            const SOUND_WAVE_RINGS = 5;
+            const soundFloorWaves = [];
+            const soundWaveRingTex = new BABYLON.DynamicTexture("soundWaveRingTex", { width: 256, height: 256 }, scene, true);
+            soundWaveRingTex.hasAlpha = true;
+            {
+                const wCtx = soundWaveRingTex.getContext();
+                wCtx.clearRect(0, 0, 256, 256);
+                // Desenha um arco de onda acústica direcional (como ondas de pressão sonora no chão)
+                const grad = wCtx.createRadialGradient(128, 128, 30, 128, 128, 122);
+                grad.addColorStop(0.0, "rgba(56, 189, 248, 0.0)");
+                grad.addColorStop(0.65, "rgba(125, 211, 252, 0.45)");
+                grad.addColorStop(0.85, "rgba(224, 242, 254, 0.85)");
+                grad.addColorStop(1.0, "rgba(56, 189, 248, 0.0)");
+                wCtx.fillStyle = grad;
+                wCtx.beginPath();
+                wCtx.arc(128, 128, 122, 0, Math.PI * 2);
+                wCtx.fill();
+                soundWaveRingTex.update();
+            }
+
+            for (let i = 0; i < SOUND_WAVE_RINGS; i++) {
+                const wMat = new BABYLON.StandardMaterial("sWaveMat_" + i, scene);
+                wMat.diffuseTexture = soundWaveRingTex;
+                wMat.emissiveColor = new BABYLON.Color3(0.45, 0.88, 1.0);
+                wMat.disableLighting = true;
+                wMat.useAlphaFromDiffuseTexture = true;
+                wMat.backFaceCulling = false;
+                wMat.zOffset = -5;
+
+                const wPlane = BABYLON.MeshBuilder.CreateGround("sWavePlane_" + i, { width: 1, height: 1 }, scene);
+                wPlane.position.y = 0.16;
+                wPlane.material = wMat;
+                wPlane.isPickable = false;
+                soundFloorWaves.push({ mesh: wPlane, mat: wMat, phaseOffset: i / SOUND_WAVE_RINGS });
+            }
+
+            // Indicador flutuante acima da cabeça do NPC ("?" buscando / "!" encontrou)
+            const alertPlane = BABYLON.MeshBuilder.CreatePlane("npcAlertPlane", { width: 0.9, height: 0.9 }, scene);
+            alertPlane.position.set(0, 2.55, 0);
+            alertPlane.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+            alertPlane.parent = npcRoot;
+
+            const alertTex = new BABYLON.DynamicTexture("npcAlertTex", { width: 128, height: 128 }, scene, true);
+            alertTex.hasAlpha = true;
+            const alertMat = new BABYLON.StandardMaterial("npcAlertMat", scene);
+            alertMat.diffuseTexture = alertTex;
+            alertMat.emissiveColor = new BABYLON.Color3(1, 1, 1);
+            alertMat.disableLighting = true;
+            alertMat.useAlphaFromDiffuseTexture = true;
+            alertPlane.material = alertMat;
+
+            function drawNpcAlertIcon(state) {
+                const ctx = alertTex.getContext();
+                ctx.clearRect(0, 0, 128, 128);
+                ctx.font = "bold 84px Inter, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                if (state === "FOUND") {
+                    ctx.fillStyle = "#ef4444";
+                    ctx.fillText("!", 64, 66);
+                } else if (state === "INVESTIGATING") {
+                    ctx.fillStyle = "#f59e0b";
+                    ctx.fillText("?", 64, 66);
+                } else {
+                    ctx.fillStyle = "#10b981";
+                    ctx.font = "bold 52px Inter, sans-serif";
+                    ctx.fillText("👁️", 64, 66);
+                }
+                alertTex.update();
+            }
+            drawNpcAlertIcon("PATROL");
+
+            // Malha Dinâmica do Cone de Visão no Chão (corta nos prédios via Raycast!)
+            const CONE_RAYS = 28;
+            const coneMesh = new BABYLON.Mesh("npcVisionCone", scene);
+            coneMesh.isPickable = false;
+            const conePositions = new Float32Array((CONE_RAYS + 2) * 3);
+            const coneIndices = [];
+            for (let i = 0; i < CONE_RAYS; i++) {
+                coneIndices.push(0, i + 1, i + 2);
+            }
+            const coneVertexData = new BABYLON.VertexData();
+            coneVertexData.positions = conePositions;
+            coneVertexData.indices = coneIndices;
+            coneVertexData.applyToMesh(coneMesh, true);
+
+            const coneMat = new BABYLON.StandardMaterial("coneMat", scene);
+            coneMat.diffuseColor = new BABYLON.Color3(0.15, 0.92, 0.55);
+            coneMat.emissiveColor = new BABYLON.Color3(0.08, 0.65, 0.38);
+            coneMat.alpha = 0.34;
+            coneMat.disableLighting = true;
+            coneMat.backFaceCulling = false;
+            coneMat.zOffset = -4;
+            coneMesh.material = coneMat;
+
+            // Linha de Visada Direta (Laser de Detecção quando o NPC enxerga o jogador)
+            let sightLine = BABYLON.MeshBuilder.CreateLines("sightLine", {
+                points: [new BABYLON.Vector3(0, 1.6, 0), new BABYLON.Vector3(0, 1.6, 0)],
+                updatable: true
+            }, scene);
+            sightLine.color = new BABYLON.Color3(1.0, 0.22, 0.25);
+            sightLine.isVisible = false;
+
+            // Pontos de patrulha 100% alinhados no centro das Avenidas (X=0 e Z=0) e corredores livres!
+            // Assim o NPC caminha livremente pelas ruas sem nunca ficar preso dentro de um prédio!
+            const patrolWaypoints = [
+                new BABYLON.Vector3(4, 0, 6),
+                new BABYLON.Vector3(0, 0, 0),
+                new BABYLON.Vector3(-6, 0, 0),
+                new BABYLON.Vector3(0, 0, 0),
+                new BABYLON.Vector3(6, 0, 0),
+                new BABYLON.Vector3(0, 0, 0),
+                new BABYLON.Vector3(0, 0, -6),
+                new BABYLON.Vector3(0, 0, 0),
+                new BABYLON.Vector3(0, 0, 7)
+            ];
+
+            const npcState = {
+                viewDistance: 18.0,      // Raio / Distância configurável da visão
+                fovDegrees: 75,          // Ângulo frontal do cone de visão (em graus)
+                walkSpeed: 3.4,          // Velocidade andando (barulho leve: ondas no chão)
+                runSpeed: 5.0,           // Velocidade correndo (pouco mais veloz que andar, mas gera muito mais som!)
+                moveSpeed: 5.0,          // Velocidade ativa atual
+                gaitMode: "RUN",         // "RUN" | "WALK" | "AUTO"
+                isRunning: true,         // Quando true, gera som forte que permite ver sombra + grade através da parede!
+                hearingRadius: 28.0,     // Distância máxima em que o jogador consegue "ouvir/ver o som" do NPC
+                soundDistortionStrength: 1.4, // Intensidade da distorção acústica no chão/ar
+                wallShadowEnabled: true, // Ativa a silhueta + grade através das paredes quando corre
+                sonarPhase: 0,
+                showCone: true,
+                heading: Math.PI,        // Olhando inicialmente para o sul (direção da avenida)
+                walkCycle: 0,
+                status: "PATROL",        // "PATROL" | "FOUND" | "INVESTIGATING"
+                canSeePlayer: false,
+                blockedByWall: false,
+                waypointIndex: 0,
+                lastKnownPlayerPos: new BABYLON.Vector3(0, 0, 0),
+                investigateTimer: 0,
+                lookAroundTimer: 0
+            };
+
+            // ============================================================================
+            // 4. SISTEMA DE CÂMERA CINEMATOGRÁFICA 3ª PESSOA (ESTILO UNREAL ENGINE 5)
+            // Inclui: Amortecimento Rotacional, Motion Blur Direcional com Foco Central no
+            // Personagem, Desfoque de Giro Rápido (Whip-Pan) e Spring-Arm Anti-Colisão!
+            // ============================================================================
+            const camera = new BABYLON.FreeCamera("SpringArmCam", new BABYLON.Vector3(0, 3, -10), scene);
+            camera.minZ = 0.15;
+            camera.fov = 0.85;
+
+            // Parâmetros configuráveis em tempo real pelo usuário
+            const camConfig = {
+                targetYaw: 0,              // Ângulo horizontal desejado pelo toque do dedo
+                targetPitch: 0.22,         // Inclinação vertical (agora aceita valores negativos para olhar para cima!)
+                yaw: 0,                    // Ângulo real suavizado da lente (Damping UE5)
+                pitch: 0.22,               // Inclinação real suavizada da lente
+                rotSmoothSpeed: 8.0,       // Suavidade com que a câmera amortiza o giro do dedo
+                blurStrengthMultiplier: 1.3,// Intensidade do Motion Blur direcional e Desfoque de Fundo
+                filterMode: 1,             // 0=Puro, 1=Aberração Cromática, 2=Zoom Radial, 3=Anamórfico Azul, 4=Filme 35mm
+                chromaStrengthMultiplier: 0.6, // Intensidade do filtro escolhido no painel secundário
+                currentBlurVelX: 0,        // Velocidade horizontal atual do rastro de câmera
+                currentBlurVelY: 0,        // Velocidade vertical atual do rastro de câmera
+                whipPanFocusLoss: 0,       // Perda momentânea de foco no fundo durante giro rápido
+                breathTimer: 0,            // Oscilação orgânica suave da lente (Handheld Breathing)
+                soundScreenUV: new BABYLON.Vector2(-1, -1), // Posição projetada do som na tela para distorcer o ar/chão!
+                soundDistortRadius: 0.0,   // Raio na tela onde a onda sonora refrata os pixels
+                soundDistortPower: 0.0,    // Intensidade atual da refração acústica 3D
+                desiredDistance: 6.5,      // Distância padrão atrás do personagem
+                currentDistance: 6.5,      // Distância real atual (encurta se bater num prédio!)
+                followSmoothSpeed: 6.5,    // Velocidade do Ease-Out ao seguir o personagem
+                curveAutoAlignStrength: 2.2,// Força com que a câmera gira sozinha quando o personagem faz curva
+                springRayEnabled: true,    // Ativa/desativa o sensor anti-colisão nos prédios
+                collisionMargin: 0.45,     // Folga da parede para não entrar na textura do prédio
+                smoothTarget: new BABYLON.Vector3(0, 1.65, -4), // Ponto suavizado com Ease-Out
+                lookAheadOffset: new BABYLON.Vector3(0, 0, 0),  // Deslocamento suave na direção da curva
+                lastManualTouchTime: -10   // Evita brigar com o dedo do usuário enquanto ele olha ao redor
+            };
+
+            // ============================================================================
+            // 4.1 SHADER DE PÓS-PROCESSAMENTO "UE5 CINE-MOTION BLUR & MULTI-FILTER"
+            // Inclui Motion Blur direcional com foco no personagem + 5 modos de filtro
+            // + NOVO: Refração de Ondas Sonoras 3D Localizada na direção de onde vem o som!
+            // ============================================================================
+            BABYLON.Effect.ShadersStore["ue5CineBlurFragmentShader"] = `
+                precision highp float;
+                varying vec2 vUV;
+                uniform sampler2D textureSampler;
+                uniform vec2 blurVector;       // Direção e intensidade do risco (Motion Blur)
+                uniform float defocusAmount;   // Desfoque extra de fundo ao girar rápido
+                uniform float chromaStrength;  // Intensidade do filtro selecionado
+                uniform int filterMode;        // 0=Nenhum, 1=Aberração Cromática, 2=Zoom Radial, 3=Anamórfico, 4=Filme 35mm
+                uniform float timeSec;         // Tempo p/ granulação de filme 35mm e ondas sonoras
+                uniform vec2 playerScreenPos;  // Posição do personagem na tela (geralmente centro)
+                uniform vec2 soundScreenPos;   // Coordenada 3D->2D na tela de onde o som do NPC está vindo!
+                uniform float soundPower;      // Intensidade da onda sonora (0 = silêncio, >0 = passos audíveis)
+
+                float randGrain(vec2 co) {
+                    return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+                }
+
+                void main(void) {
+                    vec2 baseUV = vUV;
+
+                    // ====================================================================
+                    // EFEITO "VER O SOM" (DISTORÇÃO / REFRAÇÃO LOCALIZADA NO AR E CHÃO 3D)
+                    // Só distorce a região da tela de onde os passos do NPC estão vindo!
+                    // ====================================================================
+                    float acousticHighlight = 0.0;
+                    if (soundPower > 0.01 && soundScreenPos.x > -0.3 && soundScreenPos.x < 1.3) {
+                        vec2 sDiff = baseUV - soundScreenPos;
+                        sDiff.x *= 1.45; // Perspectiva elíptica acompanhando o plano do chão
+                        float sDist = length(sDiff);
+                        float maxRadius = 0.34;
+                        if (sDist < maxRadius) {
+                            float falloff = smoothstep(maxRadius, 0.02, sDist);
+                            // Ondas concêntricas saindo da origem do som
+                            float wave = sin(sDist * 58.0 - timeSec * 14.0);
+                            vec2 dirToSound = normalize(sDiff + vec2(0.0001));
+                            baseUV += dirToSound * (wave * 0.0065 * falloff * soundPower);
+                            acousticHighlight = max(0.0, wave) * falloff * soundPower;
+                        }
+                    }
+
+                    // Distância do pixel atual até o personagem no centro da tela
+                    vec2 diff = baseUV - playerScreenPos;
+                    diff.x *= 1.35; // Ajusta proporção para criar uma zona oval em volta do boneco
+                    float distFromPlayer = length(diff);
+
+                    // Máscara de proteção de foco: 0.0 em cima do personagem (foco nítido!)
+                    // e sobe suavemente até 1.0 nos prédios, rua e horizonte ao redor!
+                    float backgroundMask = smoothstep(0.12, 0.40, distFromPlayer);
+
+                    // Vetor de risco direcional proporcional à velocidade do giro da câmera
+                    vec2 velocity = blurVector * backgroundMask * (0.75 + distFromPlayer * 0.95);
+
+                    // Se o filtro for Modo 2 (Zoom Radial), soma um vetor radial saindo do personagem durante o giro!
+                    if (filterMode == 2 && chromaStrength > 0.01) {
+                        vec2 radialDir = normalize(baseUV - playerScreenPos + vec2(0.0001));
+                        velocity += radialDir * (defocusAmount * 0.028 * chromaStrength * backgroundMask);
+                    }
+
+                    float speedMag = length(velocity);
+
+                    // Se a câmera estiver parada e o filtro não for contínuo, mostra imagem com a refração sonora
+                    if (speedMag < 0.0006 && defocusAmount < 0.012 && filterMode < 3) {
+                        vec4 cleanCol = texture2D(textureSampler, clamp(baseUV, vec2(0.002), vec2(0.998)));
+                        // Leve brilho ciano-acústico na crista da onda de distorção sonora no chão/ar
+                        cleanCol.rgb += vec3(0.08, 0.22, 0.32) * acousticHighlight * 0.35;
+                        gl_FragColor = cleanCol;
+                        return;
+                    }
+
+                    vec4 accumColor = vec4(0.0);
+                    float totalWeight = 0.0;
+
+                    // No Modo 3 (Lente Anamórfica), o desfoque secundário é esticado na horizontal como nas lentes Panavision
+                    vec2 perp = (filterMode == 3)
+                        ? vec2(0.018 * chromaStrength * (0.3 + defocusAmount), 0.0) * backgroundMask
+                        : vec2(-velocity.y, velocity.x) * (0.22 * defocusAmount);
+
+                    for (int i = -4; i <= 4; i++) {
+                        float t = float(i) / 4.0;
+                        float weight = 1.0 - abs(t) * 0.42;
+                        vec2 sampleOffset = velocity * t + perp * sin(t * 3.14159);
+                        vec2 sampleUV = clamp(baseUV + sampleOffset, vec2(0.002), vec2(0.998));
+                        accumColor += texture2D(textureSampler, sampleUV) * weight;
+                        totalWeight += weight;
+                    }
+
+                    vec4 finalColor = accumColor / totalWeight;
+                    finalColor.rgb += vec3(0.08, 0.22, 0.32) * acousticHighlight * 0.35;
+
+                    // APLICAÇÃO DO FILTRO ESCOLHIDO NO PAINEL SECUNDÁRIO:
+                    if (filterMode == 1 && chromaStrength > 0.01) {
+                        // Modo 1: Aberração Cromática (Separação RGB nas bordas ao girar)
+                        float chromaShift = (speedMag + defocusAmount * 0.025) * backgroundMask * chromaStrength;
+                        if (chromaShift > 0.0002) {
+                            vec2 chromaOffset = velocity * (0.85 * chromaStrength) + vec2(0.0035 * chromaStrength * defocusAmount, 0.0);
+                            finalColor.r = texture2D(textureSampler, clamp(baseUV + chromaOffset, vec2(0.002), vec2(0.998))).r;
+                            finalColor.b = texture2D(textureSampler, clamp(baseUV - chromaOffset, vec2(0.002), vec2(0.998))).b;
+                        }
+                    } else if (filterMode == 2 && chromaStrength > 0.01) {
+                        // Modo 2: Zoom Radial / Vinheta Dinâmica de Velocidade
+                        float edgeDarken = smoothstep(0.35, 0.95, distFromPlayer) * defocusAmount * 0.35 * chromaStrength;
+                        finalColor.rgb *= (1.0 - edgeDarken);
+                    } else if (filterMode == 3 && chromaStrength > 0.01) {
+                        // Modo 3: Lente Anamórfica Cine (Halos azul-ciano horizontais + contraste de cinema)
+                        float edgeFactor = smoothstep(0.20, 0.85, distFromPlayer) * chromaStrength;
+                        vec2 anamorphicShift = vec2(0.006 * edgeFactor * (0.4 + defocusAmount), 0.0);
+                        float blueFlare = texture2D(textureSampler, clamp(baseUV + anamorphicShift, vec2(0.002), vec2(0.998))).b;
+                        finalColor.b = mix(finalColor.b, max(finalColor.b, blueFlare * 1.12), 0.45 * min(1.0, chromaStrength));
+                        finalColor.rgb = pow(finalColor.rgb, vec3(1.0 + 0.08 * min(1.2, chromaStrength)));
+                    } else if (filterMode == 4 && chromaStrength > 0.01) {
+                        // Modo 4: Filme 35mm (Granulação Orgânica + Vinheta Suave + Tom Quente)
+                        float grain = (randGrain(baseUV * (timeSec + 1.0)) - 0.5) * 0.09 * chromaStrength;
+                        float vig = smoothstep(0.92, 0.28, distFromPlayer * (0.45 * min(1.3, chromaStrength)));
+                        finalColor.rgb = (finalColor.rgb + vec3(grain)) * mix(1.0, vig, 0.55);
+                        finalColor.r *= (1.0 + 0.04 * chromaStrength);
+                    }
+
+                    gl_FragColor = finalColor;
+                }
+            `;
+
+            const ue5PostProcess = new BABYLON.PostProcess(
+                "ue5CineBlur",
+                "ue5CineBlur",
+                ["blurVector", "defocusAmount", "chromaStrength", "filterMode", "timeSec", "playerScreenPos", "soundScreenPos", "soundPower"],
+                null,
+                1.0,
+                camera,
+                BABYLON.Texture.BILINEAR_SAMPLINGMODE,
+                engine,
+                false
+            );
+
+            // Envia a cada frame os vetores de rastro, desfoque, filtro e a coordenada 3D->2D da Distorção Sonora!
+            new BABYLON.FxaaPostProcess('Suavização FXAA',1,camera);
+            ue5PostProcess.onApply = (effect) => {
+                effect.setFloat2("blurVector", camConfig.currentBlurVelX, camConfig.currentBlurVelY);
+                effect.setFloat("defocusAmount", camConfig.whipPanFocusLoss);
+                effect.setFloat("chromaStrength", camConfig.chromaStrengthMultiplier);
+                effect.setInt("filterMode", camConfig.filterMode);
+                effect.setFloat("timeSec", (performance.now() * 0.001) % 100.0);
+                const viewport = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+                const center = new BABYLON.Vector3(playerRoot.position.x, playerRoot.position.y + .92, playerRoot.position.z);
+                const projected = BABYLON.Vector3.Project(center, BABYLON.Matrix.Identity(), scene.getTransformMatrix(), viewport);
+                effect.setFloat2("playerScreenPos", projected.x / viewport.width, 1 - projected.y / viewport.height);
+                effect.setFloat2("soundScreenPos", camConfig.soundScreenUV.x, camConfig.soundScreenUV.y);
+                effect.setFloat("soundPower", camConfig.soundDistortPower);
+            };
+
+            const playerState = {
+                heading: 0,           // Para onde o personagem está olhando (radianos)
+                walkSpeed: 2.6,       // Velocidade padrão andando (quando não está segurando Correr)
+                runSpeed: 4.1,       // Velocidade correndo (enquanto segura o botão CORRER ou Shift)
+                isRunningMode: false, // Só fica true ENQUANTO o botão CORRER estiver pressionado!
+                sprintPointerId: null,// ID do dedo que está pressionando o botão CORRER
+                moveSpeed: 2.6,       // Velocidade ativa
+                currentSpeed: 0,      // Velocidade atual com aceleração suave
+                velocityX: 0,
+                velocityZ: 0,
+                velocityY: 0,
+                isGrounded: true,
+                walkCycle: 0,
+                turnRate: 0
+            };
+
+            // ============================================================================
+            // 5. CONTROLES MULTI-TOUCH (MOBILE) + TECLADO/MOUSE (PC)
+            // ============================================================================
+            const joyInput = { x: 0, y: 0, active: false, pointerId: null, startX: 0, startY: 0 };
+            const lookInput = { active: false, pointerId: null, lastX: 0, lastY: 0 };
+            const keyState = {};
+
+            const leftTouchZone = document.getElementById("leftTouchZone");
+            const rightTouchZone = document.getElementById("rightTouchZone");
+            const joystickBase = document.getElementById("joystickBase");
+            const joystickStick = document.getElementById("joystickStick");
+            const jumpBtn = document.getElementById("jumpBtn");
+            const playerSprintBtn = document.getElementById("playerSprintBtn");
+            const playerSprintLabel = document.getElementById("playerSprintLabel");
+
+            function setPlayerSprintingState(active) {
+                playerState.isRunningMode = active;
+                playerState.moveSpeed = active ? playerState.runSpeed : playerState.walkSpeed;
+                if (playerSprintLabel) {
+                    playerSprintLabel.textContent = active ? "CORRENDO" : "SEGURAR";
+                }
+                if (playerSprintBtn) {
+                    playerSprintBtn.className = active
+                        ? "pointer-events-auto absolute top-0 right-2 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-cyan-400 border-2 border-white text-slate-950 font-extrabold text-xs shadow-[0_0_24px_rgba(34,211,238,0.85)] scale-95 flex flex-col items-center justify-center transition"
+                        : "pointer-events-auto absolute top-0 right-2 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-800/85 border-2 border-cyan-300/70 text-cyan-200 font-extrabold text-xs shadow-lg flex flex-col items-center justify-center transition";
+                }
+            }
+
+            function updateJoystickVisual(dx, dy) {
+                const maxRadius = 36;
+                const dist = Math.hypot(dx, dy);
+                const clamped = Math.min(dist, maxRadius);
+                const angle = Math.atan2(dy, dx);
+                const sx = Math.cos(angle) * clamped;
+                const sy = Math.sin(angle) * clamped;
+                joystickStick.style.transform = `translate(${sx}px, ${sy}px)`;
+                joyInput.x = sx / maxRadius;
+                joyInput.y = -sy / maxRadius; // Para cima = positivo (frente)
+            }
+
+            leftTouchZone.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                if (joyInput.active) return;
+                joyInput.active = true;
+                joyInput.pointerId = e.pointerId;
+                const rect = joystickBase.getBoundingClientRect();
+                joyInput.startX = rect.left + rect.width / 2;
+                joyInput.startY = rect.top + rect.height / 2;
+                updateJoystickVisual(e.clientX - joyInput.startX, e.clientY - joyInput.startY);
+            });
+
+            window.addEventListener("pointermove", (e) => {
+                if (joyInput.active && e.pointerId === joyInput.pointerId) {
+                    updateJoystickVisual(e.clientX - joyInput.startX, e.clientY - joyInput.startY);
+                }
+                if (document.pointerLockElement !== canvas && lookInput.active && e.pointerId === lookInput.pointerId) {
+                    const dx = e.clientX - lookInput.lastX;
+                    const dy = e.clientY - lookInput.lastY;
+                    lookInput.lastX = e.clientX;
+                    lookInput.lastY = e.clientY;
+
+                    camConfig.targetYaw += dx * 0.0085;
+                    // Permite descer a câmera até -0.55 rad (rente ao chão para olhar para cima!)
+                    camConfig.targetPitch = Math.max(-0.55, Math.min(1.18, camConfig.targetPitch + dy * 0.0065));
+                    camConfig.lastManualTouchTime = performance.now() * 0.001;
+                }
+            });
+
+            canvas.addEventListener("click", async (event) => {
+                if (event.pointerType !== "mouse" || document.pointerLockElement === canvas) return;
+                try {
+                    await canvas.requestPointerLock();
+                } catch {
+                    // O arraste continua disponível quando o navegador restringe Pointer Lock.
+                }
+            });
+            document.addEventListener("mousemove", (event) => {
+                if (document.pointerLockElement !== canvas) return;
+                camConfig.targetYaw += event.movementX * 0.0085;
+                camConfig.targetPitch = Math.max(-0.55, Math.min(1.18, camConfig.targetPitch + event.movementY * 0.0065));
+                camConfig.lastManualTouchTime = performance.now() * 0.001;
+            });
+
+            function releasePointer(e) {
+                if (joyInput.active && e.pointerId === joyInput.pointerId) {
+                    joyInput.active = false;
+                    joyInput.pointerId = null;
+                    joyInput.x = 0;
+                    joyInput.y = 0;
+                    joystickStick.style.transform = "translate(0px, 0px)";
+                }
+                if (lookInput.active && e.pointerId === lookInput.pointerId) {
+                    lookInput.active = false;
+                    lookInput.pointerId = null;
+                }
+                if (playerState.sprintPointerId !== null && e.pointerId === playerState.sprintPointerId) {
+                    playerState.sprintPointerId = null;
+                    setPlayerSprintingState(false);
+                }
+            }
+            window.addEventListener("pointerup", releasePointer);
+            window.addEventListener("pointercancel", releasePointer);
+
+            // Ao pressionar e segurar o botão CORRER, ativa a corrida E já registra o dedo no lookInput!
+            // Assim, se você continuar segurando o botão e arrastar o dedo na tela, ele corre e gira a câmera ao mesmo tempo!
+            playerSprintBtn.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                playerState.sprintPointerId = e.pointerId;
+                setPlayerSprintingState(true);
+
+                // Também vincula esse mesmo toque ao controle de olhar da câmera se não houver outro dedo olhando
+                if (!lookInput.active && e.pointerId !== joyInput.pointerId) {
+                    lookInput.active = true;
+                    lookInput.pointerId = e.pointerId;
+                    lookInput.lastX = e.clientX;
+                    lookInput.lastY = e.clientY;
+                    camConfig.lastManualTouchTime = performance.now() * 0.001;
+                }
+            });
+
+            rightTouchZone.addEventListener("pointerdown", (e) => {
+                if (e.target.closest("#jumpBtn") || e.target.closest("#playerSprintBtn")) return;
+                if (lookInput.active || e.pointerId === joyInput.pointerId) return;
+                lookInput.active = true;
+                lookInput.pointerId = e.pointerId;
+                lookInput.lastX = e.clientX;
+                lookInput.lastY = e.clientY;
+                camConfig.lastManualTouchTime = performance.now() * 0.001;
+            });
+
+            // Permitir arrastar o mouse no canvas (apenas se não for o toque do joystick esquerdo!)
+            canvas.addEventListener("pointerdown", (e) => {
+                if (lookInput.active || e.pointerId === joyInput.pointerId) return;
+                lookInput.active = true;
+                lookInput.pointerId = e.pointerId;
+                lookInput.lastX = e.clientX;
+                lookInput.lastY = e.clientY;
+                camConfig.lastManualTouchTime = performance.now() * 0.001;
+            });
+
+            const salto = criarSalto(playerState, playerRoot.position, floorHeight, criarImpulso(scene));
+            const triggerJump = salto.jump;
+            jumpBtn.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                triggerJump();
+            });
+
+            window.addEventListener("blur", () => {
+                for (const key of Object.keys(keyState)) keyState[key] = false;
+                for (const pointerId of [joyInput.pointerId, lookInput.pointerId, playerState.sprintPointerId]) {
+                    if (pointerId !== null) releasePointer({pointerId});
+                }
+                setPlayerSprintingState(false);
+            });
+            window.addEventListener("keydown", (e) => {
+                if (e.target.closest('input, textarea, button, a')) return;
+                keyState[e.code] = true;
+                if (e.code === "Space") {
+                    e.preventDefault();
+                    if (!e.repeat) triggerJump();
+                }
+                if (e.code === "ShiftLeft" || e.code === "ShiftRight") setPlayerSprintingState(true);
+            });
+            window.addEventListener("keyup", (e) => {
+                keyState[e.code] = false;
+                if (e.code === "ShiftLeft" || e.code === "ShiftRight") setPlayerSprintingState(false);
+            });
+
+            // Botão de Qualidade HD Nativo vs Modo Leve
+            const toggleQualityBtn = document.getElementById("toggleQualityBtn");
+            const qualityBtnLabel = document.getElementById("qualityBtnLabel");
+            toggleQualityBtn.addEventListener("click", () => {
+                applyGraphicsQuality(!isHighQuality);
+                qualityBtnLabel.textContent = isHighQuality ? "HD Nativo" : "Modo Leve";
+            });
+
+            // ============================================================================
+            // 6. LOOP FÍSICO E MATEMÁTICA DE CÂMERA (EASE-OUT + SPRING-ARM + UE5 BLUR)
+            // ============================================================================
+            const springRayBadge = document.getElementById("springRayBadge");
+            const motionBlurBadge = document.getElementById("motionBlurBadge");
+
+            function shortestAngleDiff(fromAngle, toAngle) {
+                let diff = (toAngle - fromAngle + Math.PI) % (Math.PI * 2);
+                if (diff < 0) diff += Math.PI * 2;
+                return diff - Math.PI;
+            }
+
+            const toggleNpcEnabledBtn = document.getElementById("toggleNpcEnabledBtn");
+            const npcEnabledLabel = document.getElementById("npcEnabledLabel");
+            const npcBadges = ["npcStatusBadge", "hearingStatusBadge"].map(id => document.getElementById(id));
+            let npcEnabled = false;
+
+            function setNpcEnabled(enabled) {
+                npcEnabled = enabled;
+                npcRoot.setEnabled(enabled);
+                toggleNpcEnabledBtn.setAttribute("aria-pressed", String(enabled));
+                npcEnabledLabel.textContent = enabled ? "ligado" : "desligado";
+                for (const badge of npcBadges) badge.hidden = !enabled;
+                if (!enabled) {
+                    coneMesh.isVisible = false;
+                    sightLine.isVisible = false;
+                    for (const { mesh } of soundFloorWaves) mesh.isVisible = false;
+                    camConfig.soundDistortPower = 0;
+                }
+            }
+
+            setNpcEnabled(false);
+            toggleNpcEnabledBtn.addEventListener("click", () => setNpcEnabled(!npcEnabled));
+
+            function updateNpc(dt, nowSec) {
+                // ============================================================================
+                // 6.1 ATUALIZAÇÃO DO NPC (VISÃO FRONTAL + BLOQUEIO POR PAREDES + CONE 3D)
+                // ============================================================================
+                const npcEyePos = new BABYLON.Vector3(npcRoot.position.x, 1.55, npcRoot.position.z);
+                const playerChestPos = new BABYLON.Vector3(playerRoot.position.x, playerRoot.position.y + 1.25, playerRoot.position.z);
+
+                const toPlayerVec = playerChestPos.subtract(npcEyePos);
+                const distToPlayer = Math.hypot(toPlayerVec.x, toPlayerVec.z);
+
+                const npcForward = new BABYLON.Vector3(Math.sin(npcState.heading), 0, Math.cos(npcState.heading));
+                const toPlayerFlat = new BABYLON.Vector3(toPlayerVec.x, 0, toPlayerVec.z).normalize();
+
+                // 1) Verifica se o jogador está dentro do raio de visão E na frente do "olho" (dentro do ângulo FOV)
+                const halfFovRad = BABYLON.Tools.ToRadians(npcState.fovDegrees * 0.5);
+                const dotAngle = BABYLON.Vector3.Dot(npcForward, toPlayerFlat);
+                const isInsideCone = (distToPlayer <= npcState.viewDistance) && (dotAngle >= Math.cos(halfFovRad));
+
+                let seesPlayerNow = false;
+                let wallBlockingNow = false;
+
+                if (isInsideCone) {
+                    // 2) Raycast dos olhos do NPC até o jogador para checar se há parede de prédio no meio!
+                    const dir3D = toPlayerVec.normalize();
+                    const losRay = new BABYLON.Ray(npcEyePos, dir3D, distToPlayer);
+                    const wallHit = scene.pickWithRay(losRay, (m) => cameraObstacleMeshes.indexOf(m) !== -1);
+
+                    if (wallHit && wallHit.hit && wallHit.distance < distToPlayer - 0.3) {
+                        // O jogador está no cone, mas ESCONDIDO atrás de uma parede/prédio!
+                        wallBlockingNow = true;
+                        seesPlayerNow = false;
+                    } else {
+                        // Visão limpa e direta! O NPC encontrou você!
+                        seesPlayerNow = true;
+                    }
+                }
+
+                npcState.canSeePlayer = seesPlayerNow;
+                npcState.blockedByWall = wallBlockingNow;
+
+                const prevStatus = npcState.status;
+                if (seesPlayerNow) {
+                    npcState.status = "FOUND";
+                    npcState.lastKnownPlayerPos.copyFrom(playerRoot.position);
+                    npcState.investigateTimer = 4.0; // Continua procurando por 4s no último local se você dobrar a esquina
+                } else if (npcState.investigateTimer > 0) {
+                    npcState.status = "INVESTIGATING";
+                    npcState.investigateTimer -= dt;
+                } else {
+                    npcState.status = "PATROL";
+                }
+
+                if (prevStatus !== npcState.status) {
+                    drawNpcAlertIcon(npcState.status);
+                    if (npcState.status === "FOUND") {
+                        coneMat.diffuseColor = new BABYLON.Color3(1.0, 0.22, 0.25);
+                        coneMat.emissiveColor = new BABYLON.Color3(0.85, 0.12, 0.15);
+                        npcVisorMat.emissiveColor = new BABYLON.Color3(1.0, 0.15, 0.15);
+                    } else if (npcState.status === "INVESTIGATING") {
+                        coneMat.diffuseColor = new BABYLON.Color3(0.98, 0.72, 0.15);
+                        coneMat.emissiveColor = new BABYLON.Color3(0.75, 0.50, 0.08);
+                        npcVisorMat.emissiveColor = new BABYLON.Color3(0.95, 0.65, 0.10);
+                    } else {
+                        coneMat.diffuseColor = new BABYLON.Color3(0.15, 0.92, 0.55);
+                        coneMat.emissiveColor = new BABYLON.Color3(0.08, 0.65, 0.38);
+                        npcVisorMat.emissiveColor = new BABYLON.Color3(0.05, 0.75, 0.55);
+                    }
+                }
+
+                // Atualiza os badges de status do NPC no HUD
+                const npcStatusBadge = document.getElementById("npcStatusBadge");
+                const npcStateMiniTag = document.getElementById("npcStateMiniTag");
+                if (npcStatusBadge) {
+                    if (seesPlayerNow) {
+                        npcStatusBadge.textContent = `🚨 TE ENCONTROU! (${distToPlayer.toFixed(1)}m)`;
+                        npcStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/30 border border-rose-400/60 text-rose-200 animate-pulse";
+                        if (npcStateMiniTag) {
+                            npcStateMiniTag.textContent = "Visto!";
+                            npcStateMiniTag.className = "text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200";
+                        }
+                    } else if (wallBlockingNow) {
+                        npcStatusBadge.textContent = "🧱 Oculto pela Parede!";
+                        npcStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/50 text-sky-200";
+                        if (npcStateMiniTag) {
+                            npcStateMiniTag.textContent = "Parede Bloqueou";
+                            npcStateMiniTag.className = "text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-200";
+                        }
+                    } else if (npcState.status === "INVESTIGATING") {
+                        npcStatusBadge.textContent = "❓ Investigando Último Local...";
+                        npcStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-200";
+                        if (npcStateMiniTag) {
+                            npcStateMiniTag.textContent = "Investigando";
+                            npcStateMiniTag.className = "text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200";
+                        }
+                    } else {
+                        npcStatusBadge.textContent = "🕵️ NPC: Buscando...";
+                        npcStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300";
+                        if (npcStateMiniTag) {
+                            npcStateMiniTag.textContent = "Buscando";
+                            npcStateMiniTag.className = "text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300";
+                        }
+                    }
+                }
+
+                // Linha laser vermelha entre o olho do NPC e o jogador quando estiver sendo visto
+                if (seesPlayerNow) {
+                    sightLine = BABYLON.MeshBuilder.CreateLines("sightLine", {
+                        points: [npcEyePos, playerChestPos],
+                        instance: sightLine
+                    });
+                    sightLine.isVisible = true;
+                } else {
+                    sightLine.isVisible = false;
+                }
+
+                // Movimentação da IA do NPC (Patrulha -> Investigação -> Perseguição)
+                let targetNpcPos = patrolWaypoints[npcState.waypointIndex];
+
+                // Define se o NPC está Andando ou Correndo (correr é só um pouco mais veloz que andar: 5.0 vs 3.4 m/s, mas faz muito mais barulho!)
+                if (npcState.gaitMode === "RUN") {
+                    npcState.isRunning = true;
+                } else if (npcState.gaitMode === "WALK") {
+                    npcState.isRunning = false;
+                } else {
+                    // Modo AUTO: alterna entre andar e dar uma corridinha a cada 5 segundos ou quando investiga/persegue
+                    npcState.isRunning = (npcState.status !== "PATROL") || (Math.floor(nowSec / 5.0) % 2 === 0);
+                }
+
+                npcState.moveSpeed = npcState.isRunning ? npcState.runSpeed : npcState.walkSpeed;
+                let desiredSpeed = npcState.moveSpeed;
+
+                if (npcState.status === "FOUND") {
+                    targetNpcPos = playerRoot.position;
+                    // Se já chegou bem perto de você quando te encontrou, para de frente para você
+                    if (distToPlayer < 2.4) desiredSpeed = 0;
+                } else if (npcState.status === "INVESTIGATING") {
+                    targetNpcPos = npcState.lastKnownPlayerPos;
+                }
+
+                const dxNpc = targetNpcPos.x - npcRoot.position.x;
+                const dzNpc = targetNpcPos.z - npcRoot.position.z;
+                const distToTarget = Math.hypot(dxNpc, dzNpc);
+                const npcIsMovingNow = (distToTarget > 0.8 && desiredSpeed > 0.05);
+
+                if (npcIsMovingNow) {
+                    const desiredHeading = Math.atan2(dxNpc, dzNpc);
+                    const turnDiff = shortestAngleDiff(npcState.heading, desiredHeading);
+                    npcState.heading += turnDiff * Math.min(1.0, dt * 6.5);
+
+                    const stepX = Math.sin(npcState.heading) * desiredSpeed * dt;
+                    const stepZ = Math.cos(npcState.heading) * desiredSpeed * dt;
+                    let nX = Math.max(-55, Math.min(55, npcRoot.position.x + stepX));
+                    let nZ = Math.max(-55, Math.min(55, npcRoot.position.z + stepZ));
+
+                    // Colisão do NPC com os prédios para ele contornar esquinas
+                    const npcRad = 0.65;
+                    let hitBuilding = false;
+                    for (let i = 0; i < buildingData.length; i++) {
+                        const b = buildingData[i];
+                        const hW = b.w * 0.5 + npcRad;
+                        const hD = b.d * 0.5 + npcRad;
+                        if (Math.abs(nX - b.x) < hW && Math.abs(npcRoot.position.z - b.z) < hD) {
+                            nX = npcRoot.position.x;
+                            hitBuilding = true;
+                        }
+                        if (Math.abs(nX - b.x) < hW && Math.abs(nZ - b.z) < hD) {
+                            nZ = npcRoot.position.z;
+                            hitBuilding = true;
+                        }
+                    }
+
+                    // Salvaguarda anti-aprisionamento: se o NPC por qualquer motivo encostar num prédio, empurra para a rua livre!
+                    for (let i = 0; i < buildingData.length; i++) {
+                        const b = buildingData[i];
+                        const hW = b.w * 0.5 + npcRad;
+                        const hD = b.d * 0.5 + npcRad;
+                        const dxB = nX - b.x;
+                        const dzB = nZ - b.z;
+                        if (Math.abs(dxB) < hW && Math.abs(dzB) < hD) {
+                            if (hW - Math.abs(dxB) < hD - Math.abs(dzB)) {
+                                nX = b.x + (dxB >= 0 ? hW + 0.2 : -hW - 0.2);
+                            } else {
+                                nZ = b.z + (dzB >= 0 ? hD + 0.2 : -hD - 0.2);
+                            }
+                            hitBuilding = true;
+                        }
+                    }
+
+                    // Se bater na quina de um prédio durante patrulha, escolhe próximo waypoint da rua
+                    if (hitBuilding && npcState.status === "PATROL") {
+                        npcState.waypointIndex = (npcState.waypointIndex + 1) % patrolWaypoints.length;
+                    }
+
+                    npcRoot.position.x = nX;
+                    npcRoot.position.z = nZ;
+
+                    npcState.walkCycle += dt * (5.5 + desiredSpeed * 1.1);
+                    const nSwing = Math.sin(npcState.walkCycle) * (npcState.isRunning ? 0.72 : 0.48);
+                    npcLegL.rotation.x = nSwing;
+                    npcLegR.rotation.x = -nSwing;
+                    npcArmL.rotation.x = -nSwing * 0.75;
+                    npcArmR.rotation.x = nSwing * 0.75;
+                } else {
+                    if (npcState.status === "PATROL") {
+                        // Chegou na esquina: olha para os lados procurando o jogador antes de ir para o próximo ponto!
+                        npcState.lookAroundTimer += dt;
+                        npcState.heading += Math.sin(npcState.lookAroundTimer * 2.5) * dt * 1.4;
+                        if (npcState.lookAroundTimer > 2.2) {
+                            npcState.lookAroundTimer = 0;
+                            npcState.waypointIndex = (npcState.waypointIndex + 1) % patrolWaypoints.length;
+                        }
+                    } else if (npcState.status === "INVESTIGATING") {
+                        // Gira procurando no último local visto
+                        npcState.heading += dt * 2.2;
+                    } else if (npcState.status === "FOUND") {
+                        const desiredHeading = Math.atan2(dxNpc, dzNpc);
+                        npcState.heading += shortestAngleDiff(npcState.heading, desiredHeading) * Math.min(1.0, dt * 8.0);
+                    }
+                    npcLegL.rotation.x = BABYLON.Scalar.Lerp(npcLegL.rotation.x, 0, dt * 8);
+                    npcLegR.rotation.x = BABYLON.Scalar.Lerp(npcLegR.rotation.x, 0, dt * 8);
+                    npcArmL.rotation.x = BABYLON.Scalar.Lerp(npcArmL.rotation.x, 0, dt * 8);
+                    npcArmR.rotation.x = BABYLON.Scalar.Lerp(npcArmR.rotation.x, 0, dt * 8);
+                }
+                npcRoot.rotation.y = npcState.heading;
+
+                // ============================================================================
+                // 6.2 ATUALIZAÇÃO DO SENTIDO DE AUDIÇÃO ("VER O SOM" EM 3 CAMADAS)
+                // ============================================================================
+                const isAudible = npcIsMovingNow && (distToPlayer <= npcState.hearingRadius);
+                const proximityFactor = isAudible
+                    ? Math.pow(Math.max(0.0, 1.0 - (distToPlayer / npcState.hearingRadius)), 0.75)
+                    : 0.0;
+
+                // Verifica se há parede entre a CÂMERA/JOGADOR e o NPC (para saber se ele está atrás da parede!)
+                const camToNpcVec = npcEyePos.subtract(camera.position);
+                const camToNpcDist = camToNpcVec.length();
+                const wallCheckRay = new BABYLON.Ray(camera.position, camToNpcVec.normalize(), camToNpcDist);
+                const camWallHit = scene.pickWithRay(wallCheckRay, (m) => cameraObstacleMeshes.indexOf(m) !== -1);
+                const isNpcBehindWall = !!(camWallHit && camWallHit.hit && camWallHit.distance < camToNpcDist - 0.5);
+
+                npcState.sonarPhase += dt * (npcState.isRunning ? 2.2 : 1.1);
+
+                // CAMADA 1 & 2: Silhueta Sombra Através da Parede + Malha de Grades Vibrando no Chão
+                // Quando o NPC está CORRENDO dentro do raio de audição, você vê a sombra 3D dele + a grade no chão mesmo atrás da parede!
+                const showXRayAndGrid = isAudible && npcState.wallShadowEnabled && npcState.isRunning;
+                if (showXRayAndGrid) {
+                    const pulse = 0.65 + 0.35 * Math.sin(npcState.sonarPhase * 5.0);
+                    // Se estiver atrás da parede, a sombra acústica fica bem evidente; se estiver visível na rua, fica sutil
+                    const targetGhostAlpha = (isNpcBehindWall ? 0.58 : 0.22) * proximityFactor * pulse;
+                    ghostShadowMat.alpha = BABYLON.Scalar.Lerp(ghostShadowMat.alpha, targetGhostAlpha, dt * 10);
+                    sonarGridDisc.isVisible = true;
+                    updateSonarGroundGridTexture(npcState.sonarPhase, true, proximityFactor);
+                } else if (isAudible && npcState.wallShadowEnabled && !npcState.isRunning) {
+                    // Quando ele só ANDA, não revela o corpo através da parede, mas mostra uma vibração leve no chão perto dele
+                    ghostShadowMat.alpha = BABYLON.Scalar.Lerp(ghostShadowMat.alpha, 0.0, dt * 10);
+                    sonarGridDisc.isVisible = true;
+                    updateSonarGroundGridTexture(npcState.sonarPhase, false, proximityFactor * 0.55);
+                } else {
+                    ghostShadowMat.alpha = BABYLON.Scalar.Lerp(ghostShadowMat.alpha, 0.0, dt * 10);
+                    sonarGridDisc.isVisible = false;
+                }
+
+                // CAMADA 3: Ondas de Distorção no Chão vindo da direção do NPC até você + Refração 3D no Shader!
+                const dirFromNpcToPlayer = new BABYLON.Vector3(
+                    playerRoot.position.x - npcRoot.position.x,
+                    0,
+                    playerRoot.position.z - npcRoot.position.z
+                );
+                const flatDist = Math.max(0.01, dirFromNpcToPlayer.length());
+                dirFromNpcToPlayer.scaleInPlace(1.0 / flatDist);
+
+                for (let i = 0; i < SOUND_WAVE_RINGS; i++) {
+                    const waveObj = soundFloorWaves[i];
+                    if (!isAudible || npcState.soundDistortionStrength <= 0.02) {
+                        waveObj.mesh.isVisible = false;
+                        continue;
+                    }
+                    waveObj.mesh.isVisible = true;
+                    // As ondas viajam pelo chão saindo dos pés do NPC na direção da rua onde você está!
+                    const travelT = ((npcState.sonarPhase * 0.65 + waveObj.phaseOffset) % 1.0);
+                    const maxTravel = Math.min(flatDist * 0.85, 14.0);
+                    const d = travelT * maxTravel;
+
+                    waveObj.mesh.position.x = npcRoot.position.x + dirFromNpcToPlayer.x * d;
+                    waveObj.mesh.position.z = npcRoot.position.z + dirFromNpcToPlayer.z * d;
+
+                    const ringSize = (1.6 + travelT * (npcState.isRunning ? 6.5 : 4.0)) * Math.min(1.4, npcState.soundDistortionStrength);
+                    waveObj.mesh.scaling.set(ringSize, 1, ringSize);
+                    waveObj.mat.alpha = (1.0 - travelT) * proximityFactor * (npcState.isRunning ? 0.75 : 0.42);
+                }
+
+                // Projeta a coordenada 3D do som na tela (UV 0..1) para o Shader distorcer o ar/chão naquela rua!
+                if (isAudible && npcState.soundDistortionStrength > 0.02) {
+                    // Ponto de foco acústico no chão um pouco à frente do NPC (para você ver a distorção dobrando a esquina!)
+                    const acousticFocus3D = new BABYLON.Vector3(
+                        npcRoot.position.x + dirFromNpcToPlayer.x * Math.min(3.2, flatDist * 0.35),
+                        0.6,
+                        npcRoot.position.z + dirFromNpcToPlayer.z * Math.min(3.2, flatDist * 0.35)
+                    );
+                    const vp = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+                    const projected = BABYLON.Vector3.Project(
+                        acousticFocus3D,
+                        BABYLON.Matrix.Identity(),
+                        scene.getTransformMatrix(),
+                        vp
+                    );
+                    if (projected.z > 0.0 && projected.z < 1.0) {
+                        camConfig.soundScreenUV.x = projected.x / engine.getRenderWidth();
+                        camConfig.soundScreenUV.y = 1.0 - (projected.y / engine.getRenderHeight());
+                        const gaitMult = npcState.isRunning ? 1.35 : 0.75;
+                        camConfig.soundDistortPower = proximityFactor * npcState.soundDistortionStrength * gaitMult;
+                    } else {
+                        camConfig.soundDistortPower = 0.0;
+                    }
+                } else {
+                    camConfig.soundDistortPower = BABYLON.Scalar.Lerp(camConfig.soundDistortPower, 0.0, dt * 8);
+                }
+
+                // Atualiza o Badge "👂 Audição" no topo da tela
+                const hearingStatusBadge = document.getElementById("hearingStatusBadge");
+                const npcGaitTag = document.getElementById("npcGaitTag");
+                if (npcGaitTag) {
+                    npcGaitTag.textContent = npcState.isRunning ? "🏃 Correndo" : "🚶 Andando";
+                }
+                if (hearingStatusBadge) {
+                    if (!isAudible) {
+                        hearingStatusBadge.textContent = "👂 Audição: Silêncio (Longe)";
+                        hearingStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700/40 border border-slate-500/30 text-slate-300";
+                    } else if (npcState.isRunning && isNpcBehindWall) {
+                        hearingStatusBadge.textContent = `👂 Passos Fortes Atrás da Parede (${distToPlayer.toFixed(0)}m)`;
+                        hearingStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/30 border border-cyan-300/70 text-cyan-100 animate-pulse";
+                    } else if (npcState.isRunning) {
+                        hearingStatusBadge.textContent = `👂 Ouvindo Corrida (${distToPlayer.toFixed(0)}m)`;
+                        hearingStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/25 border border-cyan-400/50 text-cyan-200";
+                    } else {
+                        hearingStatusBadge.textContent = `👂 Ouvindo Passos Leves (${distToPlayer.toFixed(0)}m)`;
+                        hearingStatusBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200";
+                    }
+                }
+
+                // Atualiza a Geometria do Cone de Visão no Chão cortada pelas Paredes dos Prédios!
+                coneMesh.isVisible = npcState.showCone;
+                if (npcState.showCone) {
+                    const coneY = 0.14;
+                    conePositions[0] = npcRoot.position.x;
+                    conePositions[1] = coneY;
+                    conePositions[2] = npcRoot.position.z;
+
+                    const rayOrigin = new BABYLON.Vector3(npcRoot.position.x, 1.2, npcRoot.position.z);
+                    for (let i = 0; i <= CONE_RAYS; i++) {
+                        const t = (i / CONE_RAYS) - 0.5; // -0.5 a +0.5
+                        const rayAngle = npcState.heading + t * (halfFovRad * 2.0);
+                        const rDir = new BABYLON.Vector3(Math.sin(rayAngle), 0, Math.cos(rayAngle));
+
+                        let reach = npcState.viewDistance;
+                        const cRay = new BABYLON.Ray(rayOrigin, rDir, npcState.viewDistance);
+                        const cHit = scene.pickWithRay(cRay, (m) => cameraObstacleMeshes.indexOf(m) !== -1);
+                        if (cHit && cHit.hit && cHit.distance < reach) {
+                            reach = cHit.distance;
+                        }
+
+                        const idx = (i + 1) * 3;
+                        conePositions[idx] = npcRoot.position.x + rDir.x * reach;
+                        conePositions[idx + 1] = coneY;
+                        conePositions[idx + 2] = npcRoot.position.z + rDir.z * reach;
+                    }
+                    coneMesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, conePositions);
+                }
+
+            }
+
+            scene.onBeforeRenderObservable.add(() => {
+                const dt = Math.min(engine.getDeltaTime() * 0.001, 0.05);
+                const nowSec = performance.now() * 0.001;
+
+                // Entrada combinada (Joystick Touch ou WASD/Setas no PC)
+                let moveX = joyInput.x;
+                let moveY = joyInput.y;
+                if (keyState["KeyW"] || keyState["ArrowUp"]) moveY += 1;
+                if (keyState["KeyS"] || keyState["ArrowDown"]) moveY -= 1;
+                if (keyState["KeyA"] || keyState["ArrowLeft"]) moveX -= 1;
+                if (keyState["KeyD"] || keyState["ArrowRight"]) moveX += 1;
+
+                const inputMag = Math.min(1.0, Math.hypot(moveX, moveY));
+
+                const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
+                const targetHeading = camConfig.yaw + Math.atan2(moveX, moveY);
+                if (salto.roll !== null) {
+                    playerState.turnRate = 0;
+                } else if (!playerState.isGrounded) {
+                    // Air control is an acceleration budget, independent of facing or key release.
+                    if (inputMag > .08) {
+                        const desired = Math.max(playerState.currentSpeed, playerState.moveSpeed) * inputMag;
+                        const dx = Math.sin(targetHeading) * desired - playerState.velocityX;
+                        const dz = Math.cos(targetHeading) * desired - playerState.velocityZ;
+                        const fraction = Math.min(1, 3 * dt / Math.max(.001, Math.hypot(dx, dz)));
+                        playerState.velocityX += dx * fraction;
+                        playerState.velocityZ += dz * fraction;
+                    }
+                    playerState.currentSpeed = Math.hypot(playerState.velocityX, playerState.velocityZ);
+                    if (playerState.currentSpeed > .08) {
+                        const direction = Math.atan2(playerState.velocityX, playerState.velocityZ);
+                        playerState.heading += shortestAngleDiff(playerState.heading, direction) * Math.min(1, dt * 10.5);
+                    }
+                } else if (inputMag > 0.08) {
+                    const angleDiff = shortestAngleDiff(playerState.heading, targetHeading);
+
+                    playerState.turnRate = angleDiff;
+                    playerState.heading += angleDiff * Math.min(1.0, dt * 10.5);
+                    // Only walking uses the stair pace. Sprint retains full analog range.
+                    const desiredSpeed = playerState.moveSpeed * inputMag;
+                    const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65,desiredSpeed) : desiredSpeed;
+                    playerState.currentSpeed = BABYLON.Scalar.Lerp(playerState.currentSpeed, targetSpeed, Math.min(1.0, dt * 8.0));
+
+                    // Auto-Alinhamento suave da câmera nas curvas SOMENTE quando o usuário NÃO está com o dedo na câmera
+                    if (document.pointerLockElement !== canvas && !lookInput.active && (nowSec - camConfig.lastManualTouchTime > 1.8) && Math.abs(moveX) > 0.25) {
+                        const curveAlign = shortestAngleDiff(camConfig.targetYaw, playerState.heading);
+                        camConfig.targetYaw += curveAlign * camConfig.curveAutoAlignStrength * dt * 0.35;
+                    }
+                } else {
+                    playerState.turnRate = BABYLON.Scalar.Lerp(playerState.turnRate, 0, Math.min(1.0, dt * 10));
+                    playerState.currentSpeed = BABYLON.Scalar.Lerp(playerState.currentSpeed, 0, Math.min(1.0, dt * (playerState.isGrounded && floorHeight.nearSteps(playerRoot.position.x,playerRoot.position.z) ? 24 : 10)));
+                }
+
+                // Movimentação do personagem com colisão nos prédios
+                if (playerState.isGrounded) {
+                    const speed = playerState.currentSpeed;
+                    playerState.velocityX = Math.sin(playerState.heading) * speed;
+                    playerState.velocityZ = Math.cos(playerState.heading) * speed;
+                }
+                let nextX = playerRoot.position.x + playerState.velocityX * dt;
+                let nextZ = playerRoot.position.z + playerState.velocityZ * dt;
+
+
+                const proposedRadius = Math.hypot(nextX, nextZ);
+                if (proposedRadius > plazaRadius) {
+                    nextX *= plazaRadius / proposedRadius;
+                    nextZ *= plazaRadius / proposedRadius;
+                }
+                const playerRadius = .28;
+                for (let i = 0; i < buildingData.length; i++) {
+                    const b = buildingData[i];
+                    const halfW = b.w * 0.5 + playerRadius;
+                    const halfD = b.d * 0.5 + playerRadius;
+                    if (Math.abs(nextX - b.x) < halfW && Math.abs(playerRoot.position.z - b.z) < halfD) {
+                        nextX = b.x + Math.sign(playerRoot.position.x - b.x) * halfW;
+                    }
+                    if (Math.abs(nextX - b.x) < halfW && Math.abs(nextZ - b.z) < halfD) {
+                        nextZ = b.z + Math.sign(playerRoot.position.z - b.z) * halfD;
+                    }
+                }
+
+                // Only the velocity that survives collision can carry over into a jump.
+                if (dt > 0) {
+                    playerState.velocityX = (nextX - playerRoot.position.x) / dt;
+                    playerState.velocityZ = (nextZ - playerRoot.position.z) / dt;
+                }
+                const actualSpeed = Math.hypot(playerState.velocityX, playerState.velocityZ);
+                playerRoot.position.x = nextX;
+                playerRoot.position.z = nextZ;
+                playerRoot.rotation.y = playerState.heading;
+
+                const surface = floorHeight(nextX, nextZ);
+                if (playerState.isGrounded) {
+                    const moving = BABYLON.Scalar.Clamp(actualSpeed / .65, 0, 1);
+                    const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(nextX, nextZ), moving);
+                    playerRoot.position.y = BABYLON.Scalar.Lerp(playerRoot.position.y, guide, 1 - Math.exp(-dt * 20));
+                }
+                salto.update(dt);
+
+                // Animação procedural dos braços, pernas e inclinação na curva
+                const speedRatio = playerState.currentSpeed / playerState.moveSpeed;
+                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, inputMag <= .08 || actualSpeed < .02);
+
+                if (npcEnabled) updateNpc(dt, nowSec);
+
+                // ============================================================================
+                // 6.3 ATUALIZAÇÃO DA CÂMERA (INÉRCIA ROTACIONAL UE5 + MOTION BLUR + SPRING-ARM)
+                // ============================================================================
+                const prevYaw = camConfig.yaw;
+                const prevPitch = camConfig.pitch;
+
+                const rotLerp = Math.min(1.0, dt * camConfig.rotSmoothSpeed);
+                const yawDelta = shortestAngleDiff(camConfig.yaw, camConfig.targetYaw);
+                camConfig.yaw += yawDelta * rotLerp;
+                camConfig.pitch = BABYLON.Scalar.Lerp(camConfig.pitch, camConfig.targetPitch, rotLerp);
+
+                // Velocidade angular instantânea para o Shader de Motion Blur da UE5
+                const angVelYaw = shortestAngleDiff(prevYaw, camConfig.yaw) / Math.max(dt, 0.001);
+                const angVelPitch = (camConfig.pitch - prevPitch) / Math.max(dt, 0.001);
+
+                const rawBlurX = -angVelYaw * 0.0042 * camConfig.blurStrengthMultiplier;
+                const rawBlurY = angVelPitch * 0.0035 * camConfig.blurStrengthMultiplier;
+
+                camConfig.currentBlurVelX = BABYLON.Scalar.Lerp(camConfig.currentBlurVelX, BABYLON.Scalar.Clamp(rawBlurX, -0.065, 0.065), Math.min(1.0, dt * 16));
+                camConfig.currentBlurVelY = BABYLON.Scalar.Lerp(camConfig.currentBlurVelY, BABYLON.Scalar.Clamp(rawBlurY, -0.050, 0.050), Math.min(1.0, dt * 16));
+
+                const rotSpeedTotal = Math.hypot(angVelYaw, angVelPitch);
+                const targetDefocus = BABYLON.Scalar.Clamp((rotSpeedTotal - 0.6) * 0.25 * camConfig.blurStrengthMultiplier, 0.0, 1.0);
+                camConfig.whipPanFocusLoss = BABYLON.Scalar.Lerp(camConfig.whipPanFocusLoss, targetDefocus, Math.min(1.0, dt * 10.0));
+
+                if (motionBlurBadge) {
+                    if (camConfig.whipPanFocusLoss > 0.08 || Math.hypot(camConfig.currentBlurVelX, camConfig.currentBlurVelY) > 0.004) {
+                        const pct = Math.min(100, Math.round((camConfig.whipPanFocusLoss * 0.7 + Math.hypot(camConfig.currentBlurVelX, camConfig.currentBlurVelY) * 12) * 100));
+                        motionBlurBadge.textContent = `💨 Motion Blur Ativo (${pct}%)`;
+                        motionBlurBadge.className = "text-[10px] font-medium px-2 py-0.5 rounded-full bg-fuchsia-500/25 border border-fuchsia-400/50 text-fuchsia-200";
+                    } else {
+                        motionBlurBadge.textContent = "🎬 Foco Estável";
+                        motionBlurBadge.className = "text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300";
+                    }
+                }
+
+                // Seguimento do personagem com Ease-Out e Look-Ahead
+                const desiredLookAheadX = Math.sin(playerState.heading) * (speedRatio * 0.85);
+                const desiredLookAheadZ = Math.cos(playerState.heading) * (speedRatio * 0.85);
+                camConfig.lookAheadOffset.x = BABYLON.Scalar.Lerp(camConfig.lookAheadOffset.x, desiredLookAheadX, Math.min(1.0, dt * 4.5));
+                camConfig.lookAheadOffset.z = BABYLON.Scalar.Lerp(camConfig.lookAheadOffset.z, desiredLookAheadZ, Math.min(1.0, dt * 4.5));
+
+                const idealPivot = new BABYLON.Vector3(
+                    playerRoot.position.x + camConfig.lookAheadOffset.x,
+                    playerRoot.position.y + 1.55,
+                    playerRoot.position.z + camConfig.lookAheadOffset.z
+                );
+                const followFactor = Math.min(1.0, dt * camConfig.followSmoothSpeed);
+                BABYLON.Vector3.LerpToRef(camConfig.smoothTarget, idealPivot, followFactor, camConfig.smoothTarget);
+
+                // Posição esférica da câmera ao redor do pivô suavizado
+                const cosPitch = Math.cos(camConfig.pitch);
+                const sinPitch = Math.sin(camConfig.pitch);
+                const offsetDir = new BABYLON.Vector3(
+                    -Math.sin(camConfig.yaw) * cosPitch,
+                    sinPitch,
+                    -Math.cos(camConfig.yaw) * cosPitch
+                ).normalize();
+
+                // Sensor Spring-Arm Anti-Colisão nos Prédios
+                let allowedDist = camConfig.desiredDistance;
+                let collidingBuilding = false;
+                if (camConfig.springRayEnabled) {
+                    const springRay = new BABYLON.Ray(camConfig.smoothTarget, offsetDir, camConfig.desiredDistance + 0.3);
+                    const hit = scene.pickWithRay(springRay, (m) => cameraObstacleMeshes.indexOf(m) !== -1);
+                    if (hit && hit.hit && hit.distance < camConfig.desiredDistance) {
+                        allowedDist = Math.max(1.2, hit.distance - camConfig.collisionMargin);
+                        collidingBuilding = true;
+                    }
+                }
+
+                // Impede que a câmera entre debaixo do asfalto quando você olha de baixo para cima!
+                const minCamY = 0.28;
+                const potentialY = camConfig.smoothTarget.y + offsetDir.y * allowedDist;
+                if (potentialY < minCamY && offsetDir.y < -0.01) {
+                    const maxGroundDist = (minCamY - camConfig.smoothTarget.y) / offsetDir.y;
+                    allowedDist = Math.max(1.2, Math.min(allowedDist, maxGroundDist));
+                }
+
+                const distSpeed = collidingBuilding ? 18.0 : 6.0;
+                camConfig.currentDistance = BABYLON.Scalar.Lerp(camConfig.currentDistance, allowedDist, Math.min(1.0, dt * distSpeed));
+
+                // Leve respiração orgânica da lente (Handheld Camera Breathing)
+                camConfig.breathTimer += dt * 1.6;
+                const breathY = Math.sin(camConfig.breathTimer) * 0.018;
+
+                camera.position.x = camConfig.smoothTarget.x + offsetDir.x * camConfig.currentDistance;
+                camera.position.y = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY);
+                camera.position.z = camConfig.smoothTarget.z + offsetDir.z * camConfig.currentDistance;
+
+                camera.setTarget(camConfig.smoothTarget);
+
+                if (springRayBadge) {
+                    if (collidingBuilding) {
+                        springRayBadge.textContent = `⚠️ Desviando de obstáculo (${camConfig.currentDistance.toFixed(1)}m)`;
+                        springRayBadge.className = "text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-200";
+                    } else {
+                        springRayBadge.textContent = `✓ Câmera Livre (${camConfig.currentDistance.toFixed(1)}m)`;
+                        springRayBadge.className = "text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300";
+                    }
+                }
+            });
+
+            // ============================================================================
+            // 7. PAINEL DE CONFIGURAÇÃO INTERATIVA DA CÂMERA, FILTROS, NPC, AUDIÇÃO E TELA CHEIA
+            // ============================================================================
+            const runSettingsPanel = document.getElementById("runSettingsPanel");
+            document.getElementById("toggleRunPanelBtn").onclick = () => {
+                if (!runSettingsPanel.classList.toggle("hidden")) closeAllPanelsExcept(runSettingsPanel);
+                runSettingsPanel.style.maxHeight = Math.max(95,innerHeight-runSettingsPanel.getBoundingClientRect().top-12)+'px';
+            };
+            const camSettingsPanel = document.getElementById("camSettingsPanel");
+            const filterSettingsPanel = document.getElementById("filterSettingsPanel");
+            const npcSettingsPanel = document.getElementById("npcSettingsPanel");
+            const hearingSettingsPanel = document.getElementById("hearingSettingsPanel");
+
+            function closeAllPanelsExcept(keepPanel) {
+                [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel].forEach((p) => {
+                    if (p && p !== keepPanel) p.classList.add("hidden");
+                });
+            }
+
+            // Fechar automaticamente qualquer menu aberto ao clicar/tocar fora dele!
+            window.addEventListener("pointerdown", (e) => {
+                const openPanels = [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel].filter(
+                    (p) => p && !p.classList.contains("hidden")
+                );
+                if (openPanels.length === 0) return;
+
+                // Se o toque foi dentro de um dos painéis ou nos botões que abrem os painéis, mantém o comportamento do botão
+                const clickedInsidePanel = e.target.closest("#runSettingsPanel, #camSettingsPanel, #filterSettingsPanel, #npcSettingsPanel, #hearingSettingsPanel");
+                const clickedToggleBtn = e.target.closest("#toggleRunPanelBtn, #toggleCamPanelBtn, #toggleFilterPanelBtn, #toggleNpcPanelBtn, #toggleHearingPanelBtn");
+                if (!clickedInsidePanel && !clickedToggleBtn) {
+                    closeAllPanelsExcept(null);
+                }
+            }, true);
+
+            // Botão Limpar Tela (oculta todo o HUD superior e exibe apenas um botão discreto para restaurar)
+            const topHudContainer = document.getElementById("topHudContainer");
+            const cleanScreenBtn = document.getElementById("cleanScreenBtn");
+            const restoreHudFloatingBtn = document.getElementById("restoreHudFloatingBtn");
+
+            cleanScreenBtn.addEventListener("click", () => {
+                closeAllPanelsExcept(null);
+                topHudContainer.classList.add("hidden");
+                restoreHudFloatingBtn.classList.remove("hidden");
+                restoreHudFloatingBtn.classList.add("flex");
+            });
+
+            restoreHudFloatingBtn.addEventListener("click", () => {
+                topHudContainer.classList.remove("hidden");
+                restoreHudFloatingBtn.classList.add("hidden");
+                restoreHudFloatingBtn.classList.remove("flex");
+            });
+            // Função centralizada para Reiniciar o Jogo (Jogador no ponto inicial e NPC bem longe na Avenida Norte)
+            function resetGameMatch() {
+                closeAllPanelsExcept(null);
+                // Reseta o Jogador na Avenida Sul
+                playerRoot.position.set(0, 0, -4);
+                playerState.heading = 0;
+                playerState.currentSpeed = 0;
+                playerState.velocityX = 0;
+                playerState.velocityZ = 0;
+                salto.reset();
+                setPlayerSprintingState(false);
+
+                // Reseta a Câmera atrás do Jogador
+                camConfig.targetYaw = 0;
+                camConfig.yaw = 0;
+                camConfig.targetPitch = 0.22;
+                camConfig.pitch = 0.22;
+                camConfig.currentBlurVelX = 0;
+                camConfig.currentBlurVelY = 0;
+                camConfig.whipPanFocusLoss = 0;
+                camConfig.smoothTarget.set(0, 1.55, -4);
+
+                // Reseta o NPC longe do jogador, mas 100% no meio da Avenida Norte (X=0, Z=34), totalmente visível no horizonte!
+                npcRoot.position.set(6, 0, 4);
+                npcState.heading = Math.PI; // Vem caminhando pela avenida norte na direção do cruzamento
+                npcState.status = "PATROL";
+                npcState.waypointIndex = 0;
+                npcState.investigateTimer = 0;
+                npcState.lookAroundTimer = 0;
+                npcState.canSeePlayer = false;
+                npcState.blockedByWall = false;
+                sightLine.isVisible = false;
+                coneMat.diffuseColor = new BABYLON.Color3(0.15, 0.92, 0.55);
+                coneMat.emissiveColor = new BABYLON.Color3(0.08, 0.65, 0.38);
+                npcVisorMat.emissiveColor = new BABYLON.Color3(0.05, 0.75, 0.55);
+                drawNpcAlertIcon("PATROL");
+            }
+
+            // Posiciona já no início com a distância ampla de partida na avenida aberta
+            resetGameMatch();
+
+            document.getElementById("restartGameBtn").addEventListener("click", () => {
+                resetGameMatch();
+            });
+
+            // Botão de Tela Cheia (Fullscreen API compatível com Android/iOS/Desktop)
+            const fullscreenBtn = document.getElementById("fullscreenBtn");
+            const fullscreenIcon = document.getElementById("fullscreenIcon");
+            const fullscreenLabel = document.getElementById("fullscreenLabel");
+
+            const fullscreenDoc = window.frameElement ? window.parent.document : document;
+            function updateFullscreenUI() {
+                const isFs = !!(fullscreenDoc.fullscreenElement || fullscreenDoc.webkitFullscreenElement);
+                fullscreenIcon.textContent = isFs ? "🗗" : "⛶";
+                if (fullscreenLabel) fullscreenLabel.textContent = isFs ? "Sair" : "Tela Cheia";
+            }
+
+            fullscreenBtn.addEventListener("click", () => {
+                const docEl = fullscreenDoc.documentElement;
+                if (!fullscreenDoc.fullscreenElement && !fullscreenDoc.webkitFullscreenElement) {
+                    if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+                    else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+                } else {
+                    if (fullscreenDoc.exitFullscreen) fullscreenDoc.exitFullscreen().catch(() => {});
+                    else if (fullscreenDoc.webkitExitFullscreen) fullscreenDoc.webkitExitFullscreen();
+                }
+            });
+            fullscreenDoc.addEventListener("fullscreenchange", updateFullscreenUI);
+            fullscreenDoc.addEventListener("webkitfullscreenchange", updateFullscreenUI);
+            window.addEventListener("pagehide", event => {
+                if (!event.persisted) {
+                    fullscreenDoc.removeEventListener("fullscreenchange", updateFullscreenUI);
+                    fullscreenDoc.removeEventListener("webkitfullscreenchange", updateFullscreenUI);
+                }
+            });
+            updateFullscreenUI();
+
+            // Alternância entre os 4 Painéis (Lente UE5, Filtros, Visão NPC e Ver o Som)
+            document.getElementById("toggleCamPanelBtn").addEventListener("click", () => {
+                const willOpen = camSettingsPanel.classList.contains("hidden");
+                camSettingsPanel.classList.toggle("hidden");
+                if (willOpen) closeAllPanelsExcept(camSettingsPanel);
+            });
+
+            document.getElementById("toggleFilterPanelBtn").addEventListener("click", () => {
+                const willOpen = filterSettingsPanel.classList.contains("hidden");
+                filterSettingsPanel.classList.toggle("hidden");
+                if (willOpen) closeAllPanelsExcept(filterSettingsPanel);
+            });
+
+            document.getElementById("toggleNpcPanelBtn").addEventListener("click", () => {
+                const willOpen = npcSettingsPanel.classList.contains("hidden");
+                npcSettingsPanel.classList.toggle("hidden");
+                if (willOpen) closeAllPanelsExcept(npcSettingsPanel);
+            });
+
+            document.getElementById("toggleHearingPanelBtn").addEventListener("click", () => {
+                const willOpen = hearingSettingsPanel.classList.contains("hidden");
+                hearingSettingsPanel.classList.toggle("hidden");
+                if (willOpen) closeAllPanelsExcept(hearingSettingsPanel);
+            });
+
+            // Controles do Painel "Ver o Som (Capacidade de Ouvir 3D)"
+            const gaitBtns = document.querySelectorAll(".npc-gait-btn");
+            gaitBtns.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const g = btn.getAttribute("data-gait");
+                    npcState.gaitMode = g;
+                    gaitBtns.forEach((b) => {
+                        if (b.getAttribute("data-gait") === g) {
+                            b.className = "npc-gait-btn py-1.5 rounded-xl bg-cyan-500/30 border border-cyan-400/60 text-white font-bold";
+                        } else {
+                            b.className = "npc-gait-btn py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium";
+                        }
+                    });
+                });
+            });
+
+            const hearingRangeSlider = document.getElementById("hearingRangeSlider");
+            const hearingRangeLabel = document.getElementById("hearingRangeLabel");
+            hearingRangeSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                npcState.hearingRadius = v;
+                hearingRangeLabel.textContent = `${v.toFixed(1)}m`;
+            });
+
+            const soundWaveStrengthSlider = document.getElementById("soundWaveStrengthSlider");
+            const soundWaveStrengthLabel = document.getElementById("soundWaveStrengthSlider") ? document.getElementById("soundWaveStrengthLabel") : null;
+            soundWaveStrengthSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                npcState.soundDistortionStrength = v;
+                if (soundWaveStrengthLabel) soundWaveStrengthLabel.textContent = `${v.toFixed(1)}x`;
+            });
+
+            const toggleWallShadowBtn = document.getElementById("toggleWallShadowBtn");
+            toggleWallShadowBtn.addEventListener("click", () => {
+                npcState.wallShadowEnabled = !npcState.wallShadowEnabled;
+                toggleWallShadowBtn.textContent = npcState.wallShadowEnabled ? "👻 Sombra + Grade: ON" : "👻 Sombra + Grade: OFF";
+            });
+
+            // Botão "🧱 Testar Parede": coloca você escondido atrás do prédio e o NPC correndo na rua de trás!
+            document.getElementById("BringNpcNearWallBtn").addEventListener("click", () => {
+                setNpcEnabled(true);
+                // Posiciona o jogador protegido na calçada sul do prédio [-14, 15]
+                salto.reset();
+                playerRoot.position.set(-5, 0, 1.4);
+                playerState.heading = 0;
+                camConfig.targetYaw = 0;
+                camConfig.yaw = 0;
+                // Posiciona o NPC do outro lado desse mesmo prédio correndo na rua norte!
+                npcRoot.position.set(-5, 0, 5);
+                npcState.heading = Math.PI * 0.5;
+                npcState.gaitMode = "RUN";
+                npcState.status = "PATROL";
+                npcState.waypointIndex = 6;
+            });
+
+            // Controles do Painel de Visão do NPC
+            const npcRangeSlider = document.getElementById("npcRangeSlider");
+            const npcRangeLabel = document.getElementById("npcRangeLabel");
+            npcRangeSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                npcState.viewDistance = v;
+                npcRangeLabel.textContent = `${v.toFixed(1)}m`;
+            });
+
+            const npcFovSlider = document.getElementById("npcFovSlider");
+            const npcFovLabel = document.getElementById("npcFovLabel");
+            npcFovSlider.addEventListener("input", (e) => {
+                const v = parseInt(e.target.value, 10);
+                npcState.fovDegrees = v;
+                npcFovLabel.textContent = `${v}°`;
+            });
+
+            const npcSpeedSlider = document.getElementById("npcSpeedSlider");
+            const npcSpeedLabel = document.getElementById("npcSpeedLabel");
+            npcSpeedSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                npcState.moveSpeed = v;
+                npcSpeedLabel.textContent = v === 0 ? "Parado (0)" : `${v.toFixed(1)} m/s`;
+            });
+
+            const toggleConeVisBtn = document.getElementById("toggleConeVisBtn");
+            toggleConeVisBtn.addEventListener("click", () => {
+                npcState.showCone = !npcState.showCone;
+                toggleConeVisBtn.textContent = npcState.showCone ? "Cone no Chão: ON" : "Cone no Chão: OFF";
+            });
+
+            document.getElementById("respawnNpcBtn").addEventListener("click", () => {
+                setNpcEnabled(true);
+                npcRoot.position.set(6, 0, 4);
+                npcState.heading = Math.PI;
+                npcState.status = "PATROL";
+                npcState.waypointIndex = 0;
+                npcState.investigateTimer = 0;
+                drawNpcAlertIcon("PATROL");
+            });
+
+            // Seleção dos modos de filtro no Painel Secundário
+            const filterButtons = document.querySelectorAll(".filter-mode-btn");
+            const activeFilterTag = document.getElementById("activeFilterTag");
+            const filterNames = {
+                0: "Puro (Off)",
+                1: "Cromático",
+                2: "Zoom Radial",
+                3: "Anamórfico",
+                4: "Filme 35mm"
+            };
+
+            function setFilterModeUI(mode) {
+                camConfig.filterMode = mode;
+                if (activeFilterTag) activeFilterTag.textContent = filterNames[mode] || "Cromático";
+                filterButtons.forEach((btn) => {
+                    const btnMode = parseInt(btn.getAttribute("data-filter"), 10);
+                    const isSpan2 = btnMode === 0 ? "col-span-2 justify-center text-center " : "text-left ";
+                    if (btnMode === mode) {
+                        btn.className = `filter-mode-btn ${isSpan2}px-2.5 py-2 rounded-xl bg-fuchsia-500/30 border border-fuchsia-400/60 text-white font-semibold flex items-center gap-1.5 transition`;
+                    } else {
+                        btn.className = `filter-mode-btn ${isSpan2}px-2.5 py-2 rounded-xl bg-slate-800/60 border border-white/10 text-slate-300 font-medium flex items-center gap-1.5 transition`;
+                    }
+                });
+            }
+
+            filterButtons.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const mode = parseInt(btn.getAttribute("data-filter"), 10);
+                    setFilterModeUI(mode);
+                });
+            });
+
+            const camBlurSlider = document.getElementById("camBlurSlider");
+            const blurValLabel = document.getElementById("blurValLabel");
+            camBlurSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                camConfig.blurStrengthMultiplier = v;
+                const desc = v === 0 ? "Desligado" : (v < 1.0 ? "Sutil" : (v < 1.8 ? "Forte" : "Cinematográfico"));
+                blurValLabel.textContent = `${desc} (${v.toFixed(1)}x)`;
+            });
+
+            const camChromaSlider = document.getElementById("camChromaSlider");
+            const chromaValLabel = document.getElementById("chromaValLabel");
+            camChromaSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                camConfig.chromaStrengthMultiplier = v;
+                const desc = v === 0 ? "Desligado (0x)" : (v < 0.8 ? "Sutil" : (v < 1.4 ? "Médio" : "Intenso"));
+                chromaValLabel.textContent = `${desc} (${v.toFixed(1)}x)`;
+            });
+
+            const camRotSmoothSlider = document.getElementById("camRotSmoothSlider");
+            const rotSmoothLabel = document.getElementById("rotSmoothLabel");
+            camRotSmoothSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                camConfig.rotSmoothSpeed = v;
+                const desc = v < 8 ? "Muito Macia" : (v < 15 ? "Cinema" : "Rápida");
+                rotSmoothLabel.textContent = `${desc} (${v.toFixed(0)})`;
+            });
+
+            const camLagSlider = document.getElementById("camLagSlider");
+            const lagValLabel = document.getElementById("lagValLabel");
+            camLagSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                camConfig.followSmoothSpeed = v;
+                const desc = v < 4.5 ? "Muito Elástica" : (v < 9.0 ? "Suave" : "Rígida");
+                lagValLabel.textContent = `${desc} (${v.toFixed(1)})`;
+            });
+
+            const camCurveSlider = document.getElementById("camCurveSlider");
+            const curveValLabel = document.getElementById("curveValLabel");
+            camCurveSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                camConfig.curveAutoAlignStrength = v;
+                const desc = v === 0 ? "Desligado" : (v < 2.8 ? "Médio" : "Forte");
+                curveValLabel.textContent = `${desc} (${v.toFixed(1)})`;
+            });
+
+            const camDistSlider = document.getElementById("camDistSlider");
+            const distValLabel = document.getElementById("distValLabel");
+            camDistSlider.addEventListener("input", (e) => {
+                const v = parseFloat(e.target.value);
+                camConfig.desiredDistance = v;
+                distValLabel.textContent = `${v.toFixed(1)}m`;
+            });
+
+            const toggleSpringRayBtn = document.getElementById("toggleSpringRayBtn");
+            toggleSpringRayBtn.addEventListener("click", () => {
+                camConfig.springRayEnabled = !camConfig.springRayEnabled;
+                toggleSpringRayBtn.textContent = camConfig.springRayEnabled ? "ATIVO" : "DESATIVADO";
+                toggleSpringRayBtn.className = camConfig.springRayEnabled
+                    ? "px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold"
+                    : "px-2.5 py-1 rounded-lg bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-semibold";
+            });
+
+            document.getElementById("resetCamDefaultsBtn").addEventListener("click", () => {
+                camConfig.blurStrengthMultiplier = 1.3;
+                camConfig.chromaStrengthMultiplier = 0.6;
+                setFilterModeUI(1);
+                camConfig.rotSmoothSpeed = 8.0;
+                camConfig.followSmoothSpeed = 6.5;
+                camConfig.curveAutoAlignStrength = 2.2;
+                camConfig.desiredDistance = 6.5;
+                camBlurSlider.value = 1.3;
+                camChromaSlider.value = 0.6;
+                camRotSmoothSlider.value = 8.0;
+                camLagSlider.value = 6.5;
+                camCurveSlider.value = 2.2;
+                camDistSlider.value = 6.5;
+                blurValLabel.textContent = "Forte (1.3x)";
+                chromaValLabel.textContent = "Sutil (0.6x)";
+                rotSmoothLabel.textContent = "Cinema (8)";
+                lagValLabel.textContent = "Suave (6.5)";
+                curveValLabel.textContent = "Médio (2.2)";
+                distValLabel.textContent = "6.5m";
+                saveSettingsToCache();
+            });
+
+            // ============================================================================
+            // 8. PERSISTÊNCIA AUTOMÁTICA NO CACHE DO NAVEGADOR (LOCALSTORAGE)
+            // Salva e restaura automaticamente todas as configurações de Lente, Filtros,
+            // Visão do NPC, Audição 3D e Qualidade Gráfica ao abrir o arquivo no celular!
+            // ============================================================================
+            const STORAGE_KEY = "lia_camera_settings_v1";
+            const lightControls = [
+                [hemiLight, "intensity", "hemiIntensity", "hemiLevel"],
+                [dirLight, "intensity", "sunIntensity", "sunLevel"],
+                [scene, "fogDensity", "fogDensity", "fogLevel"]
+            ].map(([target, property, id, label]) => {
+                const slider = document.getElementById(id);
+                const readout = document.getElementById(label);
+                const initial = target[property];
+                const apply = () => {
+                    target[property] = Number(slider.value);
+                    readout.value = slider.value;
+                };
+                slider.value = initial;
+                slider.addEventListener("input", () => {
+                    apply();
+                    saveSettingsToCache();
+                });
+                apply();
+                return { slider, apply };
+            });
+
+            document.getElementById("copySettings").addEventListener("click", async () => {
+                const json = JSON.stringify({
+                    version: 1,
+                    corrida,
+                    camera: {
+                        fov: camera.fov,
+                        minZ: camera.minZ,
+                        desiredDistance: camConfig.desiredDistance,
+                        rotSmoothSpeed: camConfig.rotSmoothSpeed,
+                        followSmoothSpeed: camConfig.followSmoothSpeed,
+                        curveAutoAlignStrength: camConfig.curveAutoAlignStrength,
+                        springRayEnabled: camConfig.springRayEnabled,
+                        collisionMargin: camConfig.collisionMargin,
+                        blurStrengthMultiplier: camConfig.blurStrengthMultiplier,
+                        chromaStrengthMultiplier: camConfig.chromaStrengthMultiplier,
+                        filterMode: camConfig.filterMode
+                    },
+                    lighting: {
+                        clearColor: scene.clearColor.asArray(),
+                        fog: { mode: scene.fogMode, density: scene.fogDensity, color: scene.fogColor.asArray() },
+                        hemi: { direction: hemiLight.direction.asArray(), intensity: hemiLight.intensity, groundColor: hemiLight.groundColor.asArray() },
+                        sun: { direction: dirLight.direction.asArray(), position: dirLight.position.asArray(), intensity: dirLight.intensity }
+                    },
+                    graphics: { isHighQuality }
+                }, null, 2);
+                const feedback = document.getElementById("copyStatus");
+                const field = document.getElementById("settingsJson");
+                try {
+                    await navigator.clipboard.writeText(json);
+                    feedback.textContent = "Copiado";
+                    field.hidden = true;
+                } catch {
+                    field.hidden = false;
+                    field.value = json;
+                    field.focus();
+                    field.select();
+                    feedback.textContent = "Copie o texto abaixo";
+                }
+            });
+
+            function saveSettingsToCache() {
+                try {
+                    const data = {
+                        corrida,
+                        isHighQuality: isHighQuality,
+                        blurStrengthMultiplier: camConfig.blurStrengthMultiplier,
+                        chromaStrengthMultiplier: camConfig.chromaStrengthMultiplier,
+                        filterMode: camConfig.filterMode,
+                        rotSmoothSpeed: camConfig.rotSmoothSpeed,
+                        followSmoothSpeed: camConfig.followSmoothSpeed,
+                        curveAutoAlignStrength: camConfig.curveAutoAlignStrength,
+                        desiredDistance: camConfig.desiredDistance,
+                        springRayEnabled: camConfig.springRayEnabled,
+                        npcViewDistance: npcState.viewDistance,
+                        npcFovDegrees: npcState.fovDegrees,
+                        npcRunSpeed: npcState.runSpeed,
+                        npcShowCone: npcState.showCone,
+                        npcGaitMode: npcState.gaitMode,
+                        hearingRadius: npcState.hearingRadius,
+                        soundDistortionStrength: npcState.soundDistortionStrength,
+                        wallShadowEnabled: npcState.wallShadowEnabled,
+                        lightValues: lightControls.map(({ slider }) => Number(slider.value))
+                    };
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+                } catch (err) {
+                    // Ignora caso o navegador bloqueie localStorage em modo restrito
+                }
+            }
+
+            function loadSettingsFromCache() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const d = JSON.parse(raw);
+                    carregarCorrida(d.corrida);
+                    lightControls.forEach(({ slider, apply }, index) => {
+                        const value = d.lightValues?.[index];
+                        if (Number.isFinite(value)) {
+                            slider.value = value;
+                            apply();
+                        }
+                    });
+
+                    if (typeof d.isHighQuality === "boolean") {
+                        applyGraphicsQuality(d.isHighQuality);
+                        qualityBtnLabel.textContent = isHighQuality ? "HD Nativo" : "Modo Leve";
+                    }
+                    if (typeof d.blurStrengthMultiplier === "number") {
+                        camConfig.blurStrengthMultiplier = d.blurStrengthMultiplier;
+                        camBlurSlider.value = d.blurStrengthMultiplier;
+                        camBlurSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.chromaStrengthMultiplier === "number") {
+                        camConfig.chromaStrengthMultiplier = d.chromaStrengthMultiplier;
+                        camChromaSlider.value = d.chromaStrengthMultiplier;
+                        camChromaSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.filterMode === "number") {
+                        setFilterModeUI(d.filterMode);
+                    }
+                    if (typeof d.rotSmoothSpeed === "number") {
+                        camConfig.rotSmoothSpeed = d.rotSmoothSpeed;
+                        camRotSmoothSlider.value = d.rotSmoothSpeed;
+                        camRotSmoothSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.followSmoothSpeed === "number") {
+                        camConfig.followSmoothSpeed = d.followSmoothSpeed;
+                        camLagSlider.value = d.followSmoothSpeed;
+                        camLagSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.curveAutoAlignStrength === "number") {
+                        camConfig.curveAutoAlignStrength = d.curveAutoAlignStrength;
+                        camCurveSlider.value = d.curveAutoAlignStrength;
+                        camCurveSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.desiredDistance === "number") {
+                        camConfig.desiredDistance = d.desiredDistance;
+                        camDistSlider.value = d.desiredDistance;
+                        camDistSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.springRayEnabled === "boolean") {
+                        camConfig.springRayEnabled = d.springRayEnabled;
+                        toggleSpringRayBtn.textContent = camConfig.springRayEnabled ? "ATIVO" : "DESATIVADO";
+                        toggleSpringRayBtn.className = camConfig.springRayEnabled
+                            ? "px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold"
+                            : "px-2.5 py-1 rounded-lg bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-semibold";
+                    }
+                    if (typeof d.npcViewDistance === "number") {
+                        npcState.viewDistance = d.npcViewDistance;
+                        npcRangeSlider.value = d.npcViewDistance;
+                        npcRangeSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.npcFovDegrees === "number") {
+                        npcState.fovDegrees = d.npcFovDegrees;
+                        npcFovSlider.value = d.npcFovDegrees;
+                        npcFovSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.npcRunSpeed === "number") {
+                        npcState.runSpeed = d.npcRunSpeed;
+                        npcState.moveSpeed = d.npcRunSpeed;
+                        npcSpeedSlider.value = d.npcRunSpeed;
+                        npcSpeedSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.npcShowCone === "boolean") {
+                        npcState.showCone = d.npcShowCone;
+                        toggleConeVisBtn.textContent = npcState.showCone ? "Cone no Chão: ON" : "Cone no Chão: OFF";
+                    }
+                    if (typeof d.npcGaitMode === "string") {
+                        npcState.gaitMode = d.npcGaitMode;
+                        gaitBtns.forEach((b) => {
+                            if (b.getAttribute("data-gait") === d.npcGaitMode) {
+                                b.className = "npc-gait-btn py-1.5 rounded-xl bg-cyan-500/30 border border-cyan-400/60 text-white font-bold";
+                            } else {
+                                b.className = "npc-gait-btn py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium";
+                            }
+                        });
+                    }
+                    if (typeof d.hearingRadius === "number") {
+                        npcState.hearingRadius = d.hearingRadius;
+                        hearingRangeSlider.value = d.hearingRadius;
+                        hearingRangeSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.soundDistortionStrength === "number") {
+                        npcState.soundDistortionStrength = d.soundDistortionStrength;
+                        soundWaveStrengthSlider.value = d.soundDistortionStrength;
+                        soundWaveStrengthSlider.dispatchEvent(new Event("input"));
+                    }
+                    if (typeof d.wallShadowEnabled === "boolean") {
+                        npcState.wallShadowEnabled = d.wallShadowEnabled;
+                        toggleWallShadowBtn.textContent = npcState.wallShadowEnabled ? "👻 Sombra + Grade: ON" : "👻 Sombra + Grade: OFF";
+                    }
+                } catch (err) {
+                    // Ignora se o cache estiver vazio ou inválido
+                }
+            }
+
+            // Salva automaticamente no cache sempre que qualquer controle ou botão de configuração for alterado
+            [
+                camBlurSlider, camChromaSlider, camRotSmoothSlider, camLagSlider,
+                camCurveSlider, camDistSlider, npcRangeSlider, npcFovSlider,
+                npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider
+            ].forEach((slider) => {
+                if (slider) slider.addEventListener("input", saveSettingsToCache);
+            });
+
+            [
+                toggleQualityBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
+                ...filterButtons, ...gaitBtns
+            ].forEach((btn) => {
+                if (btn) btn.addEventListener("click", saveSettingsToCache);
+            });
+
+            // Carrega as preferências salvas assim que o jogo abre
+            const carregarCorrida = configurarCorrida(playerState, saveSettingsToCache);
+            loadSettingsFromCache();
+
+            // Loop de Renderização e FPS
+            const fpsBadge = document.getElementById("fpsBadge");
+            let frameCount = 0;
+            engine.runRenderLoop(() => {
+                scene.render();
+                frameCount++;
+                if (frameCount % 25 === 0 && fpsBadge) {
+                    fpsBadge.textContent = Math.round(engine.getFps()) + " FPS";
+                }
+            });
+
+            window.addEventListener("resize", () => {
+                engine.resize();
+            });
+        };
+    </script>
+</body>
+</html>

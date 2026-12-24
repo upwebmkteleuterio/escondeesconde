@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lia • Teste de movimento</title>
+<style>
+*{box-sizing:border-box;user-select:none;touch-action:none}
+body{margin:0;background:#dcefea;color:#203c42;font:600 15px system-ui;overflow:hidden}
+canvas{width:100%;height:100dvh;display:block;outline:none}
+header,footer{position:absolute;left:4vw;right:4vw;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+header{top:max(18px,env(safe-area-inset-top));gap:6px;flex-wrap:wrap}
+footer{bottom:max(22px,env(safe-area-inset-bottom))}
+a,button,#stick{pointer-events:auto;background:#fffdf4ed;border:1px solid #fff;border-radius:32px;color:inherit;font:inherit;text-decoration:none;padding:12px 18px;box-shadow:0 4px 16px #24434c19;cursor:pointer}
+strong{font: bold 28px Georgia;margin-right:12px}
+#stick{border-radius:50%;padding:0;width:clamp(100px,22vmin,146px);aspect-ratio:1;background:#ffffff63;display:grid;place-items:center}
+#thumb{width:46%;aspect-ratio:1;border-radius:50%;background:#234c55;box-shadow:0 3px 8px #142b3955}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font-size:22px;min-width:56px;padding:10px}
+button:active{background:#d3e9dc}
+#jump{grid-column:span 2;font-size:16px;padding:16px;background:#205462;color:white}
+small{background:#fffdf4e6;border-radius:30px;padding:11px 18px;align-self:end}
+@media(max-width:840px),(pointer:coarse){small{display:none}}
+@media(max-height:490px){footer{bottom:12px}header{top:10px}}
+</style>
+<canvas></canvas>
+<header><div><strong>Lia</strong><span id="status">Carregando…</span></div><a href="camera.html">Câmera configurável</a><a href="../">Ver cores</a></header>
+<footer>
+<div id="stick" aria-label="Andar"><div id="thumb"></div></div>
+<small>W A S D · andar　 Q E · girar　 Espaço · pular　 Arraste a câmera</small>
+<div class="controls">
+<button id="left" aria-label="Virar à esquerda">↶</button>
+<button id="right" aria-label="Virar à direita">↷</button>
+<button id="jump">Pular</button>
+</div>
+</footer>
+<script src="vendor/babylon.js"></script>
+<script src="vendor/babylonjs.loaders.min.js"></script>
+<script type="module" src="teste.js"></script>
+</html>

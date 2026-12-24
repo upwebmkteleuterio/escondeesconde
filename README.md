@@ -1,0 +1,13 @@
+# Jogo Família
+
+A seleção da Lia e o menu ficam em `jogo/src` (React). O playground e os recursos do Babylon.js ficam em `lia-preview/movimento`.
+
+## Build
+
+Com Node.js 24, execute `npm ci --prefix jogo` e `npm run build` na raiz. Sirva a pasta `dist` com um servidor HTTP para testar a saída publicada.
+
+## Vercel
+
+Importe o repositório e mantenha o diretório raiz em `.`. O `vercel.json` configura a instalação, o build e a saída em `dist`. Esta versão usa apenas arquivos estáticos e não exige variáveis de ambiente. A integração com Supabase fica para uma etapa posterior.
+
+O roteamento usa fragmentos (`#/` e `#/playground`). Recarregar o app volta à seleção da Lia e mantém as cores salvas no navegador.
