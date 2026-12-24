@@ -8,16 +8,17 @@ export function criarSombrasDiurnas(sol, scene) {
     // Caixa ortográfica única e enxuta presa ao jogador (±16m):
     // 1 passada de sombra em vez de 2 cascatas (até 8x menos pixels no celular) e nítida perto da Lia.
     sol.autoCalcShadowZBounds = false;
-    sol.shadowMinZ = 10;
-    sol.shadowMaxZ = 95;
+    sol.shadowMinZ = 24;
+    sol.shadowMaxZ = 84;
     sol.orthoLeft = -raioCaixa;
     sol.orthoRight = raioCaixa;
     sol.orthoTop = raioCaixa;
     sol.orthoBottom = -raioCaixa;
 
     const mapa = new ShadowGenerator(tamanhoMapa, sol);
-    mapa.bias = isMobile ? 0.0009 : 0.00055;
-    mapa.normalBias = 0.045;
+    // Compensa o texel maior do mapa 512px no celular para eliminar shadow acne (pontilhados nas paredes).
+    mapa.bias = isMobile ? 0.0024 : 0.0008;
+    mapa.normalBias = isMobile ? 0.095 : 0.055;
     mapa.setDarkness(0.13);
     if (webGL2) {
         mapa.usePercentageCloserFiltering = true;
