@@ -1,7 +1,8 @@
-// Prédios modulares padronizados (estilo cidade utópica monocromática)
-// com temas 'escuro' (grafite) e 'branco' (off-white arquitetônico sem estourar),
-// Shader/Material LOD em 3 níveis (Perto: POM + Normal + Specular, Médio: Normal sem POM, Longe: só Albedo),
-// degradê vertical de oclusão ambiente (AO) da base ao topo, encaixe lateral e ícones luminosos na ponta frontal.
+// Prédios modulares padronizados e ultra-leves para mobile:
+// - Visual minimalista (superfície limpa e uniforme com degradê suave de luz/AO e janelas simples)
+// - Sem POM pesado (apenas Normal Map leve de perto -> só Albedo de longe)
+// - Mesclagem de malhas estáticas por material (MergeMeshes) + freezeWorldMatrix() + material.freeze()
+// - Ícones luminosos na ponta frontal com reflexo suave
 
 export const PADRAO_ANDARES = Object.freeze({
     terreo: Object.freeze({ altura: 2.7, tipo: 'terreo', janelas: 2 }),
@@ -9,85 +10,37 @@ export const PADRAO_ANDARES = Object.freeze({
     largo: Object.freeze({ altura: 2.25, tipo: 'largo', janelas: 3 }),
 });
 
-export const DISTANCIA_LOD_MEDIO = 20;
-export const DISTANCIA_LOD_LONGE = 50;
+export const DISTANCIA_LOD_LONGE = 30;
 
 const PALETAS = Object.freeze({
     escuro: Object.freeze({
-        baseTopo: '#363b45',
-        baseSombraLaje: '#22262f',
-        baseMeio: '#2c313b',
-        baseBaixo: '#242932',
-        baseJunta: '#1a1e26',
-        cantoAO: 'rgba(5, 7, 11, 0.34)',
-        laje: '#3c424e',
-        lajeSombra: 'rgba(4, 6, 10, 0.62)',
-        lajeBase: '#1b1f27',
-        juntaPainel: 'rgba(10, 12, 16, 0.25)',
-        janelaAO: 'rgba(4, 5, 8, 0.72)',
-        janelaMoldura: '#14171e',
-        vidro0: '#090c12',
-        vidro1: '#131924',
-        vidro2: '#0d121b',
-        vidro3: '#07090f',
-        vidroReflexo: 'rgba(150, 175, 210, 0.14)',
-        vidroSombraTopo: 'rgba(0, 0, 0, 0.65)',
-        peitoril: '#3c424e',
-        divisoriaLarga: '#262b35',
-        marquise: '#474e5c',
-        hall0: '#0c1018',
-        hall1: '#151b26',
-        hall2: '#12151c',
-        portaLinha: 'rgba(180, 198, 224, 0.20)',
-        portaCentro: '#222834',
-        soloAO1: 'rgba(6, 8, 12, 0.28)',
-        soloAO2: 'rgba(4, 6, 10, 0.68)',
-        specParede: 'rgb(34, 38, 46)',
-        specVidro: 'rgb(125, 140, 165)',
-        specPorta: 'rgb(135, 150, 175)',
-        tetoCor: '#282d36',
-        aoBaseMin: 0.46,
-        aoBaseGanho: 0.40,
+        parede: '#2c313b',
+        cantoAO: 'rgba(6, 8, 12, 0.26)',
+        divisoriaAndar: 'rgba(10, 12, 18, 0.34)',
+        janelaMoldura: '#191d25',
+        vidroTopo: '#0c1017',
+        vidroBase: '#141a24',
+        soloAO1: 'rgba(6, 8, 12, 0.24)',
+        soloAO2: 'rgba(4, 6, 10, 0.64)',
+        tetoCor: '#262b34',
+        aoBaseMin: 0.48,
+        aoBaseGanho: 0.38,
         iconeCor: '#fff6df',
         iconeEmissivo: '#ffefc8',
         baseIcone: null,
     }),
-    // Off-white arquitetônico controlado (nunca estoura sob o sol e mantém alto contraste com as janelas)
     branco: Object.freeze({
-        baseTopo: '#c6cbd3',
-        baseSombraLaje: '#9aa1ad',
-        baseMeio: '#b9bfc8',
-        baseBaixo: '#aeb5bf',
-        baseJunta: '#8d94a1',
-        cantoAO: 'rgba(32, 38, 50, 0.24)',
-        laje: '#cfd4dc',
-        lajeSombra: 'rgba(38, 44, 56, 0.40)',
-        lajeBase: '#959ca8',
-        juntaPainel: 'rgba(48, 56, 68, 0.22)',
-        janelaAO: 'rgba(24, 30, 42, 0.52)',
-        janelaMoldura: '#5c6472',
-        vidro0: '#161d29',
-        vidro1: '#232e40',
-        vidro2: '#1b2433',
-        vidro3: '#101620',
-        vidroReflexo: 'rgba(205, 222, 245, 0.20)',
-        vidroSombraTopo: 'rgba(8, 12, 20, 0.58)',
-        peitoril: '#d6dbe2',
-        divisoriaLarga: '#7b8391',
-        marquise: '#d4d9e0',
-        hall0: '#171e2a',
-        hall1: '#252f40',
-        hall2: '#1d2430',
-        portaLinha: 'rgba(215, 226, 242, 0.28)',
-        portaCentro: '#6c7482',
-        soloAO1: 'rgba(26, 32, 42, 0.26)',
-        soloAO2: 'rgba(14, 18, 26, 0.62)',
-        specParede: 'rgb(28, 30, 36)',
-        specVidro: 'rgb(145, 160, 185)',
-        specPorta: 'rgb(155, 170, 195)',
-        tetoCor: '#b5bbc4',
-        aoBaseMin: 0.54,
-        aoBaseGanho: 0.34,
+        parede: '#bcc2cb',
+        cantoAO: 'rgba(34, 40, 52, 0.20)',
+        divisoriaAndar: 'rgba(60, 68, 82, 0.24)',
+        janelaMoldura: '#6e7685',
+        vidroTopo: '#18202d',
+        vidroBase: '#232e40',
+        soloAO1: 'rgba(26, 32, 42, 0.24)',
+        soloAO2: 'rgba(14, 18, 26, 0.58)',
+        tetoCor: '#b4bac3',
+        aoBaseMin: 0.56,
+        aoBaseGanho: 0.32,
         iconeCor: '#fff2cc',
         iconeEmissivo: '#ffdf8c',
         baseIcone: '#2c313b',
@@ -97,12 +50,6 @@ const PALETAS = Object.freeze({
 /**
  * Calcula a posição (x, z) de um novo módulo para encaixá-lo perfeitamente
  * ao lado de um prédio de referência, sem frestas nem sobreposição.
- *
- * @param {{x:number, z:number, w:number, d:number}} referencia
- * @param {{w:number, d:number}} novo
- * @param {'leste'|'oeste'|'norte'|'sul'} lado
- * @param {'inicio'|'centro'|'fim'} [alinhamento='centro']
- * @param {number} [folga=0]
  */
 export function encaixarPredio(referencia, novo, lado, alinhamento = 'centro', folga = 0) {
     let x = referencia.x;
@@ -126,71 +73,52 @@ function clampByte(v) {
 }
 
 /**
- * Gera texturas procedurais compartilhadas (Albedo + Baked AO, Normal + Height p/ POM,
- * e Specular Map p/ reflexo seletivo nos vidros) para cada combinação de tema e padrão de andar.
+ * Gera texturas minimalistas leves (256x128: 4x menos memória/banda no celular):
+ * - Albedo limpo em cor uniforme com janelas retangulares simples e AO suave
+ * - Normal Map sutil apenas para dar o rebaixo limpo das janelas (sem POM)
  */
 function criarConjuntoTexturas(scene, tema, tipo) {
     const p = PALETAS[tema] || PALETAS.escuro;
-    const W = 512;
-    const H = 256;
+    const W = 256;
+    const H = 128;
 
     const albedoTex = new BABYLON.DynamicTexture(`fachada_${tema}_${tipo}_albedo`, { width: W, height: H }, scene, true);
     const bumpTex = new BABYLON.DynamicTexture(`fachada_${tema}_${tipo}_bump`, { width: W, height: H }, scene, true);
-    const specTex = new BABYLON.DynamicTexture(`fachada_${tema}_${tipo}_spec`, { width: W, height: H }, scene, true);
 
-    const maxAniso = Math.min(8, scene.getEngine().getCaps().maxAnisotropy || 1);
-    for (const tex of [albedoTex, bumpTex, specTex]) {
+    const maxAniso = Math.min(4, scene.getEngine().getCaps().maxAnisotropy || 1);
+    for (const tex of [albedoTex, bumpTex]) {
         tex.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
         tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
         tex.anisotropicFilteringLevel = maxAniso;
     }
 
-    // Mapa de altura em [0..1] para gerar Normal Map preciso + canal Alpha do POM
     const altura = new Float32Array(W * H);
-    altura.fill(0.76);
+    altura.fill(0.82);
 
     const ctxA = albedoTex.getContext();
-    const ctxS = specTex.getContext();
 
-    // Base arquitetônica com gradiente vertical suave (mais escuro na base de cada andar)
-    const baseGrad = ctxA.createLinearGradient(0, 0, 0, H);
-    baseGrad.addColorStop(0.0, p.baseTopo);
-    baseGrad.addColorStop(0.11, p.baseSombraLaje);
-    baseGrad.addColorStop(0.50, p.baseMeio);
-    baseGrad.addColorStop(0.90, p.baseBaixo);
-    baseGrad.addColorStop(1.0, p.baseJunta);
-    ctxA.fillStyle = baseGrad;
+    // Superfície limpa e uniforme (estilo minimalista do print)
+    ctxA.fillStyle = p.parede;
     ctxA.fillRect(0, 0, W, H);
 
-    // Sombra sutil nas quinas verticais laterais (AO de esquina do prédio)
-    const cantoEsq = ctxA.createLinearGradient(0, 0, 26, 0);
-    cantoEsq.addColorStop(0, p.cantoAO);
-    cantoEsq.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctxA.fillStyle = cantoEsq;
-    ctxA.fillRect(0, 0, 26, H);
+    // Linha bem discreta separando o andar
+    ctxA.fillStyle = p.divisoriaAndar;
+    ctxA.fillRect(0, 0, W, 3);
 
-    const cantoDir = ctxA.createLinearGradient(W - 26, 0, W, 0);
-    cantoDir.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    // AO bem suave nas quinas verticais
+    const cantoEsq = ctxA.createLinearGradient(0, 0, 14, 0);
+    cantoEsq.addColorStop(0, p.cantoAO);
+    cantoEsq.addColorStop(1, 'rgba(0,0,0,0)');
+    ctxA.fillStyle = cantoEsq;
+    ctxA.fillRect(0, 0, 14, H);
+
+    const cantoDir = ctxA.createLinearGradient(W - 14, 0, W, 0);
+    cantoDir.addColorStop(0, 'rgba(0,0,0,0)');
     cantoDir.addColorStop(1, p.cantoAO);
     ctxA.fillStyle = cantoDir;
-    ctxA.fillRect(W - 26, 0, 26, H);
+    ctxA.fillRect(W - 14, 0, 14, H);
 
-    // Specular suave na fachada fosca-acetinada
-    ctxS.fillStyle = p.specParede;
-    ctxS.fillRect(0, 0, W, H);
-
-    // Textura sutil de concreto/painel arquitetônico
-    for (let y = 0; y < H; y += 4) {
-        for (let x = 0; x < W; x += 8) {
-            const ruido = (((x * 37 + y * 91) ^ (x * 13)) & 15) - 7;
-            if (Math.abs(ruido) > 4) {
-                ctxA.fillStyle = ruido > 0 ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.026)';
-                ctxA.fillRect(x, y, 8, 4);
-            }
-        }
-    }
-
-    function marcarRetanguloAltura(x0, y0, w, h, valor, chanfro = 6) {
+    function marcarRebaixo(x0, y0, w, h, valor = 0.25) {
         const ix0 = Math.max(0, Math.floor(x0));
         const iy0 = Math.max(0, Math.floor(y0));
         const ix1 = Math.min(W, Math.ceil(x0 + w));
@@ -199,131 +127,65 @@ function criarConjuntoTexturas(scene, tema, tipo) {
             const dy = Math.min(y - iy0, iy1 - 1 - y);
             for (let x = ix0; x < ix1; x++) {
                 const dx = Math.min(x - ix0, ix1 - 1 - x);
-                const borda = Math.min(dx, dy);
-                const t = chanfro > 0 ? Math.min(1, borda / chanfro) : 1;
+                const t = Math.min(1, Math.min(dx, dy) / 3);
                 const atual = altura[y * W + x];
                 altura[y * W + x] = atual + (valor - atual) * t;
             }
         }
     }
 
-    // Laje horizontal superior e inferior em relevo (padroniza visualmente cada andar)
-    ctxA.fillStyle = p.laje;
-    ctxA.fillRect(0, 0, W, 16);
-    ctxA.fillStyle = p.lajeSombra;
-    ctxA.fillRect(0, 16, W, 11);
-    ctxA.fillStyle = p.lajeBase;
-    ctxA.fillRect(0, H - 12, W, 12);
-
-    marcarRetanguloAltura(0, 0, W, 16, 0.98, 4);
-    marcarRetanguloAltura(0, H - 12, W, 12, 0.90, 3);
-
-    // Helper para desenhar uma janela rebaixada com vidro escuro de alto contraste + AO + altura POM
-    function desenharJanela(x, y, w, h) {
-        ctxA.fillStyle = p.janelaAO;
-        ctxA.fillRect(x - 5, y - 5, w + 10, h + 10);
-
+    function desenharJanelaSimples(x, y, w, h) {
         ctxA.fillStyle = p.janelaMoldura;
-        ctxA.fillRect(x - 2, y - 2, w + 4, h + 4);
+        ctxA.fillRect(x - 1, y - 1, w + 2, h + 2);
 
-        const glass = ctxA.createLinearGradient(x, y, x + w * 0.25, y + h);
-        glass.addColorStop(0.0, p.vidro0);
-        glass.addColorStop(0.35, p.vidro1);
-        glass.addColorStop(0.55, p.vidro2);
-        glass.addColorStop(1.0, p.vidro3);
-        ctxA.fillStyle = glass;
+        const grad = ctxA.createLinearGradient(x, y, x, y + h);
+        grad.addColorStop(0, p.vidroTopo);
+        grad.addColorStop(1, p.vidroBase);
+        ctxA.fillStyle = grad;
         ctxA.fillRect(x, y, w, h);
 
-        const reflexo = ctxA.createLinearGradient(x, y, x, y + h * 0.42);
-        reflexo.addColorStop(0, p.vidroReflexo);
-        reflexo.addColorStop(1, 'rgba(150, 175, 210, 0.0)');
-        ctxA.fillStyle = reflexo;
-        ctxA.fillRect(x + 2, y + 2, w - 4, h * 0.42);
-
-        ctxA.fillStyle = p.vidroSombraTopo;
-        ctxA.fillRect(x, y, w, 10);
-
-        ctxA.fillStyle = p.peitoril;
-        ctxA.fillRect(x - 3, y + h + 1, w + 6, 5);
-
-        ctxS.fillStyle = p.specVidro;
-        ctxS.fillRect(x, y, w, h);
-
-        marcarRetanguloAltura(x - 2, y - 2, w + 4, h + 4, 0.14, 7);
-        marcarRetanguloAltura(x - 3, y + h + 1, w + 6, 5, 0.94, 2);
+        marcarRebaixo(x - 1, y - 1, w + 2, h + 2, 0.25);
     }
 
     if (tipo === 'padrao4') {
         const colunas = 4;
-        const margemX = 34;
-        const espaco = 26;
+        const margemX = 18;
+        const espaco = 14;
         const largJanela = (W - margemX * 2 - espaco * (colunas - 1)) / colunas;
         for (let i = 0; i < colunas; i++) {
-            const x = margemX + i * (largJanela + espaco);
-            desenharJanela(x, 54, largJanela, 148);
-        }
-        ctxA.fillStyle = p.juntaPainel;
-        for (let i = 1; i < colunas; i++) {
-            const px = margemX + i * (largJanela + espaco) - espaco * 0.5;
-            ctxA.fillRect(px - 1, 20, 2, H - 34);
-            marcarRetanguloAltura(px - 1, 20, 2, H - 34, 0.62, 1);
+            desenharJanelaSimples(margemX + i * (largJanela + espaco), 24, largJanela, 78);
         }
     } else if (tipo === 'largo') {
         const colunas = 3;
-        const margemX = 28;
-        const espaco = 22;
+        const margemX = 16;
+        const espaco = 12;
         const largJanela = (W - margemX * 2 - espaco * (colunas - 1)) / colunas;
         for (let i = 0; i < colunas; i++) {
-            const x = margemX + i * (largJanela + espaco);
-            desenharJanela(x, 52, largJanela, 152);
-            const meio = x + largJanela * 0.5;
-            ctxA.fillStyle = p.divisoriaLarga;
-            ctxA.fillRect(meio - 3, 52, 6, 152);
-            marcarRetanguloAltura(meio - 3, 52, 6, 152, 0.56, 2);
+            desenharJanelaSimples(margemX + i * (largJanela + espaco), 24, largJanela, 78);
         }
     } else if (tipo === 'terreo') {
-        desenharJanela(32, 64, 118, 134);
-        desenharJanela(W - 150, 64, 118, 134);
+        // Duas janelas simples laterais + entrada retangular limpa ao centro
+        desenharJanelaSimples(16, 30, 56, 66);
+        desenharJanelaSimples(W - 72, 30, 56, 66);
 
-        const portaW = 132;
+        const portaW = 64;
         const portaX = (W - portaW) * 0.5;
-        const portaY = 58;
-        const portaH = H - portaY;
+        const portaY = 28;
+        desenharJanelaSimples(portaX, portaY, portaW, H - portaY);
 
-        ctxA.fillStyle = p.marquise;
-        ctxA.fillRect(portaX - 16, portaY - 14, portaW + 32, 14);
-        marcarRetanguloAltura(portaX - 16, portaY - 14, portaW + 32, 14, 1.0, 3);
-
-        const hall = ctxA.createLinearGradient(portaX, portaY, portaX, H);
-        hall.addColorStop(0, p.hall0);
-        hall.addColorStop(0.55, p.hall1);
-        hall.addColorStop(1, p.hall2);
-        ctxA.fillStyle = hall;
-        ctxA.fillRect(portaX, portaY, portaW, portaH);
-
-        ctxA.strokeStyle = p.portaLinha;
-        ctxA.lineWidth = 3;
-        ctxA.strokeRect(portaX + 4, portaY + 4, portaW - 8, portaH - 6);
-        ctxA.fillStyle = p.portaCentro;
-        ctxA.fillRect(W * 0.5 - 3, portaY, 6, portaH);
-
-        ctxS.fillStyle = p.specPorta;
-        ctxS.fillRect(portaX, portaY, portaW, portaH);
-        marcarRetanguloAltura(portaX, portaY, portaW, portaH, 0.08, 8);
-
-        // Degradê de oclusão de contato com o solo (AO) subindo da base do térreo
-        const baseSolo = ctxA.createLinearGradient(0, H - 108, 0, H);
-        baseSolo.addColorStop(0.0, 'rgba(0, 0, 0, 0.0)');
+        // Degradê suave de contato com o asfalto na base do térreo
+        const baseSolo = ctxA.createLinearGradient(0, H - 56, 0, H);
+        baseSolo.addColorStop(0.0, 'rgba(0,0,0,0)');
         baseSolo.addColorStop(0.55, p.soloAO1);
         baseSolo.addColorStop(1.0, p.soloAO2);
         ctxA.fillStyle = baseSolo;
-        ctxA.fillRect(0, H - 108, W, 108);
+        ctxA.fillRect(0, H - 56, W, 56);
     }
 
-    // Converte mapa de altura para Normal Map (RGB) + Height Map (Alpha, usado no POM)
+    // Normal Map leve para profundidade limpa das janelas (sem POM)
     const ctxB = bumpTex.getContext();
     const imgB = ctxB.createImageData(W, H);
-    const forcaNormal = 4.4;
+    const forcaNormal = 3.2;
     for (let y = 0; y < H; y++) {
         const ym = Math.max(0, y - 1);
         const yp = Math.min(H - 1, y + 1);
@@ -333,109 +195,89 @@ function criarConjuntoTexturas(scene, tema, tipo) {
             const dX = (altura[y * W + xp] - altura[y * W + xm]) * forcaNormal;
             const dY = (altura[yp * W + x] - altura[ym * W + x]) * forcaNormal;
             const invLen = 1 / Math.hypot(-dX, -dY, 1);
-            const nx = -dX * invLen;
-            const ny = -dY * invLen;
-            const nz = invLen;
             const idx = (y * W + x) * 4;
-            imgB.data[idx] = clampByte((nx * 0.5 + 0.5) * 255);
-            imgB.data[idx + 1] = clampByte((ny * 0.5 + 0.5) * 255);
-            imgB.data[idx + 2] = clampByte((nz * 0.5 + 0.5) * 255);
-            imgB.data[idx + 3] = clampByte(altura[y * W + x] * 255);
+            imgB.data[idx] = clampByte((-dX * invLen * 0.5 + 0.5) * 255);
+            imgB.data[idx + 1] = clampByte((-dY * invLen * 0.5 + 0.5) * 255);
+            imgB.data[idx + 2] = clampByte((invLen * 0.5 + 0.5) * 255);
+            imgB.data[idx + 3] = 255;
         }
     }
     ctxB.putImageData(imgB, 0, 0);
 
     albedoTex.update(true);
     bumpTex.update(true);
-    specTex.update(true);
 
-    return { albedoTex, bumpTex, specTex };
+    return { albedoTex, bumpTex };
 }
 
 /**
- * Cria os 3 níveis de material (Shader/Material LOD) com EXATA consistência de cor
- * entre perto, médio e longe:
- * - perto (0-20m): POM + Normal Map + Specular Map seletivo nos vidros
- * - medio (20-50m): Desliga POM e Specular Map, mantém Normal Map simples
- * - longe (>50m): Apenas albedo leve (sem bump, sem reflexo)
+ * Materiais ultra-leves (sem POM e sem specularTexture):
+ * - perto (0-30m): Albedo + Normal Map sutil + specular difuso baixo
+ * - longe (>30m): Apenas Albedo (zero bump, zero specular)
+ * Ambos congelados via material.freeze() após criação.
  */
 function criarMateriaisAndar(scene, tema, tipo) {
-    const { albedoTex, bumpTex, specTex } = criarConjuntoTexturas(scene, tema, tipo);
+    const { albedoTex, bumpTex } = criarConjuntoTexturas(scene, tema, tipo);
     const { StandardMaterial, Color3 } = BABYLON;
 
     const perto = new StandardMaterial(`mat_predio_${tema}_${tipo}_perto`, scene);
     perto.diffuseTexture = albedoTex;
     perto.bumpTexture = bumpTex;
-    perto.bumpTexture.level = 0.9;
-    perto.useParallax = true;
-    perto.useParallaxOcclusion = true;
-    perto.parallaxScaleBias = 0.045;
-    perto.specularTexture = specTex;
-    perto.specularColor = new Color3(0.42, 0.46, 0.52);
-    perto.specularPower = 38;
+    perto.bumpTexture.level = 0.65;
+    perto.specularColor = new Color3(0.08, 0.09, 0.11);
+    perto.specularPower = 24;
     perto.emissiveColor = Color3.Black();
-
-    const medio = new StandardMaterial(`mat_predio_${tema}_${tipo}_medio`, scene);
-    medio.diffuseTexture = albedoTex;
-    medio.bumpTexture = bumpTex;
-    medio.bumpTexture.level = 0.7;
-    medio.specularColor = new Color3(0.08, 0.09, 0.11);
-    medio.specularPower = 24;
-    medio.emissiveColor = Color3.Black();
+    perto.freeze();
 
     const longe = new StandardMaterial(`mat_predio_${tema}_${tipo}_longe`, scene);
     longe.diffuseTexture = albedoTex;
     longe.specularColor = Color3.Black();
     longe.emissiveColor = Color3.Black();
+    longe.freeze();
 
-    return { perto, medio, longe };
+    return { perto, longe };
 }
 
-/**
- * Cria materiais compartilhados de cobertura, ícone luminoso e reflexo para um tema.
- */
 function criarMateriaisCobertura(scene, tema, glowMat) {
     const p = PALETAS[tema] || PALETAS.escuro;
     const { StandardMaterial, Color3 } = BABYLON;
 
-    const tetoPerto = new StandardMaterial(`mat_predio_${tema}_teto_perto`, scene);
-    tetoPerto.diffuseColor = Color3.FromHexString(p.tetoCor);
-    tetoPerto.specularColor = new Color3(0.10, 0.12, 0.15);
-    tetoPerto.specularPower = 28;
-    tetoPerto.emissiveColor = Color3.Black();
-
-    const tetoLonge = new StandardMaterial(`mat_predio_${tema}_teto_longe`, scene);
-    tetoLonge.diffuseColor = Color3.FromHexString(p.tetoCor);
-    tetoLonge.specularColor = Color3.Black();
-    tetoLonge.emissiveColor = Color3.Black();
+    const teto = new StandardMaterial(`mat_predio_${tema}_teto`, scene);
+    teto.diffuseColor = Color3.FromHexString(p.tetoCor);
+    teto.specularColor = new Color3(0.06, 0.07, 0.09);
+    teto.specularPower = 22;
+    teto.emissiveColor = Color3.Black();
+    teto.freeze();
 
     const iconeMat = new StandardMaterial(`mat_predio_${tema}_icone_luz`, scene);
     iconeMat.diffuseColor = Color3.FromHexString(p.iconeCor);
     iconeMat.emissiveColor = Color3.FromHexString(p.iconeEmissivo);
     iconeMat.specularColor = Color3.Black();
     iconeMat.disableLighting = true;
+    iconeMat.freeze();
 
     let baseIconeMat = null;
     if (p.baseIcone) {
         baseIconeMat = new StandardMaterial(`mat_predio_${tema}_icone_base`, scene);
         baseIconeMat.diffuseColor = Color3.FromHexString(p.baseIcone);
         baseIconeMat.specularColor = Color3.Black();
+        baseIconeMat.freeze();
     }
 
-    return { tetoPerto, tetoLonge, iconeMat, baseIconeMat, glowMat };
+    return { teto, iconeMat, baseIconeMat, glowMat };
 }
 
 function criarMaterialGlowCompartilhado(scene) {
     const { StandardMaterial, DynamicTexture } = BABYLON;
-    const glowTex = new DynamicTexture('predio_icone_reflexo_tex', 256, scene, true);
+    const glowTex = new DynamicTexture('predio_icone_reflexo_tex', 128, scene, true);
     const ctx = glowTex.getContext();
-    const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 126);
+    const grad = ctx.createRadialGradient(64, 64, 3, 64, 64, 63);
     grad.addColorStop(0.0, 'rgba(255, 228, 165, 0.85)');
-    grad.addColorStop(0.32, 'rgba(255, 206, 122, 0.45)');
-    grad.addColorStop(0.68, 'rgba(240, 178, 96, 0.14)');
+    grad.addColorStop(0.35, 'rgba(255, 206, 122, 0.42)');
+    grad.addColorStop(0.70, 'rgba(240, 178, 96, 0.12)');
     grad.addColorStop(1.0, 'rgba(240, 178, 96, 0.0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillRect(0, 0, 128, 128);
     glowTex.hasAlpha = true;
     glowTex.update(true);
 
@@ -447,12 +289,12 @@ function criarMaterialGlowCompartilhado(scene) {
     glowMat.backFaceCulling = false;
     glowMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
     glowMat.zOffset = -2;
+    glowMat.freeze();
     return glowMat;
 }
 
 /**
- * Aplica um degradê vertical de AO diretamente nas cores de vértice da malha:
- * mais escuro junto ao chão e suavemente mais claro conforme sobe para o céu.
+ * Aplica degradê vertical contínuo de AO nas cores de vértice (escuro na base, claro no topo).
  */
 function aplicarGradienteVerticalAO(mesh, yBase, yTopo, alturaTotal, paleta) {
     const posicoes = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
@@ -475,45 +317,49 @@ function aplicarGradienteVerticalAO(mesh, yBase, yTopo, alturaTotal, paleta) {
 }
 
 /**
- * Constrói um ícone 3D minimalista luminoso posicionado na PONTA FRONTAL do prédio
- * (virado para a fachada da entrada) para ficar bem visível olhando de baixo.
+ * Coleta peças de um ícone 3D minimalista posicionado na ponta frontal do prédio
+ * para serem mescladas em 1 única malha por material ao final da montagem.
  */
-function criarIconeCobertura(scene, tipo, frente, parent, yTopo, largura, profundidade, materiais) {
+function coletarIconeCobertura(scene, tipo, frente, spec, yTopo, materiais, grupos) {
     const { MeshBuilder, Vector3 } = BABYLON;
-    const grupo = new BABYLON.TransformNode(`icone_${tipo}`, scene);
-    grupo.parent = parent;
+    const { x, z, w: largura, d: profundidade } = spec;
 
-    // Posiciona o símbolo na borda frontal (de frente para a entrada) e gira na direção correta
     const recuoBorda = 0.32;
-    let posX = 0;
-    let posZ = 0;
+    let posX = x;
+    let posZ = z;
     let rotY = 0;
     let larguraFrente = largura;
 
     if (frente === 'norte') {
-        posZ = profundidade * 0.5 - recuoBorda;
+        posZ = z + (profundidade * 0.5 - recuoBorda);
         rotY = Math.PI;
     } else if (frente === 'leste') {
-        posX = largura * 0.5 - recuoBorda;
+        posX = x + (largura * 0.5 - recuoBorda);
         rotY = -Math.PI * 0.5;
         larguraFrente = profundidade;
     } else if (frente === 'oeste') {
-        posX = -(largura * 0.5 - recuoBorda);
+        posX = x - (largura * 0.5 - recuoBorda);
         rotY = Math.PI * 0.5;
         larguraFrente = profundidade;
     } else {
-        // 'sul' (-Z, padrão voltado para o jogador)
-        posZ = -(profundidade * 0.5 - recuoBorda);
+        posZ = z - (profundidade * 0.5 - recuoBorda);
         rotY = 0;
     }
 
-    grupo.position.set(posX, yTopo, posZ);
-    grupo.rotation.y = rotY;
+    const ancora = new BABYLON.TransformNode(`ancora_icone_${spec.nome}`, scene);
+    ancora.position.set(posX, yTopo, posZ);
+    ancora.rotation.y = rotY;
 
-    const pecas = [];
     const escala = Math.min(1.18, Math.max(0.82, Math.min(largura, profundidade) / 3.5));
 
-    // Plinto escuro discreto nos prédios brancos para destacar ainda mais o símbolo luminoso
+    function prepararParaMerge(mesh, lista) {
+        mesh.parent = ancora;
+        mesh.computeWorldMatrix(true);
+        mesh.bakeCurrentTransformIntoVertices();
+        mesh.parent = null;
+        lista.push(mesh);
+    }
+
     if (materiais.baseIconeMat) {
         const plinto = MeshBuilder.CreateBox('icone_plinto', {
             width: 1.05 * escala,
@@ -521,30 +367,28 @@ function criarIconeCobertura(scene, tipo, frente, parent, yTopo, largura, profun
             depth: 0.34 * escala,
         }, scene);
         plinto.position.y = 0.05 * escala;
-        plinto.material = materiais.baseIconeMat;
-        plinto.parent = grupo;
-        plinto.isPickable = false;
+        prepararParaMerge(plinto, grupos.get(materiais.baseIconeMat));
     }
 
+    const pecas = [];
     if (tipo === 'fone') {
         const pontosArco = [];
-        for (let i = 0; i <= 14; i++) {
-            const ang = (i / 14) * Math.PI;
+        for (let i = 0; i <= 10; i++) {
+            const ang = (i / 10) * Math.PI;
             pontosArco.push(new Vector3(Math.cos(ang) * 0.46 * escala, 0.56 * escala + Math.sin(ang) * 0.48 * escala, 0));
         }
-        const haste = MeshBuilder.CreateTube('icone_fone_haste', {
+        pecas.push(MeshBuilder.CreateTube('icone_fone_haste', {
             path: pontosArco,
             radius: 0.068 * escala,
-            tessellation: 10,
+            tessellation: 8,
             cap: BABYLON.Mesh.CAP_ALL,
-        }, scene);
-        pecas.push(haste);
+        }, scene));
 
         for (const lado of [-1, 1]) {
             const concha = MeshBuilder.CreateCylinder(`icone_fone_concha_${lado}`, {
                 diameter: 0.35 * escala,
                 height: 0.20 * escala,
-                tessellation: 14,
+                tessellation: 10,
             }, scene);
             concha.rotation.z = Math.PI * 0.5;
             concha.position.set(lado * 0.44 * escala, 0.46 * escala, 0);
@@ -554,7 +398,7 @@ function criarIconeCobertura(scene, tipo, frente, parent, yTopo, largura, profun
         const suporte = MeshBuilder.CreateCylinder('icone_fone_base', {
             diameter: 0.06 * escala,
             height: 0.30 * escala,
-            tessellation: 8,
+            tessellation: 6,
         }, scene);
         suporte.position.set(0, 0.16 * escala, 0);
         pecas.push(suporte);
@@ -587,182 +431,163 @@ function criarIconeCobertura(scene, tipo, frente, parent, yTopo, largura, profun
             pecas.push(barra);
         });
     } else {
-        const cubo = MeshBuilder.CreateBox('icone_emblema', {
-            size: 0.58 * escala,
-        }, scene);
+        const cubo = MeshBuilder.CreateBox('icone_emblema', { size: 0.58 * escala }, scene);
         cubo.position.y = 0.56 * escala;
         cubo.rotation.y = Math.PI * 0.25;
         pecas.push(cubo);
     }
 
-    for (const p of pecas) {
-        p.material = materiais.iconeMat;
-        p.parent = grupo;
-        p.isPickable = false;
-    }
+    const listaIcone = grupos.get(materiais.iconeMat);
+    for (const p of pecas) prepararParaMerge(p, listaIcone);
 
-    // Reflexo difuso quente projetado no teto logo atrás/abaixo do ícone
+    const listaGlow = grupos.get(materiais.glowMat);
     const reflexoTeto = MeshBuilder.CreateGround('icone_reflexo_teto', {
-        width: Math.min(larguraFrente - 0.3, 2.6 * escala),
-        height: Math.min(1.9 * escala, Math.min(largura, profundidade) * 0.55),
+        width: Math.min(larguraFrente - 0.3, 2.5 * escala),
+        height: Math.min(1.8 * escala, Math.min(largura, profundidade) * 0.55),
     }, scene);
-    reflexoTeto.parent = grupo;
-    reflexoTeto.position.set(0, 0.025, 0.45 * escala);
-    reflexoTeto.material = materiais.glowMat;
-    reflexoTeto.isPickable = false;
+    reflexoTeto.position.set(0, 0.025, 0.42 * escala);
+    prepararParaMerge(reflexoTeto, listaGlow);
 
-    // Halo quente vazando na parte superior da fachada frontal (bem abaixo do símbolo na ponta!)
     const reflexoBorda = MeshBuilder.CreatePlane('icone_reflexo_borda', {
-        width: Math.min(larguraFrente * 0.86, 2.9 * escala),
-        height: 1.15 * escala,
+        width: Math.min(larguraFrente * 0.86, 2.8 * escala),
+        height: 1.10 * escala,
     }, scene);
-    reflexoBorda.parent = grupo;
     reflexoBorda.position.set(0, -0.34 * escala, -(recuoBorda + 0.04));
-    reflexoBorda.material = materiais.glowMat;
-    reflexoBorda.isPickable = false;
+    prepararParaMerge(reflexoBorda, listaGlow);
 
-    return grupo;
+    ancora.dispose();
 }
 
 /**
- * Cria um andar padronizado com 3 níveis de Shader/Material LOD (0-20m, 20-50m, >50m)
- * e degradê vertical de AO aplicado em todos os níveis.
+ * Monta um grupo/quarteirão de prédios modulares e MESCLA todas as malhas estáticas
+ * que compartilham o mesmo material (reduzindo dezenas de draw calls para ~10 no total),
+ * além de congelar matrizes (freezeWorldMatrix) e aplicar LOD por grupo.
  */
-function criarMalhaAndarComLOD(scene, nome, largura, altura, profundidade, materiaisAndar, paleta, parent, yBase, alturaTotal) {
-    const { MeshBuilder, Vector4 } = BABYLON;
+export function criarBlocoPredios(scene, specs, cacheTemas) {
+    const { Mesh, MeshBuilder, Vector4 } = BABYLON;
     const faceUV = [
-        new Vector4(0, 0, 1, 1), // frente
-        new Vector4(0, 0, 1, 1), // trás
-        new Vector4(0, 0, 1, 1), // direita
-        new Vector4(0, 0, 1, 1), // esquerda
-        new Vector4(0, 0, 0.01, 0.01), // topo
-        new Vector4(0, 0, 0.01, 0.01), // base
+        new Vector4(0, 0, 1, 1),
+        new Vector4(0, 0, 1, 1),
+        new Vector4(0, 0, 1, 1),
+        new Vector4(0, 0, 1, 1),
+        new Vector4(0, 0, 0.01, 0.01),
+        new Vector4(0, 0, 0.01, 0.01),
     ];
 
-    const opts = { width: largura, height: altura, depth: profundidade, faceUV };
-    const yTopo = yBase + altura;
-    const yCentro = yBase + altura * 0.5;
+    // Mapeia material -> { listas de malhas, materialLonge, projetaSombra }
+    const grupos = new Map();
+    const metaGrupo = new Map();
 
-    const malhaPerto = MeshBuilder.CreateBox(`${nome}_lod0`, opts, scene);
-    malhaPerto.material = materiaisAndar.perto;
-    malhaPerto.parent = parent;
-    malhaPerto.position.y = yCentro;
-    aplicarGradienteVerticalAO(malhaPerto, yBase, yTopo, alturaTotal, paleta);
-
-    const malhaMedia = MeshBuilder.CreateBox(`${nome}_lod1`, opts, scene);
-    malhaMedia.material = materiaisAndar.medio;
-    malhaMedia.isPickable = false;
-    aplicarGradienteVerticalAO(malhaMedia, yBase, yTopo, alturaTotal, paleta);
-
-    const malhaLonge = MeshBuilder.CreateBox(`${nome}_lod2`, opts, scene);
-    malhaLonge.material = materiaisAndar.longe;
-    malhaLonge.isPickable = false;
-    aplicarGradienteVerticalAO(malhaLonge, yBase, yTopo, alturaTotal, paleta);
-
-    malhaPerto.addLODLevel(DISTANCIA_LOD_MEDIO, malhaMedia);
-    malhaPerto.addLODLevel(DISTANCIA_LOD_LONGE, malhaLonge);
-
-    return malhaPerto;
-}
-
-/**
- * Constrói um prédio modular completo a partir de uma lista padronizada de andares.
- */
-export function criarPredioModular(scene, spec, cacheTemas) {
-    const { MeshBuilder } = BABYLON;
-    const tema = spec.tema === 'branco' ? 'branco' : 'escuro';
-    const paleta = PALETAS[tema];
-    const cacheMateriais = cacheTemas[tema];
-
-    const raiz = new BABYLON.TransformNode(spec.nome, scene);
-    raiz.position.set(spec.x, 0, spec.z);
-
-    const alturaCobertura = 0.24;
-    const alturaCorpo = spec.andares.reduce(
-        (soma, chave) => soma + (PADRAO_ANDARES[chave] || PADRAO_ANDARES.padrao4).altura,
-        0
-    );
-    const alturaTotal = alturaCorpo + alturaCobertura;
-
-    const malhasVisuais = [];
-    let yAtual = 0;
-
-    spec.andares.forEach((chaveAndar, indice) => {
-        const padrao = PADRAO_ANDARES[chaveAndar] || PADRAO_ANDARES.padrao4;
-        const materiaisAndar = cacheMateriais.andares[padrao.tipo];
-        const andarMesh = criarMalhaAndarComLOD(
-            scene,
-            `${spec.nome}_andar_${indice}_${padrao.tipo}`,
-            spec.w,
-            padrao.altura,
-            spec.d,
-            materiaisAndar,
-            paleta,
-            raiz,
-            yAtual,
-            alturaTotal
-        );
-        malhasVisuais.push(andarMesh);
-        yAtual += padrao.altura;
-    });
-
-    // Platibanda / cobertura padronizada no topo do prédio
-    const coberturaPerto = MeshBuilder.CreateBox(`${spec.nome}_cobertura_lod0`, {
-        width: spec.w + 0.08,
-        height: alturaCobertura,
-        depth: spec.d + 0.08,
-    }, scene);
-    coberturaPerto.material = cacheMateriais.cobertura.tetoPerto;
-    coberturaPerto.parent = raiz;
-    coberturaPerto.position.y = yAtual + alturaCobertura * 0.5;
-
-    const coberturaLonge = MeshBuilder.CreateBox(`${spec.nome}_cobertura_lod2`, {
-        width: spec.w + 0.08,
-        height: alturaCobertura,
-        depth: spec.d + 0.08,
-    }, scene);
-    coberturaLonge.material = cacheMateriais.cobertura.tetoLonge;
-    coberturaLonge.isPickable = false;
-    coberturaPerto.addLODLevel(DISTANCIA_LOD_LONGE, coberturaLonge);
-    malhasVisuais.push(coberturaPerto);
-
-    if (spec.icone) {
-        criarIconeCobertura(
-            scene,
-            spec.icone,
-            spec.frente || 'sul',
-            raiz,
-            alturaTotal,
-            spec.w,
-            spec.d,
-            cacheMateriais.cobertura
-        );
+    function registrarGrupo(matPerto, matLonge, projetaSombra) {
+        if (!grupos.has(matPerto)) {
+            grupos.set(matPerto, []);
+            metaGrupo.set(matPerto, { matLonge, projetaSombra });
+        }
+        return grupos.get(matPerto);
     }
 
-    // Caixa única invisível para colisão de câmera / raycast rápido
-    const colisor = MeshBuilder.CreateBox(`${spec.nome}_colisor`, {
-        width: spec.w,
-        height: alturaTotal,
-        depth: spec.d,
-    }, scene);
-    colisor.position.set(spec.x, alturaTotal * 0.5, spec.z);
-    colisor.isVisible = false;
-    colisor.isPickable = true;
+    for (const tema of ['escuro', 'branco']) {
+        const ct = cacheTemas[tema];
+        for (const tipo of ['terreo', 'padrao4', 'largo']) {
+            registrarGrupo(ct.andares[tipo].perto, ct.andares[tipo].longe, true);
+        }
+        registrarGrupo(ct.cobertura.teto, null, true);
+        registrarGrupo(ct.cobertura.iconeMat, null, false);
+        if (ct.cobertura.baseIconeMat) registrarGrupo(ct.cobertura.baseIconeMat, null, false);
+        registrarGrupo(ct.cobertura.glowMat, null, false);
+    }
 
-    return {
-        nome: spec.nome,
-        raiz,
-        colisor,
-        malhas: malhasVisuais,
-        dados: { x: spec.x, z: spec.z, w: spec.w, d: spec.d, height: alturaTotal },
-    };
+    const colisores = [];
+    const dadosPredios = [];
+
+    for (const spec of specs) {
+        const tema = spec.tema === 'branco' ? 'branco' : 'escuro';
+        const paleta = PALETAS[tema];
+        const ct = cacheTemas[tema];
+
+        const alturaCobertura = 0.22;
+        const alturaCorpo = spec.andares.reduce(
+            (soma, chave) => soma + (PADRAO_ANDARES[chave] || PADRAO_ANDARES.padrao4).altura,
+            0
+        );
+        const alturaTotal = alturaCorpo + alturaCobertura;
+
+        let yAtual = 0;
+        for (const chaveAndar of spec.andares) {
+            const padrao = PADRAO_ANDARES[chaveAndar] || PADRAO_ANDARES.padrao4;
+            const yTopo = yAtual + padrao.altura;
+            const box = MeshBuilder.CreateBox(`${spec.nome}_${padrao.tipo}`, {
+                width: spec.w,
+                height: padrao.altura,
+                depth: spec.d,
+                faceUV,
+            }, scene);
+            box.position.set(spec.x, yAtual + padrao.altura * 0.5, spec.z);
+            aplicarGradienteVerticalAO(box, yAtual, yTopo, alturaTotal, paleta);
+            grupos.get(ct.andares[padrao.tipo].perto).push(box);
+            yAtual = yTopo;
+        }
+
+        const teto = MeshBuilder.CreateBox(`${spec.nome}_teto`, {
+            width: spec.w + 0.06,
+            height: alturaCobertura,
+            depth: spec.d + 0.06,
+        }, scene);
+        teto.position.set(spec.x, yAtual + alturaCobertura * 0.5, spec.z);
+        grupos.get(ct.cobertura.teto).push(teto);
+
+        if (spec.icone) {
+            coletarIconeCobertura(scene, spec.icone, spec.frente || 'sul', spec, alturaTotal, ct.cobertura, grupos);
+        }
+
+        // Caixa única invisível por prédio para colisão de câmera e raycast rápido
+        const colisor = MeshBuilder.CreateBox(`${spec.nome}_colisor`, {
+            width: spec.w,
+            height: alturaTotal,
+            depth: spec.d,
+        }, scene);
+        colisor.position.set(spec.x, alturaTotal * 0.5, spec.z);
+        colisor.isVisible = false;
+        colisor.isPickable = true;
+        colisor.freezeWorldMatrix();
+        colisores.push(colisor);
+
+        dadosPredios.push({ x: spec.x, z: spec.z, w: spec.w, d: spec.d, height: alturaTotal });
+    }
+
+    // Mescla todas as malhas de cada material em 1 única malha estática congelada
+    const malhasComSombra = [];
+    const todasMalhas = [];
+
+    for (const [matPerto, lista] of grupos.entries()) {
+        if (!lista.length) continue;
+        const { matLonge, projetaSombra } = metaGrupo.get(matPerto);
+        const mesclada = Mesh.MergeMeshes(lista, true, true, undefined, false, false);
+        if (!mesclada) continue;
+        mesclada.name = `bloco_${matPerto.name}`;
+        mesclada.material = matPerto;
+        mesclada.isPickable = false;
+        mesclada.freezeWorldMatrix();
+        mesclada.doNotSyncBoundingInfo = true;
+
+        if (matLonge) {
+            const lodLonge = mesclada.clone(`${mesclada.name}_longe`);
+            lodLonge.material = matLonge;
+            lodLonge.isPickable = false;
+            lodLonge.freezeWorldMatrix();
+            lodLonge.doNotSyncBoundingInfo = true;
+            mesclada.addLODLevel(DISTANCIA_LOD_LONGE, lodLonge);
+        }
+
+        todasMalhas.push(mesclada);
+        if (projetaSombra) malhasComSombra.push(mesclada);
+    }
+
+    return { colisores, dadosPredios, malhasComSombra, todasMalhas };
 }
 
 /**
- * Cria o conjunto de prédios de teste no playground:
- * - 4 prédios grafite escuro (incluindo dois encaixados lado a lado)
- * - 3 prédios brancos arquitetônicos (incluindo dois encaixados lado a lado)
- * Todos com símbolos puxados para a ponta frontal (de frente para a entrada/praça).
+ * Cria os prédios de teste no playground (4 grafite + 3 brancos), todos mesclados por material.
  */
 export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras }) {
     const glowMat = criarMaterialGlowCompartilhado(scene);
@@ -779,7 +604,6 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
     }
 
     // === PRÉDIOS ESCUROS (GRAFITE) ===
-    // 1) Torre fina "Loja de Música" (4 janelas por andar + fone luminoso na ponta frontal)
     const specMusica = {
         nome: 'predioMusica',
         tema: 'escuro',
@@ -792,7 +616,6 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         frente: 'sul',
     };
 
-    // 2) Bloco baixo e largo com janelas amplas (frente voltada para a praça/leste)
     const specGaleria = {
         nome: 'predioGaleria',
         tema: 'escuro',
@@ -805,7 +628,6 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         frente: 'leste',
     };
 
-    // 3) Torre padrão do lado leste (3 andares + ícone de gráfico na ponta voltada para a praça)
     const specTorreLeste = {
         nome: 'predioTorreLeste',
         tema: 'escuro',
@@ -818,7 +640,6 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         frente: 'oeste',
     };
 
-    // 4) Ala larga encaixada perfeitamente ao sul da Torre Leste
     const dimAnexo = { w: 3.8, d: 5.0 };
     const posAnexo = encaixarPredio(specTorreLeste, dimAnexo, 'sul', 'centro');
     const specAnexoLeste = {
@@ -833,8 +654,7 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         frente: 'oeste',
     };
 
-    // === PRÉDIOS BRANCOS (OFF-WHITE ARQUITETÔNICO) ===
-    // 5) Torre branca ao fundo norte (bem visível de frente logo ao abrir o playground)
+    // === PRÉDIOS BRANCOS (OFF-WHITE MINIMALISTA) ===
     const specBrancoNorte = {
         nome: 'predioBrancoNorte',
         tema: 'branco',
@@ -847,7 +667,6 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         frente: 'sul',
     };
 
-    // 6) Bloco largo branco encaixado perfeitamente ao lado leste da torre branca
     const dimBrancoAnexo = { w: 4.8, d: 3.4 };
     const posBrancoAnexo = encaixarPredio(specBrancoNorte, dimBrancoAnexo, 'leste', 'centro');
     const specBrancoAnexo = {
@@ -862,7 +681,6 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         frente: 'sul',
     };
 
-    // 7) Torre branca no quadrante sudeste (de frente para o bloco escuro do lado oeste p/ comparar contraste)
     const specBrancoSul = {
         nome: 'predioBrancoSul',
         tema: 'branco',
@@ -884,19 +702,15 @@ export function criarPrediosPlayground(scene, { buildingData, cameraObstacleMesh
         specBrancoAnexo,
         specBrancoSul,
     ];
-    const predios = [];
 
-    for (const spec of specs) {
-        const predio = criarPredioModular(scene, spec, cacheTemas);
-        predios.push(predio);
-        buildingData.push(predio.dados);
-        cameraObstacleMeshes.push(predio.colisor);
-        sombras?.registrar(predio.malhas, true);
-    }
+    const bloco = criarBlocoPredios(scene, specs, cacheTemas);
+    for (const dados of bloco.dadosPredios) buildingData.push(dados);
+    for (const colisor of bloco.colisores) cameraObstacleMeshes.push(colisor);
+    sombras?.registrar(bloco.malhasComSombra, true);
 
     return {
-        predios,
+        bloco,
         cacheTemas,
-        criarPredio: (spec) => criarPredioModular(scene, spec, cacheTemas),
+        criarBloco: (listaSpecs) => criarBlocoPredios(scene, listaSpecs, cacheTemas),
     };
 }
