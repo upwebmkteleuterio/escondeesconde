@@ -7,7 +7,7 @@ const patrulhas = [
     { x: .95, z: 4.1, raioX: .68, raioZ: 2.4, fase: .8, cores: { Blusa: '#edaf50', Calça: '#9a89ba' } },
 ];
 
-export function criarTesteMultiplayer(scene, chao, clipes, coresJogador) {
+export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras) {
     let modelo;
     let carregando;
     const bots = [];
@@ -28,6 +28,8 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador) {
                 bots.push(bot);
 
                 const malhas = root.getChildMeshes();
+                bot.malhas = malhas;
+                sombras?.registrar(malhas);
                 const materiais = new Map();
                 for (const malha of malhas) {
                     const original = malha.material;
@@ -53,6 +55,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador) {
 
     function desativar() {
         for (const bot of bots.splice(0)) {
+            if (bot.malhas) sombras?.remover(bot.malhas);
             bot.instancia.dispose();
             bot.root.dispose();
             for (const material of bot.materiais) material.dispose();

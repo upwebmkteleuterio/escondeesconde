@@ -1,5 +1,6 @@
 // Compare support surfaces, not the apex of the ballistic arc.
 const minimumDrop = .08;
+const impulsoMinimoRolamento = 1.15;
 const duration = .88;
 const gravity = 19.5;
 
@@ -41,7 +42,9 @@ export function criarSalto(player, position, floor, burst) {
     }
 
     function avancarRolamento(dt, velocidadeDesejada) {
-        const resposta = velocidadeDesejada > 0 ? 4.5 : 8;
+        // Let landing momentum carry through the tuck. Brake harder during recovery
+        // so releasing the input finishes the roll and settles into idle.
+        const resposta = velocidadeDesejada > 0 ? 4.5 : elapsed < duration*.65 ? 3.4 : 10;
         player.currentSpeed += (velocidadeDesejada - player.currentSpeed) * -Math.expm1(-dt * resposta);
         if (!velocidadeDesejada && player.currentSpeed < .06) player.currentSpeed = 0;
     }
@@ -57,9 +60,11 @@ export function criarSalto(player, position, floor, burst) {
         position.y = surface;
         player.velocityY = 0;
         player.isGrounded = true;
-        if (jumps === 2 || launchHeight - surface >= minimumDrop) {
+        const impulso = Math.hypot(player.velocityX, player.velocityZ);
+        const pedeRolamento = jumps === 2 || launchHeight - surface >= minimumDrop;
+        if (pedeRolamento && impulso >= impulsoMinimoRolamento) {
             elapsed = 0;
-            player.currentSpeed = Math.hypot(player.velocityX, player.velocityZ);
+            player.currentSpeed = impulso;
         }
         jumps = 0;
     }

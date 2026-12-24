@@ -196,6 +196,7 @@
                     <span>Filtros</span>
                 </button>
                 <button id="toggleBotsBtn" type="button" aria-pressed="false" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200 aria-pressed:text-emerald-300">Bots: 0</button>
+                <button id="toggleDayShadowsBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Sombras: ligadas</button>
                 <button id="toggleMotionBlurBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Blur: ligado</button>
                 <button id="toggleRunPanelBtn" class="glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200">Corrida</button>
                 <button id="toggleCamPanelBtn" class="glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200 hover:bg-sky-500/20 active:scale-95 transition flex items-center gap-1.5">
@@ -485,6 +486,8 @@
 
     <script src="vendor/babylonjs.loaders.min.js"></script>
     <script type="module">
+        import { criarSombrasDiurnas } from './cenario/sombras.js';
+        import { criarCeuComNuvens } from './cenario/nuvens.js';
         import { criarAsfalto } from './cenario/asfalto.js';
         import { lerCores, personalizarLia } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
@@ -547,6 +550,15 @@
             // ============================================================================
             const cameraObstacleMeshes = [];
             const buildingData = [];
+            const sombras = criarSombrasDiurnas(dirLight, scene);
+            const renovarNuvens = criarCeuComNuvens(scene);
+            const toggleDayShadowsBtn = document.getElementById("toggleDayShadowsBtn");
+            function definirSombras(ativo) {
+                sombras.ativo = ativo;
+                toggleDayShadowsBtn.setAttribute("aria-pressed", String(ativo));
+                toggleDayShadowsBtn.textContent = ativo ? "Sombras: ligadas" : "Sombras: desligadas";
+            }
+            toggleDayShadowsBtn.addEventListener("click", () => definirSombras(!sombras.ativo));
 
             // A praça leve usa o céu, a névoa e as luzes do playground de referência.
 function matte(hex){
@@ -557,6 +569,7 @@ function matte(hex){
   return material
 }
 criarAsfalto(scene);
+sombras.registrar(scene.meshes, false);
 const plazaRadius = 15;
 const gardenRadius = plazaRadius + 2.5;
 const grass=matte('#86ad80')
@@ -568,6 +581,7 @@ for(let i=0;i<32;i++){
   const bed=BABYLON.MeshBuilder.CreateCylinder('Jardim',{height:.25,diameter:4.3,tessellation:12},scene)
   bed.position.set(x,0,z)
   bed.material=grass
+  sombras.registrar([bed],false)
   const trunk=BABYLON.MeshBuilder.CreateCylinder('Tronco',{height:1.7,diameter:.23,tessellation:7},scene)
   cameraObstacleMeshes.push(trunk)
   trunk.material=wood
@@ -585,6 +599,7 @@ for(let i=0;i<32;i++){
             cameraObstacleMeshes.push(wall);
             buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
             const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
+            sombras.registrar(cameraObstacleMeshes);
             const limitarCamera = criarAnticolisao(cameraObstacleMeshes);
             const ancoraCamera = new BABYLON.Vector3();
             const deslocamentoAlvo = new BABYLON.Vector3();
@@ -599,6 +614,7 @@ for(let i=0;i<32;i++){
                 const lia = await BABYLON.SceneLoader.ImportMeshAsync("", "personagens/", "Lia.glb", scene);
                 lia.meshes[0].parent = playerVisual;
                 personalizarLia(lia.meshes)(coresJogador);
+                sombras.registrar(lia.meshes);
                 const response = await fetch("personagens/lia-ual.json");
                 if (!response.ok) throw new Error("Clipes da Lia indisponíveis");
                 clipesLia = await response.json();
@@ -612,7 +628,7 @@ for(let i=0;i<32;i++){
                 return;
             }
 
-            const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador);
+            const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras);
             const toggleBotsBtn = document.getElementById("toggleBotsBtn");
             toggleBotsBtn.addEventListener("click", async () => {
                 if (toggleBotsBtn.getAttribute("aria-pressed") === "true") {
@@ -2024,6 +2040,7 @@ for(let i=0;i<32;i++){
             });
             // Função centralizada para Reiniciar o Jogo (Jogador no ponto inicial e NPC bem longe na Avenida Norte)
             function resetGameMatch() {
+                renovarNuvens();
                 closeAllPanelsExcept(null);
                 // Reseta o Jogador na Avenida Sul
                 playerRoot.position.set(0, 0, -4);
@@ -2420,7 +2437,7 @@ for(let i=0;i<32;i++){
                         hemi: { direction: hemiLight.direction.asArray(), intensity: hemiLight.intensity, groundColor: hemiLight.groundColor.asArray() },
                         sun: { direction: dirLight.direction.asArray(), position: dirLight.position.asArray(), intensity: dirLight.intensity }
                     },
-                    graphics: { isHighQuality }
+                    graphics: { isHighQuality, sombrasDiurnas: sombras.ativo }
                 }, null, 2);
                 const feedback = document.getElementById("copyStatus");
                 const field = document.getElementById("settingsJson");
@@ -2443,6 +2460,7 @@ for(let i=0;i<32;i++){
                         corrida,
                         alturaSegundoPulo: alturaPuloSlider.valueAsNumber / 100,
                         isHighQuality: isHighQuality,
+                        sombrasDiurnas: sombras.ativo,
                         blurStrengthMultiplier: camConfig.blurStrengthMultiplier,
                         chromaStrengthMultiplier: camConfig.chromaStrengthMultiplier,
                         filterMode: camConfig.filterMode,
@@ -2475,6 +2493,7 @@ for(let i=0;i<32;i++){
                     if (!raw) return;
                     const d = JSON.parse(raw);
                     carregarCorrida(d.corrida);
+                    if (typeof d.sombrasDiurnas === "boolean") definirSombras(d.sombrasDiurnas);
                     if (Number.isFinite(d.alturaSegundoPulo)) {
                         alturaPuloSlider.value = Math.round(d.alturaSegundoPulo * 100);
                         aplicarAlturaDoPulo();
@@ -2595,7 +2614,7 @@ for(let i=0;i<32;i++){
             });
 
             [
-                toggleQualityBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
+                toggleQualityBtn, toggleDayShadowsBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
                 ...filterButtons, ...gaitBtns
             ].forEach((btn) => {
                 if (btn) btn.addEventListener("click", saveSettingsToCache);
