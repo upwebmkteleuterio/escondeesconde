@@ -7,7 +7,7 @@ export function criarSombrasDiurnas(sol, scene) {
     const mapa = new ShadowGenerator(1024,sol);
     mapa.bias = .00055;
     mapa.normalBias = .045;
-    mapa.setDarkness(.24);
+    mapa.setDarkness(.13);
     if (scene.getEngine().webGLVersion >= 2) {
         mapa.usePercentageCloserFiltering = true;
         mapa.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;

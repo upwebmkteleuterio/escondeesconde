@@ -436,10 +436,10 @@
                 <fieldset class="border-t border-white/10 pt-2 space-y-2 text-xs">
                     <legend class="text-sky-300">Iluminação</legend>
                     <label class="block">Luz ambiente <output id="hemiLevel"></output>
-                        <input id="hemiIntensity" type="range" min="0" max="2" step=".01" value=".78">
+                        <input id="hemiIntensity" type="range" min="0" max="2" step=".01" value=".54">
                     </label>
                     <label class="block">Sol <output id="sunLevel"></output>
-                        <input id="sunIntensity" type="range" min="0" max="3" step=".01" value=".95">
+                        <input id="sunIntensity" type="range" min="0" max="3" step=".01" value="1.36">
                     </label>
                     <label class="block">Névoa <output id="fogLevel"></output>
                         <input id="fogDensity" type="range" min="0" max=".05" step=".0005" value=".0065">
@@ -486,6 +486,7 @@
 
     <script src="vendor/babylonjs.loaders.min.js"></script>
     <script type="module">
+        import { criarOclusaoDoPiso } from './cenario/oclusao.js';
         import { criarSombrasDiurnas } from './cenario/sombras.js';
         import { criarCeuComNuvens } from './cenario/nuvens.js';
         import { criarAsfalto } from './cenario/asfalto.js';
@@ -538,12 +539,12 @@
 
             // Iluminação Solar + Hemisférica
             const hemiLight = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(0, 1, 0), scene);
-            hemiLight.intensity = 0.78;
+            hemiLight.intensity = 0.54;
             hemiLight.groundColor = new BABYLON.Color3(0.22, 0.30, 0.25);
 
-            const dirLight = new BABYLON.DirectionalLight("sun", new BABYLON.Vector3(-0.6, -1.1, 0.5).normalize(), scene);
+            const dirLight = new BABYLON.DirectionalLight("sun", new BABYLON.Vector3(-0.82, -1, 0.40).normalize(), scene);
             dirLight.position = new BABYLON.Vector3(30, 50, -30);
-            dirLight.intensity = 0.95;
+            dirLight.intensity = 1.36;
 
             // ============================================================================
             // 2. CONSTRUÇÃO DO MUNDO: GRAMA, AVENIDAS CRUZADAS, CALÇADAS E PRÉDIOS
@@ -555,6 +556,7 @@
             const toggleDayShadowsBtn = document.getElementById("toggleDayShadowsBtn");
             function definirSombras(ativo) {
                 sombras.ativo = ativo;
+                oclusao.definirAtiva(ativo);
                 toggleDayShadowsBtn.setAttribute("aria-pressed", String(ativo));
                 toggleDayShadowsBtn.textContent = ativo ? "Sombras: ligadas" : "Sombras: desligadas";
             }
@@ -568,8 +570,8 @@ function matte(hex){
   material.diffuseColor.scaleInPlace(.51)
   return material
 }
-criarAsfalto(scene);
-sombras.registrar(scene.meshes, false);
+const asfalto = criarAsfalto(scene);
+sombras.registrar(asfalto, false);
 const plazaRadius = 15;
 const gardenRadius = plazaRadius + 2.5;
 const grass=matte('#86ad80')
@@ -598,6 +600,8 @@ for(let i=0;i<32;i++){
             wall.material = matte("#aaa28c");
             cameraObstacleMeshes.push(wall);
             buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
+            const oclusao = criarOclusaoDoPiso(scene, buildingData);
+            oclusao.registrar(asfalto);
             const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
             sombras.registrar(cameraObstacleMeshes);
             const limitarCamera = criarAnticolisao(cameraObstacleMeshes);
@@ -2390,6 +2394,8 @@ for(let i=0;i<32;i++){
             // Visão do NPC, Audição 3D e Qualidade Gráfica ao abrir o arquivo no celular!
             // ============================================================================
             const STORAGE_KEY = "lia_camera_settings_v1";
+            const LIGHT_PRESET_VERSION = 2;
+            const luzPadraoAnterior = [.78, .95];
             const lightControls = [
                 [hemiLight, "intensity", "hemiIntensity", "hemiLevel"],
                 [dirLight, "intensity", "sunIntensity", "sunLevel"],
@@ -2479,6 +2485,7 @@ for(let i=0;i<32;i++){
                         hearingRadius: npcState.hearingRadius,
                         soundDistortionStrength: npcState.soundDistortionStrength,
                         wallShadowEnabled: npcState.wallShadowEnabled,
+                        lightPresetVersion: LIGHT_PRESET_VERSION,
                         lightValues: lightControls.map(({ slider }) => Number(slider.value))
                     };
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -2505,6 +2512,9 @@ for(let i=0;i<32;i++){
                     camConfig.pitch = camConfig.targetPitch;
                     lightControls.forEach(({ slider, apply }, index) => {
                         const value = d.lightValues?.[index];
+                        // Update the previous defaults while retaining custom light levels.
+                        if (!d.lightPresetVersion && index < luzPadraoAnterior.length
+                            && value === luzPadraoAnterior[index]) return;
                         if (Number.isFinite(value)) {
                             slider.value = value;
                             apply();

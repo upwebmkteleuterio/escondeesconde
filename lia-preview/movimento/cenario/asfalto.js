@@ -18,6 +18,7 @@ export function criarAsfalto(scene) {
     }
     // Paint belongs to the central surface, so there is no overlapping geometry.
     const side = material('asfalto');
+    const superficies = [];
     for (const x of [-16,0,16]) {
         const width = x ? 28 : 4;
         const mesh = MeshBuilder.CreateGround('Asfalto',{width,height:60},scene);
@@ -29,5 +30,7 @@ export function criarAsfalto(scene) {
         }
         mesh.setVerticesData(VertexBuffer.UVKind,uv);
         mesh.material = x ? side : material('faixas');
+        superficies.push(mesh);
     }
+    return superficies;
 }
