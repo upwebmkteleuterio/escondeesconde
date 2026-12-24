@@ -8,10 +8,10 @@ export function lerAnalogico(x, y, estavaCorrendo) {
     if (amplitude <= zonaMorta) return { x: 0, y: 0, correndo: false };
 
     const correndo = estavaCorrendo ? amplitude >= saidaCorrida : amplitude >= entradaCorrida;
-    // Rescale walking across the usable travel. Once sprint starts, even its
-    // lowest speed must still be distinct from walking.
+    // Give small inputs finer control without clipping the top walking speed.
+    const caminhada = Math.min(1,(amplitude-zonaMorta)/(entradaCorrida-zonaMorta));
     const intensidade = correndo
         ? .90 + .10 * ((amplitude-saidaCorrida)/(1-saidaCorrida))
-        : Math.min(1,(amplitude-zonaMorta)/(entradaCorrida-zonaMorta));
+        : caminhada ** 1.35;
     return { x: x/distancia*intensidade, y: y/distancia*intensidade, correndo };
 }
