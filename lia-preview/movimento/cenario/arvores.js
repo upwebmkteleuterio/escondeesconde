@@ -7,7 +7,7 @@
 export const CORES_ARVORES = Object.freeze({
     verdeEscuro: '#4a7a56',
     verdeClaro: '#81a65c',
-    laranja: '#e29f46',
+    laranja: '#f2cf58',
 });
 
 export const MODELOS_ARVORES = Object.freeze(['redonda', 'pontuda', 'tripla']);
@@ -15,9 +15,9 @@ export const MODELOS_ARVORES = Object.freeze(['redonda', 'pontuda', 'tripla']);
 export function criarCacheArvores(scene) {
     const { StandardMaterial, Color3 } = BABYLON;
 
-    function matFosco(nome, hex) {
+    function matFosco(nome, hex, escala = 0.56) {
         const m = new StandardMaterial(nome, scene);
-        m.diffuseColor = Color3.FromHexString(hex).scale(0.56);
+        m.diffuseColor = Color3.FromHexString(hex).scale(escala);
         m.specularColor = Color3.Black();
         m.freeze();
         return m;
@@ -27,7 +27,7 @@ export function criarCacheArvores(scene) {
     const copas = {
         verdeEscuro: matFosco('mat_arvore_verdeEscuro', CORES_ARVORES.verdeEscuro),
         verdeClaro: matFosco('mat_arvore_verdeClaro', CORES_ARVORES.verdeClaro),
-        laranja: matFosco('mat_arvore_laranja', CORES_ARVORES.laranja),
+        laranja: matFosco('mat_arvore_laranja', CORES_ARVORES.laranja, 0.64),
     };
 
     return { tronco, copas };

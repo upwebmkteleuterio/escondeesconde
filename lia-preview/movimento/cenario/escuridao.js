@@ -116,6 +116,7 @@ export function criarSistemaEscuridao(buildingData, dirLight, obterLuzPoste = nu
         }
 
         let suavizado = 0;
+        let luzPosteSuave = 0;
 
         return function atualizar(dt, pos, ehNoite) {
             const alvo = calcularAlvo(pos, ehNoite);
@@ -123,14 +124,25 @@ export function criarSistemaEscuridao(buildingData, dirLight, obterLuzPoste = nu
             suavizado += (alvo - suavizado) * k;
             if (suavizado < 0.002 && alvo === 0) suavizado = 0;
 
+            const alvoPoste = (ehNoite && obterLuzPoste) ? obterLuzPoste(pos.x, pos.z, true) : 0;
+            luzPosteSuave += (alvoPoste - luzPosteSuave) * k;
+            if (luzPosteSuave < 0.002 && alvoPoste === 0) luzPosteSuave = 0;
+
             if (registrarComoJogador) estado.nivelAtual = suavizado;
 
-            // À noite, becos ficam ainda mais escuros para realçar o esconde-esconde
+            // À noite, becos ficam bem escuros; embaixo de um poste aceso, a Lia fica mais iluminada e levemente amarelada!
             const reducaoMax = ehNoite ? 0.86 : 0.62;
-            const fatorLuz = Math.max(0.12, 1 - suavizado * estado.forca * reducaoMax);
+            const fatorLuz = Math.max(0.12, 1 - suavizado * estado.forca * reducaoMax) + luzPosteSuave * 0.45;
 
             for (const [mat, base] of bases.entries()) {
                 mat.directIntensity = base * fatorLuz;
+                if (mat.emissiveColor) {
+                    mat.emissiveColor.set(
+                        luzPosteSuave * 0.085,
+                        luzPosteSuave * 0.062,
+                        luzPosteSuave * 0.022
+                    );
+                }
             }
             return suavizado;
         };

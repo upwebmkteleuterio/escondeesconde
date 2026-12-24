@@ -48,11 +48,14 @@ export function criarSistemaPostes(scene) {
     matPoca.zOffset = -2;
     matPoca.freeze();
 
-    // 1 única PointLight real reciclada para o poste mais próximo da Lia à noite
-    const luzProxima = new PointLight('luzPosteProximo', new Vector3(0, 4.4, 0), scene);
-    luzProxima.diffuse = Color3.FromHexString('#ffdca0');
-    luzProxima.specular = Color3.FromHexString('#ffdfaa');
-    luzProxima.range = 12.5;
+    // 1 única PointLight real reciclada para o poste mais próximo da Lia à noite.
+    // FALLOFF_STANDARD garante que tanto a Lia (PBRMaterial) quanto o chão (StandardMaterial)
+    // recebam iluminação amarelada real e visível ao entrar embaixo do poste!
+    const luzProxima = new PointLight('luzPosteProximo', new Vector3(0, 4.2, 0), scene);
+    luzProxima.falloffType = BABYLON.Light.FALLOFF_STANDARD;
+    luzProxima.diffuse = Color3.FromHexString('#ffcb6e');
+    luzProxima.specular = Color3.FromHexString('#ffd98a');
+    luzProxima.range = 11.5;
     luzProxima.intensity = 0;
 
     const pontosDeLuz = []; // { x, y, z, raio }
@@ -61,7 +64,7 @@ export function criarSistemaPostes(scene) {
     let noiteAtiva = false;
 
     /**
-     * Cria um bloco mesclado de postes de luz.
+     * Cria um bloco mesclado de postes de luz e retorna seus colisores físicos.
      * @param {Array<{x:number, z:number, y?:number, angulo?:number}>} specs
      * @param {string} [prefixo='bloco']
      */
@@ -69,6 +72,7 @@ export function criarSistemaPostes(scene) {
         const metais = [];
         const lampadas = [];
         const pocas = [];
+        const obstaculosPostes = [];
 
         for (let i = 0; i < specs.length; i++) {
             const s = specs[i];
@@ -88,6 +92,9 @@ export function criarSistemaPostes(scene) {
             }, scene);
             haste.position.set(s.x, baseY + altura * 0.5, s.z);
             metais.push(haste);
+
+            // Colisão física da haste do poste
+            obstaculosPostes.push({ x: s.x, z: s.z, w: 0.28, d: 0.28, height: altura });
 
             // Braço superior voltado para a pista
             const braco = MeshBuilder.CreateBox(`${prefixo}_pb_${i}`, {
@@ -116,7 +123,7 @@ export function criarSistemaPostes(scene) {
             poca.position.set(lx, baseY + 0.025, lz);
             pocas.push(poca);
 
-            pontosDeLuz.push({ x: lx, y: baseY + altura - 0.25, z: lz, raio: 6.8 });
+            pontosDeLuz.push({ x: lx, y: baseY + altura - 0.35, z: lz, raio: 6.8 });
         }
 
         const malhasSombra = [];
@@ -158,7 +165,7 @@ export function criarSistemaPostes(scene) {
             }
         }
 
-        return { malhasSombra };
+        return { malhasSombra, obstaculosPostes };
     }
 
     function definirNoite(ativo) {
@@ -191,8 +198,8 @@ export function criarSistemaPostes(scene) {
         if (melhor) {
             luzProxima.position.set(melhor.x, melhor.y, melhor.z);
             const dist = Math.sqrt(melhorDistSq);
-            const fade = Math.max(0, Math.min(1, 1 - (dist - 9) / 9));
-            luzProxima.intensity = 1.55 * fade;
+            const fade = Math.max(0, Math.min(1, 1 - (dist - 8) / 10));
+            luzProxima.intensity = 2.6 * fade;
         } else {
             luzProxima.intensity = 0;
         }

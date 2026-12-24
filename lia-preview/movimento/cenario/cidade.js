@@ -422,6 +422,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
 
                 const blocoPost = postes.criarBlocoPostes(specsPostes, idBloco);
                 sombras?.registrar(blocoPost.malhasSombra, true);
+                for (const pCol of blocoPost.obstaculosPostes) buildingData.push(pCol);
                 malhasBloco.push(...blocoPost.malhasSombra);
 
                 blocosCidade.push({ x: qx, z: qz, malhas: malhasBloco, ativo: true });
