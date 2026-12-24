@@ -207,9 +207,13 @@
             <!-- NOVO PAINEL: CAPACIDADE DE OUVIR (VER O SOM EM 3D + SOMBRA E GRADE ATRAVÉS DA PAREDE) -->
             <div id="runSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
                 <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
-                    <strong class="text-xs text-sky-200">Corrida da Lia</strong>
+                    <strong class="text-xs text-sky-200">Corrida e pulo</strong>
                     <button class="text-xs underline">Restaurar padrão</button>
                 </div>
+                <label class="block text-xs">
+                    <span class="flex justify-between">Altura do segundo pulo <output id="alturaPuloValue" class="text-sky-200">60%</output></span>
+                    <input id="alturaPuloSlider" type="range" min="20" max="100" step="5" value="60">
+                </label>
                 <p class="text-[11px] text-slate-300">Reduza o ritmo para alongar as passadas na mesma velocidade. Valores extremos podem fazer os pés deslizar.</p>
             </div>
             <div id="hearingSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
@@ -487,7 +491,8 @@
         import { lerAnalogico } from './controles/analogico.js';
         import { criarEscada } from './cenario/escada.js';
         import { corrida, configurarCorrida } from './personagens/corrida.js';
-        import { criarSalto } from './fisica/salto.js';
+        import { alturaSegundoPuloPadrao, criarSalto } from './fisica/salto.js';
+        import { criarAnticolisao } from './camera/anticolisao.js';
         import { criarImpulso } from './efeitos/impulso.js';
         import { criarTesteMultiplayer } from './testes/multiplayer.js';
         import { animacaoHumana } from './personagens/animacao.js';
@@ -580,6 +585,9 @@ for(let i=0;i<32;i++){
             cameraObstacleMeshes.push(wall);
             buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
             const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
+            const limitarCamera = criarAnticolisao(cameraObstacleMeshes);
+            const ancoraCamera = new BABYLON.Vector3();
+            const deslocamentoAlvo = new BABYLON.Vector3();
 
             const playerRoot = new BABYLON.TransformNode("playerRoot", scene);
             playerRoot.position.set(0, 0, -4);
@@ -1284,6 +1292,18 @@ for(let i=0;i<32;i++){
 
             const salto = criarSalto(playerState, playerRoot.position, floorHeight, criarImpulso(scene));
             const triggerJump = salto.jump;
+            const alturaPuloSlider = document.getElementById("alturaPuloSlider");
+            function aplicarAlturaDoPulo() {
+                salto.alturaSegundoPulo = alturaPuloSlider.valueAsNumber / 100;
+                document.getElementById("alturaPuloValue").value = `${alturaPuloSlider.value}%`;
+            }
+            function restaurarAlturaDoPulo() {
+                alturaPuloSlider.value = alturaSegundoPuloPadrao * 100;
+                aplicarAlturaDoPulo();
+            }
+            restaurarAlturaDoPulo();
+            alturaPuloSlider.addEventListener("input", aplicarAlturaDoPulo);
+            document.querySelector("#runSettingsPanel button").addEventListener("click", restaurarAlturaDoPulo);
             jumpBtn.addEventListener("pointerdown", (e) => {
                 e.stopPropagation();
                 triggerJump();
@@ -1742,8 +1762,14 @@ for(let i=0;i<32;i++){
 
                 const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
                 const targetHeading = seguimento.direcao(moveX, moveY);
+                const desiredSpeed = playerState.moveSpeed * inputMag;
+                const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65,desiredSpeed) : desiredSpeed;
                 if (salto.roll !== null) {
                     playerState.turnRate = 0;
+                    salto.avancarRolamento(dt, targetSpeed);
+                    if (salto.roll > .72 && movendo) {
+                        playerState.heading += shortestAngleDiff(playerState.heading,targetHeading) * -Math.expm1(-dt * 7);
+                    }
                 } else if (!playerState.isGrounded) {
                     // Air control is an acceleration budget, independent of facing or key release.
                     if (movendo) {
@@ -1764,9 +1790,6 @@ for(let i=0;i<32;i++){
 
                     playerState.turnRate = angleDiff;
                     playerState.heading += angleDiff * Math.min(1.0, dt * 10.5);
-                    // Only walking uses the stair pace. Sprint retains full analog range.
-                    const desiredSpeed = playerState.moveSpeed * inputMag;
-                    const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65,desiredSpeed) : desiredSpeed;
                     playerState.currentSpeed = BABYLON.Scalar.Lerp(playerState.currentSpeed, targetSpeed, Math.min(1.0, dt * 8.0));
 
                 } else {
@@ -1821,8 +1844,8 @@ for(let i=0;i<32;i++){
                 salto.update(dt);
 
                 // Animação procedural dos braços, pernas e inclinação na curva
-                const speedRatio = playerState.currentSpeed / playerState.moveSpeed;
-                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02);
+                const speedRatio = actualSpeed / playerState.moveSpeed;
+                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02, salto.numeroPulos);
 
                 if (npcEnabled) updateNpc(dt, nowSec);
                 multiplayerTeste.atualizar(dt);
@@ -1890,28 +1913,36 @@ for(let i=0;i<32;i++){
                     -Math.cos(camConfig.yaw) * cosPitch
                 ).normalize();
 
-                // Sensor Spring-Arm Anti-Colisão nos Prédios
+                // Limit the look-ahead separately from the spring arm. A pivot
+                // that crossed the wall used to report a hit on its way out.
                 let allowedDist = camConfig.desiredDistance;
                 let collidingBuilding = false;
                 if (camConfig.springRayEnabled) {
-                    const springRay = new BABYLON.Ray(camConfig.smoothTarget, offsetDir, camConfig.desiredDistance + 0.3);
-                    const hit = scene.pickWithRay(springRay, (m) => cameraObstacleMeshes.indexOf(m) !== -1);
-                    if (hit && hit.hit && hit.distance < camConfig.desiredDistance) {
-                        allowedDist = Math.max(1.2, hit.distance - camConfig.collisionMargin);
-                        collidingBuilding = true;
+                    const meioQuadro = camera.minZ * Math.tan(camera.fov / 2);
+                    const raio = meioQuadro * Math.hypot(1, engine.getAspectRatio(camera)) + .025;
+                    ancoraCamera.set(playerRoot.position.x, playerRoot.position.y + 1.55, playerRoot.position.z);
+                    camConfig.smoothTarget.subtractToRef(ancoraCamera, deslocamentoAlvo);
+                    const tamanho = deslocamentoAlvo.length();
+                    if (tamanho > .001) {
+                        deslocamentoAlvo.scaleInPlace(1 / tamanho);
+                        const livre = limitarCamera(ancoraCamera, deslocamentoAlvo, tamanho, raio);
+                        if (livre < tamanho) camConfig.smoothTarget.copyFrom(ancoraCamera).addInPlace(deslocamentoAlvo.scaleInPlace(livre));
                     }
+                    allowedDist = limitarCamera(camConfig.smoothTarget, offsetDir, allowedDist, raio);
+                    collidingBuilding = allowedDist < camConfig.desiredDistance;
                 }
 
-                // Impede que a câmera entre debaixo do asfalto quando você olha de baixo para cima!
                 const minCamY = 0.28;
-                const potentialY = camConfig.smoothTarget.y + offsetDir.y * allowedDist;
-                if (potentialY < minCamY && offsetDir.y < -0.01) {
-                    const maxGroundDist = (minCamY - camConfig.smoothTarget.y) / offsetDir.y;
-                    allowedDist = Math.max(1.2, Math.min(allowedDist, maxGroundDist));
+                if (offsetDir.y < -.01) {
+                    allowedDist = Math.min(allowedDist, Math.max(0, (camConfig.smoothTarget.y - minCamY) / -offsetDir.y));
                 }
 
-                const distSpeed = collidingBuilding ? 18.0 : 6.0;
-                camConfig.currentDistance = BABYLON.Scalar.Lerp(camConfig.currentDistance, allowedDist, Math.min(1.0, dt * distSpeed));
+                // Retract to the safe limit in the current frame. Restore the
+                // distance progressively once the path opens up.
+                const targetDistance = collidingBuilding ? Math.max(0, allowedDist - camConfig.collisionMargin*.25) : allowedDist;
+                const distSpeed = collidingBuilding ? 18 : 6;
+                camConfig.currentDistance = Math.min(allowedDist,
+                    BABYLON.Scalar.Lerp(camConfig.currentDistance, targetDistance, -Math.expm1(-dt*distSpeed)));
 
                 // Leve respiração orgânica da lente (Handheld Camera Breathing)
                 camConfig.breathTimer += dt * 1.6;
@@ -1921,7 +1952,13 @@ for(let i=0;i<32;i++){
                 camera.position.y = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY);
                 camera.position.z = camConfig.smoothTarget.z + offsetDir.z * camConfig.currentDistance;
 
-                camera.setTarget(camConfig.smoothTarget);
+                // Preserve a valid look direction when no room remains on the arm.
+                if (camConfig.currentDistance < .06) {
+                    camConfig.smoothTarget.subtractToRef(offsetDir, deslocamentoAlvo);
+                    camera.setTarget(deslocamentoAlvo);
+                } else {
+                    camera.setTarget(camConfig.smoothTarget);
+                }
 
                 if (springRayBadge) {
                     if (collidingBuilding) {
@@ -2361,6 +2398,7 @@ for(let i=0;i<32;i++){
                 const json = JSON.stringify({
                     version: 1,
                     corrida,
+                    movimento: { alturaSegundoPulo: alturaPuloSlider.valueAsNumber / 100 },
                     camera: {
                         fov: camera.fov,
                         focalLengthMm: camLensSlider.valueAsNumber,
@@ -2403,6 +2441,7 @@ for(let i=0;i<32;i++){
                 try {
                     const data = {
                         corrida,
+                        alturaSegundoPulo: alturaPuloSlider.valueAsNumber / 100,
                         isHighQuality: isHighQuality,
                         blurStrengthMultiplier: camConfig.blurStrengthMultiplier,
                         chromaStrengthMultiplier: camConfig.chromaStrengthMultiplier,
@@ -2436,6 +2475,10 @@ for(let i=0;i<32;i++){
                     if (!raw) return;
                     const d = JSON.parse(raw);
                     carregarCorrida(d.corrida);
+                    if (Number.isFinite(d.alturaSegundoPulo)) {
+                        alturaPuloSlider.value = Math.round(d.alturaSegundoPulo * 100);
+                        aplicarAlturaDoPulo();
+                    }
                     if (Number.isFinite(d.focalLengthMm)) camLensSlider.value = d.focalLengthMm;
                     if (Number.isFinite(d.defaultPitchDegrees)) camTiltSlider.value = d.defaultPitchDegrees;
                     aplicarLente();
@@ -2544,7 +2587,7 @@ for(let i=0;i<32;i++){
 
             // Salva automaticamente no cache sempre que qualquer controle ou botão de configuração for alterado
             [
-                camBlurSlider, camChromaSlider, camRotSmoothSlider, camLagSlider,
+                alturaPuloSlider, camBlurSlider, camChromaSlider, camRotSmoothSlider, camLagSlider,
                 camCurveSlider, camDistSlider, camLensSlider, camTiltSlider, npcRangeSlider, npcFovSlider,
                 npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider
             ].forEach((slider) => {
