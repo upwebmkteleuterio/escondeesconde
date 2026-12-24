@@ -5,6 +5,7 @@
 
 import { criarCachePredios, criarBlocoPredios, encaixarPredio } from './predios.js';
 import { criarCacheArvores, criarBlocoArvores, MODELOS_ARVORES } from './arvores.js';
+import { criarMaterialCalcadaBlocos, aplicarUvCalcadaBlocos, criarCacheMobiliario, criarBlocoMobiliario } from './mobiliario.js';
 import { criarEscada } from './escada.js';
 
 function criarPlacaChao(scene, texto, x, z, largura = 6.2) {
@@ -39,7 +40,7 @@ function criarPlacaChao(scene, texto, x, z, largura = 6.2) {
 }
 
 export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombras, postes, matte }) {
-    const { Mesh, MeshBuilder, StandardMaterial, Color3, VertexBuffer } = BABYLON;
+    const { Mesh, MeshBuilder, StandardMaterial, Color3 } = BABYLON;
 
     // Piso amplo e neutro de galeria com grade suave para facilitar leitura de escala
     const chao = MeshBuilder.CreateGround('ZooPiso', { width: 84, height: 64 }, scene);
@@ -61,8 +62,10 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
 
     const cachePredios = criarCachePredios(scene);
     const cacheArvores = criarCacheArvores(scene);
+    const cacheMob = criarCacheMobiliario(scene);
+    const matCalcadaBlocos = criarMaterialCalcadaBlocos(scene);
 
-    // === SETOR 1 (Z = +10, X = -18..-2): PRÉDIOS ESCUROS (Térreo + Padrão 4 + Largo Encaixado) ===
+    // === SETOR 1 (Z = +10, X = -18..-2): PRÉDIOS ESCUROS (Térreo + Padrão 4 + Largo Encaixado + Rodapé) ===
     criarPlacaChao(scene, 'PRÉDIOS ESCUROS (MODULARES)', -10.5, 4.8, 7.6);
     const escuroTorre = {
         nome: 'zoo_escuro_torre',
@@ -89,7 +92,7 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
         frente: 'sul',
     };
 
-    // === SETOR 2 (Z = +10, X = +4..+20): PRÉDIOS BRANCOS (Térreo + Padrão 4 + Largo Encaixado) ===
+    // === SETOR 2 (Z = +10, X = +4..+20): PRÉDIOS BRANCOS (Térreo + Padrão 4 + Largo Encaixado + Rodapé) ===
     criarPlacaChao(scene, 'PRÉDIOS BRANCOS (MODULARES)', 10.5, 4.8, 7.6);
     const brancoTorre = {
         nome: 'zoo_branco_torre',
@@ -120,8 +123,8 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     for (const c of blocoPred.colisores) cameraObstacleMeshes.push(c);
     sombras?.registrar(blocoPred.malhasComSombra, true);
 
-    // === SETOR 3 (Z = -10, X = -18..+14): ÁRVORES — 3 MODELOS × 3 CORES (9 árvores sobre grama) ===
-    criarPlacaChao(scene, 'ÁRVORES · 3 MODELOS × 3 CORES', -2.0, -6.2, 8.2);
+    // === SETOR 3 (Z = -10, X = -18..+14): ÁRVORES — 3 MODELOS (REDONDA, PONTUDA, TRIPLA) × 3 CORES ===
+    criarPlacaChao(scene, 'ÁRVORES · REDONDA · PONTUDA · TRIPLA', -2.0, -6.2, 8.8);
     const canteiro = MeshBuilder.CreateBox('ZooCanteiroArvores', { width: 32, height: 0.14, depth: 4.8 }, scene);
     canteiro.position.set(-2.0, 0.07, -10.5);
     canteiro.material = matte('#7ea966');
@@ -141,6 +144,7 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
                 modelo,
                 cor,
                 escala: 1.0,
+                rotacao: 0.4,
             });
             idx++;
         }
@@ -152,11 +156,12 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     }
     for (const tr of blocoArv.obstaculosTronco) buildingData.push(tr);
 
-    // === SETOR 4 (X = -22, Z = -2..+2): POSTES DE LUZ + CALÇADA COM MEIO-FIO BRANCO + FAIXA DE PEDESTRES ===
-    criarPlacaChao(scene, 'POSTES · CALÇADA · FAIXA', -21.5, 4.2, 7.2);
-    const amostraCalcada = MeshBuilder.CreateBox('ZooCalcada', { width: 8.0, height: 0.14, depth: 4.2 }, scene);
+    // === SETOR 4 (X = -21.5): POSTES + CALÇADA DE BLOCOS + MEIO-FIO + FAIXA + BANCOS + CERCAS VIVAS ===
+    criarPlacaChao(scene, 'POSTES · CALÇADA · BANCOS · CERCAS', -21.5, 4.5, 8.6);
+    const amostraCalcada = MeshBuilder.CreateBox('ZooCalcada', { width: 9.0, height: 0.14, depth: 4.4 }, scene);
     amostraCalcada.position.set(-21.5, 0.07, -0.5);
-    amostraCalcada.material = matte('#9aa1ab');
+    aplicarUvCalcadaBlocos(amostraCalcada, 9.0, 4.4);
+    amostraCalcada.material = matCalcadaBlocos;
     amostraCalcada.isPickable = false;
     amostraCalcada.receiveShadows = true;
     amostraCalcada.freezeWorldMatrix();
@@ -166,8 +171,8 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     matBranco.specularColor = Color3.Black();
     matBranco.freeze();
 
-    const meioFio = MeshBuilder.CreateGround('ZooMeioFio', { width: 8.0, height: 0.24 }, scene);
-    meioFio.position.set(-21.5, 0.148, 1.48);
+    const meioFio = MeshBuilder.CreateGround('ZooMeioFio', { width: 9.0, height: 0.24 }, scene);
+    meioFio.position.set(-21.5, 0.148, 1.58);
     meioFio.material = matBranco;
     meioFio.isPickable = false;
     meioFio.freezeWorldMatrix();
@@ -175,7 +180,7 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     const listras = [];
     for (let k = 0; k < 5; k++) {
         const l = MeshBuilder.CreateGround(`zoo_z_${k}`, { width: 0.45, height: 1.8 }, scene);
-        l.position.set(-23.5 + k * 1.0, 0.015, 2.75);
+        l.position.set(-23.5 + k * 1.0, 0.015, 2.85);
         listras.push(l);
     }
     const mZebra = Mesh.MergeMeshes(listras, true, true, undefined, false, false);
@@ -187,10 +192,22 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     }
 
     const blocoPostes = postes.criarBlocoPostes([
-        { x: -24.0, z: -0.5, y: 0.14, angulo: -Math.PI * 0.5 },
-        { x: -19.0, z: -0.5, y: 0.14, angulo: -Math.PI * 0.5 },
+        { x: -24.5, z: -0.5, y: 0.14, angulo: -Math.PI * 0.5 },
+        { x: -18.5, z: -0.5, y: 0.14, angulo: -Math.PI * 0.5 },
     ], 'zoo');
     sombras?.registrar(blocoPostes.malhasSombra, true);
+
+    const blocoMob = criarBlocoMobiliario(scene, {
+        bancos: [
+            { x: -22.5, z: -0.5, y: 0.14, rotacao: 0 },
+            { x: -20.2, z: -0.5, y: 0.14, rotacao: 0 },
+        ],
+        cercas: [
+            { x: -21.5, z: -2.2, y: 0.14, w: 6.4, d: 0.36, h: 0.42 },
+        ],
+    }, cacheMob, 'zoo');
+    sombras?.registrar(blocoMob.malhasSombra, true);
+    for (const c of blocoMob.colisoes) buildingData.push(c);
 
     // === SETOR 5: MURO + ESCADA DE REFERÊNCIA ===
     const wall = MeshBuilder.CreateBox('muroTeste', { width: 3, height: 2.2, depth: 0.34 }, scene);

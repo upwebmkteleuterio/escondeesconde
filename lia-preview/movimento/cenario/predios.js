@@ -249,6 +249,13 @@ function criarMateriaisCobertura(scene, tema, glowMat) {
     teto.emissiveColor = Color3.Black();
     teto.freeze();
 
+    const rodape = new StandardMaterial(`mat_predio_${tema}_rodape`, scene);
+    rodape.diffuseColor = Color3.FromHexString(tema === 'branco' ? '#8c93a0' : '#1d222a');
+    rodape.specularColor = new Color3(0.05, 0.06, 0.08);
+    rodape.specularPower = 20;
+    rodape.emissiveColor = Color3.Black();
+    rodape.freeze();
+
     const iconeMat = new StandardMaterial(`mat_predio_${tema}_icone_luz`, scene);
     iconeMat.diffuseColor = Color3.FromHexString(p.iconeCor);
     iconeMat.emissiveColor = Color3.FromHexString(p.iconeEmissivo);
@@ -264,7 +271,7 @@ function criarMateriaisCobertura(scene, tema, glowMat) {
         baseIconeMat.freeze();
     }
 
-    return { teto, iconeMat, baseIconeMat, glowMat };
+    return { teto, rodape, iconeMat, baseIconeMat, glowMat };
 }
 
 function criarMaterialGlowCompartilhado(scene) {
@@ -492,6 +499,7 @@ export function criarBlocoPredios(scene, specs, cacheTemas) {
             registrarGrupo(ct.andares[tipo].perto, ct.andares[tipo].longe, true);
         }
         registrarGrupo(ct.cobertura.teto, null, true);
+        registrarGrupo(ct.cobertura.rodape, null, true);
         registrarGrupo(ct.cobertura.iconeMat, null, false);
         if (ct.cobertura.baseIconeMat) registrarGrupo(ct.cobertura.baseIconeMat, null, false);
         registrarGrupo(ct.cobertura.glowMat, null, false);
@@ -511,6 +519,16 @@ export function criarBlocoPredios(scene, specs, cacheTemas) {
             0
         );
         const alturaTotal = alturaCorpo + alturaCobertura;
+
+        // Rodapé arquitetônico saliente em volta da base do prédio (dá acabamento de chão)
+        const alturaRodape = 0.42;
+        const rodape = MeshBuilder.CreateBox(`${spec.nome}_rodape`, {
+            width: spec.w + 0.20,
+            height: alturaRodape,
+            depth: spec.d + 0.20,
+        }, scene);
+        rodape.position.set(spec.x, alturaRodape * 0.5, spec.z);
+        grupos.get(ct.cobertura.rodape).push(rodape);
 
         let yAtual = 0;
         for (const chaveAndar of spec.andares) {

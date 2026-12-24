@@ -6,6 +6,7 @@
 
 import { criarCachePredios, criarBlocoPredios, encaixarPredio } from './predios.js';
 import { criarCacheArvores, criarBlocoArvores } from './arvores.js';
+import { criarMaterialCalcadaBlocos, aplicarUvCalcadaBlocos, criarCacheMobiliario, criarBlocoMobiliario } from './mobiliario.js';
 
 const { abs, min, max } = Math;
 const clamp = BABYLON.Scalar.Clamp;
@@ -150,11 +151,8 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         malhaBranca.freezeWorldMatrix();
     }
 
-    // === 3. MATERIAIS COMPARTILHADOS DAS QUADRAS (Calçada elevada, meio-fio branco, grama) ===
-    const matCalcada = new StandardMaterial('cidade_calcada', scene);
-    matCalcada.diffuseColor = Color3.FromHexString('#9aa1ab').scale(0.68);
-    matCalcada.specularColor = Color3.Black();
-    matCalcada.freeze();
+    // === 3. MATERIAIS COMPARTILHADOS DAS QUADRAS (Calçada em blocos de cimento, meio-fio branco, grama) ===
+    const matCalcada = criarMaterialCalcadaBlocos(scene);
 
     const matMeioFio = new StandardMaterial('cidade_meio_fio_branco', scene);
     matMeioFio.diffuseColor = Color3.FromHexString('#dde2ea').scale(0.76);
@@ -168,11 +166,9 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
 
     const cachePredios = criarCachePredios(scene);
     const cacheArvores = criarCacheArvores(scene);
+    const cacheMob = criarCacheMobiliario(scene);
 
     // === 4. QUADRAS SIMÉTRICAS (Esquerda e Direita espelhadas em X a partir da avenida central!) ===
-    // Coluna 0 (interna, junto à avenida central): X = ±14.0 (w=17.0 -> de ±5.5 até ±22.5) — prédios ALTOS
-    // Coluna 1 (externa, longe do centro):         X = ±36.5 (w=16.0 -> de ±28.5 até ±44.5) — prédios BAIXOS
-    // Linhas em Z: Z = -33, -11, +11, +33 (d=15.8 -> separadas pelas ruas laterais em Z = -22, 0, +22)
     const colunas = [
         { cx: 14.0, w: 17.0, interna: true },
         { cx: 36.5, w: 16.0, interna: false },
@@ -189,6 +185,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         const prefixoLado = lado < 0 ? 'E' : 'D';
         const frenteAvenida = lado < 0 ? 'leste' : 'oeste';
         const anguloPosteAv = lado < 0 ? 0 : Math.PI;
+        const rotBancoAv = lado < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
 
         for (let c = 0; c < colunas.length; c++) {
             const col = colunas[c];
@@ -201,9 +198,10 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
 
                 quadrasAndaveis.push({ x: qx, z: qz, rx: col.w * 0.5, rz: dQuadra * 0.5 });
 
-                // --- Calçada elevada + pintura branca do meio-fio + gramado interno (1 bloco mesclado) ---
+                // --- Calçada elevada com divisórias de blocos de cimento + meio-fio branco + gramado ---
                 const calcada = MeshBuilder.CreateBox(`${idBloco}_calc`, { width: col.w, height: hCalcada, depth: dQuadra }, scene);
                 calcada.position.set(qx, hCalcada * 0.5, qz);
+                aplicarUvCalcadaBlocos(calcada, col.w, dQuadra);
                 calcada.material = matCalcada;
                 calcada.isPickable = false;
                 calcada.receiveShadows = true;
@@ -246,10 +244,11 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                 grama.freezeWorldMatrix();
                 malhasBloco.push(grama);
 
-                // --- Prédios da quadra (altos perto do centro, baixos nas quadras externas) ---
                 const specsPredios = [];
                 const specsArvores = [];
                 const specsPostes = [];
+                const specsCercas = [];
+                const specsBancos = [];
 
                 const alterna = (r + c) % 2 === 0;
                 const temaA = alterna ? 'escuro' : 'branco';
@@ -302,7 +301,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                     specsPredios.push(torrePrincipal, anexoFrente, blocoFundo);
 
                     const cores = ['verdeEscuro', 'verdeClaro', 'laranja'];
-                    const modelos = ['redonda', 'alongada', 'dupla'];
+                    const modelos = ['redonda', 'pontuda', 'tripla'];
                     const pontosArv = [
                         { x: qx + lado * 5.8, z: qz - 5.1 },
                         { x: qx + lado * 5.8, z: qz + 5.1 },
@@ -318,9 +317,21 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                             y: hCalcada,
                             modelo: modelos[(r + idx) % modelos.length],
                             cor: cores[(r + idx * 2) % cores.length],
-                            escala: 0.92 + ((idx + r) % 3) * 0.10,
+                            escala: 0.90 + ((idx + r) % 3) * 0.10,
                         });
                     });
+
+                    // Divisórias de grama (cercas vivas) nas bordas norte/sul do gramado da quadra
+                    specsCercas.push(
+                        { x: qx + lado * 2.8, z: qz - 6.0, y: hCalcada, w: 3.4, d: 0.34 },
+                        { x: qx + lado * 2.8, z: qz + 6.0, y: hCalcada, w: 3.4, d: 0.34 }
+                    );
+
+                    // Bancos de praça na calçada de frente para a avenida principal
+                    specsBancos.push(
+                        { x: qx - lado * 6.9, z: qz - 1.6, y: hCalcada, rotacao: rotBancoAv },
+                        { x: qx - lado * 6.9, z: qz + 2.2, y: hCalcada, rotacao: rotBancoAv }
+                    );
 
                     specsPostes.push(
                         { x: qx - lado * (col.w * 0.5 - 0.65), z: qz - 4.5, y: hCalcada, angulo: anguloPosteAv },
@@ -352,7 +363,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                     specsPredios.push(p1, p2);
 
                     const cores = ['verdeClaro', 'verdeEscuro', 'laranja'];
-                    const modelos = ['dupla', 'redonda', 'alongada'];
+                    const modelos = ['tripla', 'redonda', 'pontuda'];
                     const pontosArv = [
                         { x: qx - lado * 5.4, z: qz + 3.6 },
                         { x: qx + lado * 4.8, z: qz - 4.4 },
@@ -370,6 +381,16 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                             escala: 0.90 + (idx % 3) * 0.12,
                         });
                     });
+
+                    // Divisórias de grama + bancos acolhedores nas quadras externas
+                    specsCercas.push(
+                        { x: qx - lado * 3.0, z: qz + 6.0, y: hCalcada, w: 4.4, d: 0.34 },
+                        { x: qx + lado * 2.6, z: qz - 6.0, y: hCalcada, w: 4.4, d: 0.34 }
+                    );
+                    specsBancos.push(
+                        { x: qx - lado * 6.4, z: qz - 2.6, y: hCalcada, rotacao: rotBancoAv },
+                        { x: qx + lado * 0.2, z: qz + 6.6, y: hCalcada, rotacao: Math.PI }
+                    );
 
                     specsPostes.push({
                         x: qx - lado * (col.w * 0.5 - 0.65),
@@ -393,6 +414,11 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                 }
                 for (const tr of blocoArv.obstaculosTronco) buildingData.push(tr);
                 malhasBloco.push(...blocoArv.todasMalhas);
+
+                const blocoMob = criarBlocoMobiliario(scene, { cercas: specsCercas, bancos: specsBancos }, cacheMob, idBloco);
+                sombras?.registrar(blocoMob.malhasSombra, true);
+                for (const cCol of blocoMob.colisoes) buildingData.push(cCol);
+                malhasBloco.push(...blocoMob.todasMalhas);
 
                 const blocoPost = postes.criarBlocoPostes(specsPostes, idBloco);
                 sombras?.registrar(blocoPost.malhasSombra, true);
