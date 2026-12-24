@@ -1,4 +1,4 @@
-const pausaDepoisDoOlhar = 1.35;
+const pausaDepoisDoOlhar = 1.5;
 const limiteLateral = 16 * Math.PI / 180;
 const limiteFrontal = 48 * Math.PI / 180;
 
