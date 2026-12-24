@@ -684,6 +684,10 @@ for(let i=0;i<32;i++){
             oclusao.registrar(asfalto);
             const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
             sombras.registrar(cameraObstacleMeshes.filter(m => m.isVisible));
+            // Copas facetadas (flat-shaded) projetam sombra no chão, mas não recebem auto-sombra p/ evitar pontilhados.
+            for (const m of cameraObstacleMeshes) {
+                if (m.name === 'Copa') m.receiveShadows = false;
+            }
             const limitarCamera = criarAnticolisao(cameraObstacleMeshes);
             const ancoraCamera = new BABYLON.Vector3();
             const deslocamentoAlvo = new BABYLON.Vector3();

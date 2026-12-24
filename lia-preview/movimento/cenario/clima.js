@@ -31,9 +31,10 @@ function criarCampoDeEstrelas(scene) {
     const { Mesh, MeshBuilder, StandardMaterial, Color3 } = BABYLON;
     const mat = new StandardMaterial('mat_estrelas_noite', scene);
     mat.diffuseColor = Color3.White();
-    mat.emissiveColor = new Color3(0.86, 0.92, 1.0);
+    mat.emissiveColor = new Color3(0.90, 0.95, 1.0);
     mat.specularColor = Color3.Black();
     mat.disableLighting = true;
+    mat.fogEnabled = false;
     mat.backFaceCulling = false;
     mat.freeze();
 
@@ -45,8 +46,8 @@ function criarCampoDeEstrelas(scene) {
         return (seed - 1) / 2147483646;
     };
 
-    const raio = 132;
-    const total = 150;
+    const raio = 115;
+    const total = 160;
     for (let i = 0; i < total; i++) {
         const azimute = rand() * Math.PI * 2;
         // Concentra acima do horizonte (elevação entre 8° e 86°)
@@ -75,7 +76,7 @@ function criarCampoDeEstrelas(scene) {
 }
 
 export function criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes = [] }) {
-    const { MeshBuilder, StandardMaterial, Color3, Color4, Mesh, LensFlareSystem, LensFlare } = BABYLON;
+    const { MeshBuilder, StandardMaterial, Color3, Color4, Mesh, LensFlareSystem, LensFlare, Vector3 } = BABYLON;
 
     const estado = {
         modo: 'dia',             // 'dia' | 'noite'
@@ -96,38 +97,60 @@ export function criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMe
         sunDiffuse: dirLight.diffuse.clone(),
     };
 
-    // === SOL VISÍVEL NO CÉU (alinhado exatamente à direção da luz direcional) ===
-    const dirSol = dirLight.direction.normalizeToNew().scale(-1);
-    const distanciaAstro = 136;
+    // === POSIÇÃO VISÍVEL DO SOL E DA LUA (mesmo azimute da luz, mas em elevação ~25° p/ enxergar fácil no céu!) ===
+    const dirLuzOposta = dirLight.direction.normalizeToNew().scale(-1);
+    const azimute = Math.atan2(dirLuzOposta.z, dirLuzOposta.x);
+    const elevacaoVisivel = 25 * Math.PI / 180;
+    const distanciaAstro = 112;
+    const posAstro = new Vector3(
+        Math.cos(elevacaoVisivel) * Math.cos(azimute) * distanciaAstro,
+        Math.sin(elevacaoVisivel) * distanciaAstro,
+        Math.cos(elevacaoVisivel) * Math.sin(azimute) * distanciaAstro
+    );
 
-    const solMesh = MeshBuilder.CreateDisc('SolVisivel', { radius: 5.4, tessellation: 24 }, scene);
-    solMesh.position.copyFrom(dirSol.scale(distanciaAstro));
-    solMesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    // Esfera sólida brilhante do Sol (imune à névoa para ficar sempre nítida no céu)
+    const solMesh = MeshBuilder.CreateSphere('SolVisivel', { diameter: 7.4, segments: 16 }, scene);
+    solMesh.position.copyFrom(posAstro);
     solMesh.isPickable = false;
     solMesh.infiniteDistance = true;
 
-    const solTex = criarSpriteFlare(scene, 'sol_disco_tex', 'rgba(255,254,242,1)', 'rgba(255,232,168,0.55)');
     const solMat = new StandardMaterial('mat_sol_visivel', scene);
-    solMat.diffuseTexture = solTex;
-    solMat.emissiveTexture = solTex;
-    solMat.useAlphaFromDiffuseTexture = true;
+    solMat.diffuseColor = Color3.FromHexString('#fffdf0');
+    solMat.emissiveColor = Color3.FromHexString('#fff6d1');
+    solMat.specularColor = Color3.Black();
     solMat.disableLighting = true;
-    solMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    solMat.fogEnabled = false;
     solMat.freeze();
     solMesh.material = solMat;
 
+    // Halo solar suave ao redor da esfera do Sol
+    const solHalo = MeshBuilder.CreatePlane('SolHalo', { size: 22 }, scene);
+    solHalo.parent = solMesh;
+    solHalo.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    solHalo.isPickable = false;
+    const solHaloTex = criarSpriteFlare(scene, 'sol_halo_tex', 'rgba(255,248,215,0.72)', 'rgba(255,220,145,0.22)');
+    const solHaloMat = new StandardMaterial('mat_sol_halo', scene);
+    solHaloMat.diffuseTexture = solHaloTex;
+    solHaloMat.emissiveTexture = solHaloTex;
+    solHaloMat.useAlphaFromDiffuseTexture = true;
+    solHaloMat.disableLighting = true;
+    solHaloMat.fogEnabled = false;
+    solHaloMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    solHaloMat.freeze();
+    solHalo.material = solHaloMat;
+
     // === LENS FLARE ÓPTICO NATIVO DO BABYLON.JS (com oclusão automática nos prédios!) ===
-    const flareHalo = criarSpriteFlare(scene, 'flare_halo', 'rgba(255,244,210,0.92)', 'rgba(255,212,135,0.28)');
-    const flareAnelQuente = criarSpriteFlare(scene, 'flare_anel_q', 'rgba(255,215,145,0.42)', 'rgba(255,180,95,0.16)', true);
-    const flareAnelFrio = criarSpriteFlare(scene, 'flare_anel_f', 'rgba(155,210,255,0.34)', 'rgba(120,185,255,0.14)', true);
-    const flarePonto = criarSpriteFlare(scene, 'flare_ponto', 'rgba(255,236,195,0.65)', 'rgba(255,205,130,0.15)');
+    const flareHalo = criarSpriteFlare(scene, 'flare_halo', 'rgba(255,244,210,0.88)', 'rgba(255,212,135,0.26)');
+    const flareAnelQuente = criarSpriteFlare(scene, 'flare_anel_q', 'rgba(255,215,145,0.40)', 'rgba(255,180,95,0.14)', true);
+    const flareAnelFrio = criarSpriteFlare(scene, 'flare_anel_f', 'rgba(155,210,255,0.32)', 'rgba(120,185,255,0.12)', true);
+    const flarePonto = criarSpriteFlare(scene, 'flare_ponto', 'rgba(255,236,195,0.62)', 'rgba(255,205,130,0.14)');
 
     const lensFlareSystem = new LensFlareSystem('lensFlareSol', solMesh, scene);
-    new LensFlare(0.42, 0.0, new Color3(1.0, 0.95, 0.82), undefined, lensFlareSystem).texture = flareHalo;
-    new LensFlare(0.22, 0.35, new Color3(1.0, 0.88, 0.65), undefined, lensFlareSystem).texture = flareAnelQuente;
-    new LensFlare(0.14, 0.68, new Color3(0.70, 0.88, 1.0), undefined, lensFlareSystem).texture = flareAnelFrio;
-    new LensFlare(0.10, 1.05, new Color3(1.0, 0.92, 0.78), undefined, lensFlareSystem).texture = flarePonto;
-    new LensFlare(0.26, 1.38, new Color3(0.95, 0.82, 0.62), undefined, lensFlareSystem).texture = flareAnelQuente;
+    new LensFlare(0.36, 0.0, new Color3(1.0, 0.95, 0.82), undefined, lensFlareSystem).texture = flareHalo;
+    new LensFlare(0.20, 0.35, new Color3(1.0, 0.88, 0.65), undefined, lensFlareSystem).texture = flareAnelQuente;
+    new LensFlare(0.13, 0.68, new Color3(0.70, 0.88, 1.0), undefined, lensFlareSystem).texture = flareAnelFrio;
+    new LensFlare(0.09, 1.05, new Color3(1.0, 0.92, 0.78), undefined, lensFlareSystem).texture = flarePonto;
+    new LensFlare(0.24, 1.38, new Color3(0.95, 0.82, 0.62), undefined, lensFlareSystem).texture = flareAnelQuente;
 
     // Prédios e muros bloqueiam o flare automaticamente quando tampam o sol
     lensFlareSystem.meshesSelectionPredicate = (m) => {
@@ -135,24 +158,38 @@ export function criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMe
         return cameraObstacleMeshes.includes(m);
     };
 
-    // === LUA + ESTRELAS (MODO NOITE) ===
+    // === LUA SÓLIDA + HALO + ESTRELAS (MODO NOITE, IMUNES À NÉVOA!) ===
     const estrelasMesh = criarCampoDeEstrelas(scene);
 
-    const luaMesh = MeshBuilder.CreateDisc('LuaVisivel', { radius: 3.4, tessellation: 20 }, scene);
-    luaMesh.position.copyFrom(dirSol.scale(distanciaAstro));
-    luaMesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    const luaMesh = MeshBuilder.CreateSphere('LuaVisivel', { diameter: 5.8, segments: 16 }, scene);
+    luaMesh.position.copyFrom(posAstro);
     luaMesh.isPickable = false;
     luaMesh.infiniteDistance = true;
 
-    const luaTex = criarSpriteFlare(scene, 'lua_disco_tex', 'rgba(235,244,255,0.96)', 'rgba(145,180,235,0.30)');
     const luaMat = new StandardMaterial('mat_lua_visivel', scene);
-    luaMat.diffuseTexture = luaTex;
-    luaMat.emissiveTexture = luaTex;
-    luaMat.useAlphaFromDiffuseTexture = true;
+    luaMat.diffuseColor = Color3.FromHexString('#eef5ff');
+    luaMat.emissiveColor = Color3.FromHexString('#dceaff');
+    luaMat.specularColor = Color3.Black();
     luaMat.disableLighting = true;
-    luaMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    luaMat.fogEnabled = false;
     luaMat.freeze();
     luaMesh.material = luaMat;
+
+    const luaHalo = MeshBuilder.CreatePlane('LuaHalo', { size: 15 }, scene);
+    luaHalo.parent = luaMesh;
+    luaHalo.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    luaHalo.isPickable = false;
+    const luaHaloTex = criarSpriteFlare(scene, 'lua_halo_tex', 'rgba(215,232,255,0.48)', 'rgba(130,170,235,0.14)');
+    const luaHaloMat = new StandardMaterial('mat_lua_halo', scene);
+    luaHaloMat.diffuseTexture = luaHaloTex;
+    luaHaloMat.emissiveTexture = luaHaloTex;
+    luaHaloMat.useAlphaFromDiffuseTexture = true;
+    luaHaloMat.disableLighting = true;
+    luaHaloMat.fogEnabled = false;
+    luaHaloMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    luaHaloMat.freeze();
+    luaHalo.material = luaHaloMat;
+
     luaMesh.setEnabled(false);
 
     function ajustarMaterialNuvens(ehNoite, forca) {

@@ -1,28 +1,26 @@
 export function criarSombrasDiurnas(sol, scene) {
     const { ShadowGenerator } = BABYLON;
     const webGL2 = scene.getEngine().webGLVersion >= 2;
-    const isMobile = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-    const tamanhoMapa = isMobile ? 512 : 1024;
-    const raioCaixa = 16;
+    const tamanhoMapa = 1024;
+    const raioCaixa = 14;
 
-    // Caixa ortográfica única e enxuta presa ao jogador (±16m):
-    // 1 passada de sombra em vez de 2 cascatas (até 8x menos pixels no celular) e nítida perto da Lia.
+    // Caixa ortográfica única e enxuta presa ao jogador (±14m -> texel de ~2.7cm):
+    // 1 passada de sombra (2x mais leve que cascata), sem serrilhado nem pontilhados nas paredes.
     sol.autoCalcShadowZBounds = false;
-    sol.shadowMinZ = 24;
-    sol.shadowMaxZ = 84;
+    sol.shadowMinZ = 22;
+    sol.shadowMaxZ = 82;
     sol.orthoLeft = -raioCaixa;
     sol.orthoRight = raioCaixa;
     sol.orthoTop = raioCaixa;
     sol.orthoBottom = -raioCaixa;
 
     const mapa = new ShadowGenerator(tamanhoMapa, sol);
-    // Compensa o texel maior do mapa 512px no celular para eliminar shadow acne (pontilhados nas paredes).
-    mapa.bias = isMobile ? 0.0024 : 0.0008;
-    mapa.normalBias = isMobile ? 0.095 : 0.055;
+    mapa.bias = 0.00075;
+    mapa.normalBias = 0.035;
     mapa.setDarkness(0.13);
     if (webGL2) {
         mapa.usePercentageCloserFiltering = true;
-        mapa.filteringQuality = isMobile ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_MEDIUM;
+        mapa.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
     } else {
         mapa.usePoissonSampling = true;
     }
