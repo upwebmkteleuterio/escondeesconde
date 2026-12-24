@@ -11,6 +11,15 @@
     <script src="vendor/babylon.js"></script>
 
     <style>
+        #joystickBase.em-corrida {
+            border-color: #f6cf7a;
+            box-shadow: 0 0 14px #f6cf7a55;
+        }
+        #joystickBase.em-corrida #joystickStick {
+            background: linear-gradient(#ffe3a4,#d78e34);
+        }
+        #sinalCorrida { visibility: hidden; }
+        #joystickBase.em-corrida #sinalCorrida { visibility: visible; }
         #runSettingsPanel { position: absolute; top: 100%; right: 12px; max-width: calc(100vw - 24px); }
         @media (max-width: 620px) {
             #topHudContainer { flex-direction: column; align-items: flex-end; }
@@ -447,6 +456,7 @@
     <div id="leftTouchZone" class="fixed bottom-0 left-0 w-1/2 h-[72%] z-10 flex items-end justify-start p-5 sm:p-8">
         <!-- Base Visual do Joystick -->
         <div id="joystickBase" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900/55 border-2 border-sky-400/40 backdrop-blur-md flex items-center justify-center shadow-[0_0_25px_rgba(0,0,0,0.5)]">
+            <span id="sinalCorrida" aria-hidden="true" class="pointer-events-none absolute -top-5 text-amber-200/90 text-xs">▲▲▲</span>
             <!-- Marcações direcionais sutis -->
             <span class="absolute top-1.5 text-[9px] font-bold text-sky-300/60">▲</span>
             <span class="absolute bottom-1.5 text-[9px] font-bold text-sky-300/60">▼</span>
@@ -460,22 +470,13 @@
         </div>
     </div>
 
-    <!-- Zona Touch Direita (50% da tela): Arrastar livremente para Girar a Câmera 360° + Botões Inclinados (Pular embaixo e Correr acima/inclinado) -->
+    <!-- O lado direito recebe o olhar e o pulo. A corrida fica no analógico. -->
     <div id="rightTouchZone" class="fixed bottom-0 right-0 w-1/2 h-[82%] z-10">
-        <!-- Disposição ergonômica inclinada em arco para o polegar direito: PULAR abaixo e CORRER mais acima em diagonal -->
-        <div class="absolute bottom-5 right-5 sm:bottom-8 sm:right-8 w-32 h-32 pointer-events-none">
-            <!-- Botão de CORRER (Segurar para Correr + Permite deslizar o mesmo dedo para girar a câmera!) -->
-            <button id="playerSprintBtn" class="pointer-events-auto absolute top-0 right-2 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-800/85 border-2 border-cyan-300/70 text-cyan-200 font-extrabold text-xs shadow-lg flex flex-col items-center justify-center transition">
-                <span>🏃</span>
-                <span id="playerSprintLabel" class="text-[9px] tracking-tight">SEGURAR</span>
-            </button>
-
-            <!-- Botão de PULAR: Posicionado mais abaixo na diagonal ergonômica do polegar -->
-            <button id="jumpBtn" class="pointer-events-auto absolute bottom-0 right-14 w-15 h-15 sm:w-16 sm:h-16 w-[60px] h-[60px] rounded-full bg-amber-500/85 active:bg-amber-400 border-2 border-amber-200 text-slate-950 font-extrabold text-xs shadow-[0_6px_20px_rgba(245,158,11,0.45)] flex flex-col items-center justify-center active:scale-90 transition">
-                <span>⬆️</span>
-                <span class="text-[10px] tracking-tight">PULAR</span>
-            </button>
-        </div>
+        <button id="jumpBtn" type="button" aria-label="Pular"
+            class="pointer-events-auto absolute bottom-[48px] right-[44px] sm:bottom-[60px] sm:right-[56px] w-[72px] h-[72px] rounded-full bg-amber-500/85 active:bg-amber-400 border-2 border-amber-200 text-slate-950 font-extrabold text-xs shadow-[0_6px_20px_rgba(245,158,11,0.45)] flex flex-col items-center justify-center active:scale-95 transition">
+            <span aria-hidden="true">⬆️</span>
+            <span class="text-[10px] tracking-tight">PULAR</span>
+        </button>
     </div>
 
     <script src="vendor/babylonjs.loaders.min.js"></script>
@@ -483,6 +484,7 @@
         import { criarAsfalto } from './cenario/asfalto.js';
         import { lerCores, personalizarLia } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
+        import { lerAnalogico } from './controles/analogico.js';
         import { criarEscada } from './cenario/escada.js';
         import { corrida, configurarCorrida } from './personagens/corrida.js';
         import { criarSalto } from './fisica/salto.js';
@@ -1154,10 +1156,9 @@ for(let i=0;i<32;i++){
 
             const playerState = {
                 heading: 0,           // Para onde o personagem está olhando (radianos)
-                walkSpeed: 2.6,       // Velocidade padrão andando (quando não está segurando Correr)
-                runSpeed: 4.1,       // Velocidade correndo (enquanto segura o botão CORRER ou Shift)
-                isRunningMode: false, // Só fica true ENQUANTO o botão CORRER estiver pressionado!
-                sprintPointerId: null,// ID do dedo que está pressionando o botão CORRER
+                walkSpeed: 2.6,
+                runSpeed: 4.1,
+                isRunningMode: false,
                 moveSpeed: 2.6,       // Velocidade ativa
                 currentSpeed: 0,      // Velocidade atual com aceleração suave
                 velocityX: 0,
@@ -1171,30 +1172,18 @@ for(let i=0;i<32;i++){
             // ============================================================================
             // 5. CONTROLES MULTI-TOUCH (MOBILE) + TECLADO/MOUSE (PC)
             // ============================================================================
-            const joyInput = { x: 0, y: 0, active: false, pointerId: null, startX: 0, startY: 0 };
+            const joyInput = { x: 0, y: 0, correndo: false, active: false, pointerId: null, startX: 0, startY: 0 };
             const seguimento = criarSeguimento(camConfig, shortestAngleDiff);
-            const lookInput = { active: false, pointerId: null, lastX: 0, lastY: 0, arrastou: false };
+            const lookInput = { active: false, pointerId: null, lastX: 0, lastY: 0 };
             const keyState = {};
 
-            const leftTouchZone = document.getElementById("leftTouchZone");
             const rightTouchZone = document.getElementById("rightTouchZone");
             const joystickBase = document.getElementById("joystickBase");
             const joystickStick = document.getElementById("joystickStick");
             const jumpBtn = document.getElementById("jumpBtn");
-            const playerSprintBtn = document.getElementById("playerSprintBtn");
-            const playerSprintLabel = document.getElementById("playerSprintLabel");
-
             function setPlayerSprintingState(active) {
                 playerState.isRunningMode = active;
                 playerState.moveSpeed = active ? playerState.runSpeed : playerState.walkSpeed;
-                if (playerSprintLabel) {
-                    playerSprintLabel.textContent = active ? "CORRENDO" : "SEGURAR";
-                }
-                if (playerSprintBtn) {
-                    playerSprintBtn.className = active
-                        ? "pointer-events-auto absolute top-0 right-2 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-cyan-400 border-2 border-white text-slate-950 font-extrabold text-xs shadow-[0_0_24px_rgba(34,211,238,0.85)] scale-95 flex flex-col items-center justify-center transition"
-                        : "pointer-events-auto absolute top-0 right-2 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-800/85 border-2 border-cyan-300/70 text-cyan-200 font-extrabold text-xs shadow-lg flex flex-col items-center justify-center transition";
-                }
             }
 
             function updateJoystickVisual(dx, dy) {
@@ -1205,11 +1194,16 @@ for(let i=0;i<32;i++){
                 const sx = Math.cos(angle) * clamped;
                 const sy = Math.sin(angle) * clamped;
                 joystickStick.style.transform = `translate(${sx}px, ${sy}px)`;
-                joyInput.x = sx / maxRadius;
-                joyInput.y = -sy / maxRadius; // Para cima = positivo (frente)
+                const entrada = lerAnalogico(sx / maxRadius, -sy / maxRadius, joyInput.correndo);
+                joyInput.x = entrada.x;
+                joyInput.y = entrada.y;
+                if (joyInput.correndo !== entrada.correndo) {
+                    joyInput.correndo = entrada.correndo;
+                    joystickBase.classList.toggle("em-corrida", entrada.correndo);
+                }
             }
 
-            leftTouchZone.addEventListener("pointerdown", (e) => {
+            joystickBase.addEventListener("pointerdown", (e) => {
                 e.stopPropagation();
                 if (joyInput.active) return;
                 joyInput.active = true;
@@ -1231,7 +1225,6 @@ for(let i=0;i<32;i++){
                     lookInput.lastY = e.clientY;
 
                     if (!dx && !dy) return;
-                    lookInput.arrastou = true;
                     seguimento.registrarOlhar(performance.now() * 0.001);
                     camConfig.targetYaw += dx * 0.0085;
                     // Permite descer a câmera até -0.55 rad (rente ao chão para olhar para cima!)
@@ -1258,44 +1251,19 @@ for(let i=0;i<32;i++){
                 if (joyInput.active && e.pointerId === joyInput.pointerId) {
                     joyInput.active = false;
                     joyInput.pointerId = null;
-                    joyInput.x = 0;
-                    joyInput.y = 0;
-                    joystickStick.style.transform = "translate(0px, 0px)";
+                    updateJoystickVisual(0,0);
                 }
                 if (lookInput.active && e.pointerId === lookInput.pointerId) {
-                    if (lookInput.arrastou || e.pointerId !== playerState.sprintPointerId) {
-                        seguimento.registrarOlhar(performance.now() * 0.001);
-                    }
+                    seguimento.registrarOlhar(performance.now() * 0.001);
                     lookInput.active = false;
-                    lookInput.arrastou = false;
                     lookInput.pointerId = null;
-                }
-                if (playerState.sprintPointerId !== null && e.pointerId === playerState.sprintPointerId) {
-                    playerState.sprintPointerId = null;
-                    setPlayerSprintingState(false);
                 }
             }
             window.addEventListener("pointerup", releasePointer);
             window.addEventListener("pointercancel", releasePointer);
 
-            // Ao pressionar e segurar o botão CORRER, ativa a corrida E já registra o dedo no lookInput!
-            // Assim, se você continuar segurando o botão e arrastar o dedo na tela, ele corre e gira a câmera ao mesmo tempo!
-            playerSprintBtn.addEventListener("pointerdown", (e) => {
-                e.stopPropagation();
-                playerState.sprintPointerId = e.pointerId;
-                setPlayerSprintingState(true);
-
-                // Também vincula esse mesmo toque ao controle de olhar da câmera se não houver outro dedo olhando
-                if (!lookInput.active && e.pointerId !== joyInput.pointerId) {
-                    lookInput.active = true;
-                    lookInput.pointerId = e.pointerId;
-                    lookInput.lastX = e.clientX;
-                    lookInput.lastY = e.clientY;
-                }
-            });
-
             rightTouchZone.addEventListener("pointerdown", (e) => {
-                if (e.target.closest("#jumpBtn") || e.target.closest("#playerSprintBtn")) return;
+                if (e.target.closest("#jumpBtn")) return;
                 if (lookInput.active || e.pointerId === joyInput.pointerId) return;
                 lookInput.active = true;
                 lookInput.pointerId = e.pointerId;
@@ -1321,7 +1289,7 @@ for(let i=0;i<32;i++){
 
             window.addEventListener("blur", () => {
                 for (const key of Object.keys(keyState)) keyState[key] = false;
-                for (const pointerId of [joyInput.pointerId, lookInput.pointerId, playerState.sprintPointerId]) {
+                for (const pointerId of [joyInput.pointerId, lookInput.pointerId]) {
                     if (pointerId !== null) releasePointer({pointerId});
                 }
                 setPlayerSprintingState(false);
@@ -1333,11 +1301,9 @@ for(let i=0;i<32;i++){
                     e.preventDefault();
                     if (!e.repeat) triggerJump();
                 }
-                if (e.code === "ShiftLeft" || e.code === "ShiftRight") setPlayerSprintingState(true);
             });
             window.addEventListener("keyup", (e) => {
                 keyState[e.code] = false;
-                if (e.code === "ShiftLeft" || e.code === "ShiftRight") setPlayerSprintingState(false);
             });
 
             // Botão de Qualidade HD Nativo vs Modo Leve
@@ -1762,12 +1728,15 @@ for(let i=0;i<32;i++){
                     - Number(!!(keyState.KeyA || keyState.ArrowLeft));
                 const vertical = Number(!!(keyState.KeyW || keyState.ArrowUp))
                     - Number(!!(keyState.KeyS || keyState.ArrowDown));
-                const moveX = joyInput.x + horizontal;
-                const moveY = joyInput.y + vertical;
+                const usandoTeclado = horizontal !== 0 || vertical !== 0;
+                const moveX = usandoTeclado ? horizontal : joyInput.x;
+                const moveY = usandoTeclado ? vertical : joyInput.y;
                 const inputMag = Math.min(1.0, Math.hypot(moveX, moveY));
-                const movendo = inputMag > .08;
-                const olharDedicado = lookInput.active && (lookInput.arrastou || lookInput.pointerId !== playerState.sprintPointerId);
-                const controleManual = seguimento.temControleManual(nowSec, olharDedicado);
+                const movendo = inputMag > 0;
+                setPlayerSprintingState(usandoTeclado
+                    ? Boolean(keyState.ShiftLeft || keyState.ShiftRight)
+                    : joyInput.correndo);
+                const controleManual = seguimento.temControleManual(nowSec, lookInput.active);
 
                 const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
                 const targetHeading = seguimento.direcao(moveX, moveY);
@@ -1775,7 +1744,7 @@ for(let i=0;i<32;i++){
                     playerState.turnRate = 0;
                 } else if (!playerState.isGrounded) {
                     // Air control is an acceleration budget, independent of facing or key release.
-                    if (inputMag > .08) {
+                    if (movendo) {
                         const desired = Math.max(playerState.currentSpeed, playerState.moveSpeed) * inputMag;
                         const dx = Math.sin(targetHeading) * desired - playerState.velocityX;
                         const dz = Math.cos(targetHeading) * desired - playerState.velocityZ;
@@ -1788,7 +1757,7 @@ for(let i=0;i<32;i++){
                         const direction = Math.atan2(playerState.velocityX, playerState.velocityZ);
                         playerState.heading += shortestAngleDiff(playerState.heading, direction) * Math.min(1, dt * 10.5);
                     }
-                } else if (inputMag > 0.08) {
+                } else if (movendo) {
                     const angleDiff = shortestAngleDiff(playerState.heading, targetHeading);
 
                     playerState.turnRate = angleDiff;
@@ -1851,7 +1820,7 @@ for(let i=0;i<32;i++){
 
                 // Animação procedural dos braços, pernas e inclinação na curva
                 const speedRatio = playerState.currentSpeed / playerState.moveSpeed;
-                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, inputMag <= .08 || actualSpeed < .02);
+                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02);
 
                 if (npcEnabled) updateNpc(dt, nowSec);
                 multiplayerTeste.atualizar(dt);
