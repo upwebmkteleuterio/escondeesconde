@@ -1,3 +1,4 @@
+import { criarBalanco } from './balanco.js';
 import { corrida, ajustarCorrida } from './corrida.js';
 import { apoiarRolamento } from './rolamento.js';
 import { criarClipes } from './clipes.js';
@@ -6,6 +7,7 @@ import { criarContatos } from './contatos.js';
 export function animacaoHumana(skeleton, root, data, floor, wall) {
     const joints = new Map(skeleton.bones.map(bone => [bone.name, bone.getTransformNode()]));
     const sample = criarClipes(data);
+    const balanco = criarBalanco(joints, root);
     const resolve = criarContatos(joints, root, floor, wall);
     const hips = joints.get('Hips');
     let phase = 0;
@@ -59,5 +61,6 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         if (state === 'roll') apoiarRolamento(joints, root, floor);
         else resolve(dt, grounded, phase, speed, braking,
             state === 'walk' && !stairs ? Math.min(1,speed/1.2,elapsed*8) : 0);
+        balanco(dt,speed,grounded,phase,state === 'roll');
     };
 }

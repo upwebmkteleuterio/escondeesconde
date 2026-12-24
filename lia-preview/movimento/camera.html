@@ -468,6 +468,7 @@
     <script type="module">
         import { criarAsfalto } from './cenario/asfalto.js';
         import { lerCores, personalizarLia } from './personagens/personalizacao.js';
+        import { criarSeguimento } from './camera/seguimento.js';
         import { criarEscada } from './cenario/escada.js';
         import { corrida, configurarCorrida } from './personagens/corrida.js';
         import { criarSalto } from './fisica/salto.js';
@@ -933,7 +934,7 @@ for(let i=0;i<32;i++){
                 collisionMargin: 0.45,     // Folga da parede para não entrar na textura do prédio
                 smoothTarget: new BABYLON.Vector3(0, 1.65, -4), // Ponto suavizado com Ease-Out
                 lookAheadOffset: new BABYLON.Vector3(0, 0, 0),  // Deslocamento suave na direção da curva
-                lastManualTouchTime: -10   // Evita brigar com o dedo do usuário enquanto ele olha ao redor
+                lastManualLookTime: -Infinity // Última rotação pedida pelo mouse ou toque
             };
 
             // ============================================================================
@@ -1110,6 +1111,7 @@ for(let i=0;i<32;i++){
             // 5. CONTROLES MULTI-TOUCH (MOBILE) + TECLADO/MOUSE (PC)
             // ============================================================================
             const joyInput = { x: 0, y: 0, active: false, pointerId: null, startX: 0, startY: 0 };
+            const seguimento = criarSeguimento(camConfig, shortestAngleDiff);
             const lookInput = { active: false, pointerId: null, lastX: 0, lastY: 0 };
             const keyState = {};
 
@@ -1167,10 +1169,11 @@ for(let i=0;i<32;i++){
                     lookInput.lastX = e.clientX;
                     lookInput.lastY = e.clientY;
 
+                    if (!dx && !dy) return;
                     camConfig.targetYaw += dx * 0.0085;
                     // Permite descer a câmera até -0.55 rad (rente ao chão para olhar para cima!)
                     camConfig.targetPitch = Math.max(-0.55, Math.min(1.18, camConfig.targetPitch + dy * 0.0065));
-                    camConfig.lastManualTouchTime = performance.now() * 0.001;
+                    camConfig.lastManualLookTime = performance.now() * 0.001;
                 }
             });
 
@@ -1183,10 +1186,10 @@ for(let i=0;i<32;i++){
                 }
             });
             document.addEventListener("mousemove", (event) => {
-                if (document.pointerLockElement !== canvas) return;
+                if (document.pointerLockElement !== canvas || (!event.movementX && !event.movementY)) return;
                 camConfig.targetYaw += event.movementX * 0.0085;
                 camConfig.targetPitch = Math.max(-0.55, Math.min(1.18, camConfig.targetPitch + event.movementY * 0.0065));
-                camConfig.lastManualTouchTime = performance.now() * 0.001;
+                camConfig.lastManualLookTime = performance.now() * 0.001;
             });
 
             function releasePointer(e) {
@@ -1222,7 +1225,6 @@ for(let i=0;i<32;i++){
                     lookInput.pointerId = e.pointerId;
                     lookInput.lastX = e.clientX;
                     lookInput.lastY = e.clientY;
-                    camConfig.lastManualTouchTime = performance.now() * 0.001;
                 }
             });
 
@@ -1233,7 +1235,6 @@ for(let i=0;i<32;i++){
                 lookInput.pointerId = e.pointerId;
                 lookInput.lastX = e.clientX;
                 lookInput.lastY = e.clientY;
-                camConfig.lastManualTouchTime = performance.now() * 0.001;
             });
 
             // Permitir arrastar o mouse no canvas (apenas se não for o toque do joystick esquerdo!)
@@ -1243,7 +1244,6 @@ for(let i=0;i<32;i++){
                 lookInput.pointerId = e.pointerId;
                 lookInput.lastX = e.clientX;
                 lookInput.lastY = e.clientY;
-                camConfig.lastManualTouchTime = performance.now() * 0.001;
             });
 
             const salto = criarSalto(playerState, playerRoot.position, floorHeight, criarImpulso(scene));
@@ -1692,17 +1692,20 @@ for(let i=0;i<32;i++){
                 const nowSec = performance.now() * 0.001;
 
                 // Entrada combinada (Joystick Touch ou WASD/Setas no PC)
-                let moveX = joyInput.x;
-                let moveY = joyInput.y;
-                if (keyState["KeyW"] || keyState["ArrowUp"]) moveY += 1;
-                if (keyState["KeyS"] || keyState["ArrowDown"]) moveY -= 1;
-                if (keyState["KeyA"] || keyState["ArrowLeft"]) moveX -= 1;
-                if (keyState["KeyD"] || keyState["ArrowRight"]) moveX += 1;
-
+                const horizontal = Number(!!(keyState.KeyD || keyState.ArrowRight))
+                    - Number(!!(keyState.KeyA || keyState.ArrowLeft));
+                const vertical = Number(!!(keyState.KeyW || keyState.ArrowUp))
+                    - Number(!!(keyState.KeyS || keyState.ArrowDown));
+                const moveX = joyInput.x + horizontal;
+                const moveY = joyInput.y + vertical;
                 const inputMag = Math.min(1.0, Math.hypot(moveX, moveY));
+                const movendo = inputMag > .08;
+                const olharDedicado = lookInput.active && lookInput.pointerId !== playerState.sprintPointerId;
+                const controleManual = seguimento.temControleManual(nowSec, olharDedicado);
+                const comando = joyInput.active ? null : horizontal + 3 * vertical;
 
                 const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
-                const targetHeading = camConfig.yaw + Math.atan2(moveX, moveY);
+                const targetHeading = seguimento.direcao(moveX, moveY, movendo, comando, controleManual);
                 if (salto.roll !== null) {
                     playerState.turnRate = 0;
                 } else if (!playerState.isGrounded) {
@@ -1730,11 +1733,6 @@ for(let i=0;i<32;i++){
                     const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65,desiredSpeed) : desiredSpeed;
                     playerState.currentSpeed = BABYLON.Scalar.Lerp(playerState.currentSpeed, targetSpeed, Math.min(1.0, dt * 8.0));
 
-                    // Auto-Alinhamento suave da câmera nas curvas SOMENTE quando o usuário NÃO está com o dedo na câmera
-                    if (document.pointerLockElement !== canvas && !lookInput.active && (nowSec - camConfig.lastManualTouchTime > 1.8) && Math.abs(moveX) > 0.25) {
-                        const curveAlign = shortestAngleDiff(camConfig.targetYaw, playerState.heading);
-                        camConfig.targetYaw += curveAlign * camConfig.curveAutoAlignStrength * dt * 0.35;
-                    }
                 } else {
                     playerState.turnRate = BABYLON.Scalar.Lerp(playerState.turnRate, 0, Math.min(1.0, dt * 10));
                     playerState.currentSpeed = BABYLON.Scalar.Lerp(playerState.currentSpeed, 0, Math.min(1.0, dt * (playerState.isGrounded && floorHeight.nearSteps(playerRoot.position.x,playerRoot.position.z) ? 24 : 10)));
@@ -1795,10 +1793,13 @@ for(let i=0;i<32;i++){
                 // ============================================================================
                 // 6.3 ATUALIZAÇÃO DA CÂMERA (INÉRCIA ROTACIONAL UE5 + MOTION BLUR + SPRING-ARM)
                 // ============================================================================
+                if (movendo && actualSpeed > .15 && !controleManual) {
+                    seguimento.atualizar(dt, playerState.heading, playerState.isRunningMode);
+                }
                 const prevYaw = camConfig.yaw;
                 const prevPitch = camConfig.pitch;
 
-                const rotLerp = Math.min(1.0, dt * camConfig.rotSmoothSpeed);
+                const rotLerp = -Math.expm1(-dt * camConfig.rotSmoothSpeed);
                 const yawDelta = shortestAngleDiff(camConfig.yaw, camConfig.targetYaw);
                 camConfig.yaw += yawDelta * rotLerp;
                 camConfig.pitch = BABYLON.Scalar.Lerp(camConfig.pitch, camConfig.targetPitch, rotLerp);
@@ -1961,6 +1962,7 @@ for(let i=0;i<32;i++){
                 // Reseta a Câmera atrás do Jogador
                 camConfig.targetYaw = 0;
                 camConfig.yaw = 0;
+                seguimento.resetar();
                 camConfig.targetPitch = 0.22;
                 camConfig.pitch = 0.22;
                 camConfig.currentBlurVelX = 0;
@@ -2095,6 +2097,7 @@ for(let i=0;i<32;i++){
                 playerState.heading = 0;
                 camConfig.targetYaw = 0;
                 camConfig.yaw = 0;
+                seguimento.resetar();
                 // Posiciona o NPC do outro lado desse mesmo prédio correndo na rua norte!
                 npcRoot.position.set(-5, 0, 5);
                 npcState.heading = Math.PI * 0.5;
