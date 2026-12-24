@@ -490,6 +490,7 @@
         import { criarSombrasDiurnas } from './cenario/sombras.js';
         import { criarCeuComNuvens } from './cenario/nuvens.js';
         import { criarAsfalto } from './cenario/asfalto.js';
+        import { criarPrediosPlayground } from './cenario/predios.js';
         import { lerCores, personalizarLia } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
         import { lerAnalogico } from './controles/analogico.js';
@@ -600,10 +601,11 @@ for(let i=0;i<32;i++){
             wall.material = matte("#aaa28c");
             cameraObstacleMeshes.push(wall);
             buildingData.push({ x: -5, z: 3, w: 3, d: .34, height: 2.2 });
+            criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras });
             const oclusao = criarOclusaoDoPiso(scene, buildingData);
             oclusao.registrar(asfalto);
             const floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
-            sombras.registrar(cameraObstacleMeshes);
+            sombras.registrar(cameraObstacleMeshes.filter(m => m.isVisible));
             const limitarCamera = criarAnticolisao(cameraObstacleMeshes);
             const ancoraCamera = new BABYLON.Vector3();
             const deslocamentoAlvo = new BABYLON.Vector3();
@@ -632,7 +634,7 @@ for(let i=0;i<32;i++){
                 return;
             }
 
-            const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras);
+            const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras, buildingData);
             const toggleBotsBtn = document.getElementById("toggleBotsBtn");
             toggleBotsBtn.addEventListener("click", async () => {
                 if (toggleBotsBtn.getAttribute("aria-pressed") === "true") {
@@ -1868,7 +1870,8 @@ for(let i=0;i<32;i++){
                 poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02, salto.numeroPulos);
 
                 if (npcEnabled) updateNpc(dt, nowSec);
-                multiplayerTeste.atualizar(dt);
+                multiplayerTeste.atualizar(dt, playerRoot.position);
+                sombras.atualizar(playerRoot.position);
 
                 // ============================================================================
                 // 6.3 ATUALIZAÇÃO DA CÂMERA (INÉRCIA ROTACIONAL UE5 + MOTION BLUR + SPRING-ARM)

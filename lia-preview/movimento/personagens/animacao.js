@@ -17,11 +17,13 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
     let pulosAnteriores = 0;
     const previous = root.position.clone();
 
-    return function update(dt, speed, grounded, sprint, roll = null, braking = speed < .09, numeroPulos = 0) {
+    return function update(dt, speed, grounded, sprint, roll = null, braking = speed < .09, numeroPulos = 0, detalhes = null) {
         if (dt <= 0) return;
+        const usarIk = detalhes?.ik !== false;
+        const usarBalanco = detalhes?.balanco !== false;
         const distance = Math.hypot(root.position.x-previous.x, root.position.z-previous.z);
         previous.copyFrom(root.position);
-        const stairs = floor.nearSteps(root.position.x, root.position.z);
+        const stairs = usarIk && floor.nearSteps(root.position.x, root.position.z);
         const running = sprint > (state === 'run' ? .22 : .42);
         const marcha = running ? 'run' : 'walk';
         const novoPulo = !grounded && numeroPulos > pulosAnteriores;
@@ -77,10 +79,10 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
                 const altura = BABYLON.Scalar.Lerp(offsets[Math.floor(i)][1], offsets[Math.ceil(i)][1], i % 1);
                 hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, altura, mistura.peso);
             }
-        } else {
+        } else if (usarIk) {
             resolve(dt, grounded, phase, speed, braking,
                 state === 'walk' && !stairs ? Math.min(1,speed/1.2,elapsed*8) : 0);
         }
-        balanco(dt,speed,grounded,phase,state === 'roll');
+        if (usarBalanco) balanco(dt,speed,grounded,phase,state === 'roll');
     };
 }

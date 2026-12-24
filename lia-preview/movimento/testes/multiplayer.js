@@ -7,7 +7,55 @@ const patrulhas = [
     { x: .95, z: 4.1, raioX: .68, raioZ: 2.4, fase: .8, cores: { Blusa: '#edaf50', Calça: '#9a89ba' } },
 ];
 
-export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras) {
+const DISTANCIA_DETALHE = 18;
+const DISTANCIA_SOMBRA = 20;
+
+// Teste 2D rápido (segmento vs AABB) para detectar se um prédio bloqueia a linha de visão.
+function segmentoInterceptaCaixa(ax, az, bx, bz, b) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const minX = b.x - b.w * 0.5;
+    const maxX = b.x + b.w * 0.5;
+    const minZ = b.z - b.d * 0.5;
+    const maxZ = b.z + b.d * 0.5;
+    let tMin = 0;
+    let tMax = 1;
+
+    if (Math.abs(dx) < 1e-6) {
+        if (ax < minX || ax > maxX) return false;
+    } else {
+        let t1 = (minX - ax) / dx;
+        let t2 = (maxX - ax) / dx;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return false;
+    }
+
+    if (Math.abs(dz) < 1e-6) {
+        if (az < minZ || az > maxZ) return false;
+    } else {
+        let t1 = (minZ - az) / dz;
+        let t2 = (maxZ - az) / dz;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return false;
+    }
+    return tMax >= 0 && tMin <= 1;
+}
+
+function estaOcluido(ax, az, bx, bz, obstaculos) {
+    if (!obstaculos || !obstaculos.length) return false;
+    for (let i = 0; i < obstaculos.length; i++) {
+        const b = obstaculos[i];
+        if (b.height < 1.6) continue;
+        if (segmentoInterceptaCaixa(ax, az, bx, bz, b)) return true;
+    }
+    return false;
+}
+
+export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras, obstaculos = []) {
     let modelo;
     let carregando;
     const bots = [];
@@ -24,7 +72,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 const instancia = modelo.instantiateModelsToScene(undefined, false, { doNotInstantiate: true });
                 const root = new BABYLON.TransformNode('botTeste' + (indice + 1), scene);
                 for (const node of instancia.rootNodes) node.parent = root;
-                const bot = { instancia, root, rota, materiais: [], angulo: rota.fase, tempo: 0 };
+                const bot = { instancia, root, rota, materiais: [], angulo: rota.fase, tempo: 0, projetaSombra: true };
                 bots.push(bot);
 
                 const malhas = root.getChildMeshes();
@@ -69,7 +117,9 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
         root.rotation.y = Math.atan2(-Math.sin(angulo)*rota.raioX, Math.cos(angulo)*rota.raioZ);
     }
 
-    function atualizar(dt) {
+    const detalhesBot = { ik: true, balanco: true };
+
+    function atualizar(dt, referencia = null) {
         for (const bot of bots) {
             bot.tempo += dt;
             // Alternate walking and running with no pathfinding or networking.
@@ -78,7 +128,25 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
             const tangente = Math.hypot(Math.sin(bot.angulo)*bot.rota.raioX, Math.cos(bot.angulo)*bot.rota.raioZ);
             bot.angulo += dt*velocidade/tangente;
             posicionar(bot);
-            bot.posar(dt, velocidade, true, corrida);
+
+            let detalhesCompletos = true;
+            let deveProjetarSombra = true;
+            if (referencia) {
+                const dist = Math.hypot(bot.root.position.x - referencia.x, bot.root.position.z - referencia.z);
+                const ocluido = estaOcluido(referencia.x, referencia.z, bot.root.position.x, bot.root.position.z, obstaculos);
+                detalhesCompletos = dist <= DISTANCIA_DETALHE && !ocluido;
+                deveProjetarSombra = dist <= DISTANCIA_SOMBRA;
+            }
+
+            if (sombras && bot.malhas && bot.projetaSombra !== deveProjetarSombra) {
+                bot.projetaSombra = deveProjetarSombra;
+                if (deveProjetarSombra) sombras.registrar(bot.malhas, true);
+                else sombras.remover(bot.malhas);
+            }
+
+            detalhesBot.ik = detalhesCompletos;
+            detalhesBot.balanco = detalhesCompletos;
+            bot.posar(dt, velocidade, true, corrida, null, false, 0, detalhesBot);
         }
     }
 
