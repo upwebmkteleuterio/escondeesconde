@@ -2152,9 +2152,11 @@ function matte(hex){
                 camConfig.currentDistance = Math.min(allowedDist,
                     BABYLON.Scalar.Lerp(camConfig.currentDistance, targetDistance, -Math.expm1(-dt*distSpeed)));
 
-                // Leve respiração orgânica da lente (Handheld Camera Breathing)
-                camConfig.breathTimer += dt * 1.6;
-                const breathY = Math.sin(camConfig.breathTimer) * 0.018;
+                // Respiração orgânica da lente apenas em movimento (parado zera p/ evitar deslizamento sub-pixel no horizonte)
+                const velHorizCam = Math.hypot(playerState.velocityX, playerState.velocityZ);
+                const fatorResp = Math.min(1, velHorizCam / 1.4);
+                camConfig.breathTimer += dt * 1.6 * fatorResp;
+                const breathY = Math.sin(camConfig.breathTimer) * 0.018 * fatorResp;
 
                 camera.position.x = camConfig.smoothTarget.x + offsetDir.x * camConfig.currentDistance;
                 camera.position.y = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY);

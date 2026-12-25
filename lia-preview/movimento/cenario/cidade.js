@@ -87,36 +87,88 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     piso.freezeWorldMatrix();
     sombras?.registrar([piso], false);
 
-    // === 2. SINALIZAÇÃO VIÁRIA (Faixa amarela dupla na avenida central + tracejadas + faixas de pedestres nas ruas menores) ===
+    // === 2. SINALIZAÇÃO VIÁRIA COM TEXTURA MIPMAPPED (anti-aliasing por hardware: elimina 100% o picotado no horizonte!) ===
+    const maxAniso = Math.min(4, scene.getEngine().getCaps().maxAnisotropy || 1);
+
+    // Textura da faixa amarela dupla (fita larga de 0.72m com 2 faixas suaves + bordas transparentes)
+    const texAmarela = new BABYLON.DynamicTexture('cidade_faixa_amarela_tex', { width: 128, height: 8 }, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+    texAmarela.hasAlpha = true;
+    texAmarela.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE;
+    texAmarela.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+    texAmarela.anisotropicFilteringLevel = maxAniso;
+    {
+        const ctx = texAmarela.getContext();
+        ctx.clearRect(0, 0, 128, 8);
+        const desenharFaixaSuave = (x0, x1) => {
+            const g = ctx.createLinearGradient(x0 - 2, 0, x1 + 2, 0);
+            g.addColorStop(0.0, 'rgba(229, 180, 42, 0)');
+            g.addColorStop(0.12, 'rgba(229, 180, 42, 0.96)');
+            g.addColorStop(0.88, 'rgba(229, 180, 42, 0.96)');
+            g.addColorStop(1.0, 'rgba(229, 180, 42, 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(x0 - 2, 0, (x1 - x0) + 4, 8);
+        };
+        // Duas faixas de ~0.14m dentro de uma fita de 0.72m (centro transparente de ~0.13m)
+        desenharFaixaSuave(29, 53);
+        desenharFaixaSuave(75, 99);
+        texAmarela.update(true);
+    }
     const matAmarelo = new StandardMaterial('cidade_faixa_amarela', scene);
-    matAmarelo.diffuseColor = Color3.FromHexString('#e5b42a');
+    matAmarelo.diffuseTexture = texAmarela;
+    matAmarelo.useAlphaFromDiffuseTexture = true;
+    matAmarelo.diffuseColor = Color3.White();
     matAmarelo.specularColor = Color3.Black();
     matAmarelo.freeze();
+
+    // Textura suave mipmapped para traços brancos tracejados (evita picotado lateral/distante)
+    const texTracoBranco = new BABYLON.DynamicTexture('cidade_traco_branco_tex', { width: 64, height: 64 }, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+    texTracoBranco.hasAlpha = true;
+    texTracoBranco.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE;
+    texTracoBranco.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+    texTracoBranco.anisotropicFilteringLevel = maxAniso;
+    {
+        const ctx = texTracoBranco.getContext();
+        ctx.clearRect(0, 0, 64, 64);
+        const g = ctx.createLinearGradient(18, 0, 46, 0);
+        g.addColorStop(0.0, 'rgba(220, 225, 232, 0)');
+        g.addColorStop(0.18, 'rgba(220, 225, 232, 0.96)');
+        g.addColorStop(0.82, 'rgba(220, 225, 232, 0.96)');
+        g.addColorStop(1.0, 'rgba(220, 225, 232, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(18, 5, 28, 54);
+        texTracoBranco.update(true);
+    }
+    const matTracoBranco = new StandardMaterial('cidade_traco_branco', scene);
+    matTracoBranco.diffuseTexture = texTracoBranco;
+    matTracoBranco.useAlphaFromDiffuseTexture = true;
+    matTracoBranco.diffuseColor = Color3.White();
+    matTracoBranco.specularColor = Color3.Black();
+    matTracoBranco.freeze();
 
     const matBrancoViario = new StandardMaterial('cidade_faixa_branca', scene);
     matBrancoViario.diffuseColor = Color3.FromHexString('#dce1e8');
     matBrancoViario.specularColor = Color3.Black();
     matBrancoViario.freeze();
 
-    const pecasAmarelas = [];
+    const pecasTracos = [];
     const pecasBrancas = [];
 
-    // Avenida central larga (X = 0, largura 11m: de -5.5 a +5.5), mão dupla com faixa amarela dupla
+    // Avenida central larga (X = 0, largura 11m: de -5.5 a +5.5), mão dupla em 1 única fita mipmapped!
     const yMarca = 0.014;
-    for (const offset of [-0.14, 0.14]) {
-        const linha = MeshBuilder.CreateGround('av_amarela', { width: 0.14, height: 102 }, scene);
-        linha.position.set(offset, yMarca, 0);
-        pecasAmarelas.push(linha);
-    }
+    const malhaAmarela = MeshBuilder.CreateGround('CidadeFaixasAmarelas', { width: 0.72, height: 102 }, scene);
+    malhaAmarela.position.set(0, yMarca, 0);
+    malhaAmarela.material = matAmarelo;
+    malhaAmarela.isPickable = false;
+    malhaAmarela.receiveShadows = true;
+    malhaAmarela.freezeWorldMatrix();
 
     // Faixas brancas tracejadas separando as 2 faixas de cada sentido da avenida central
     for (const xFaixa of [-2.75, 2.75]) {
         for (let z = -48; z <= 48; z += 4.6) {
-            // Interrompe no meio dos cruzamentos principais
             if (Math.abs(z) < 3.4 || Math.abs(z - 22) < 3.4 || Math.abs(z + 22) < 3.4) continue;
-            const traco = MeshBuilder.CreateGround('av_traco', { width: 0.13, height: 2.1 }, scene);
+            const traco = MeshBuilder.CreateGround('av_traco', { width: 0.36, height: 2.45 }, scene);
             traco.position.set(xFaixa, yMarca, z);
-            pecasBrancas.push(traco);
+            pecasTracos.push(traco);
         }
     }
 
@@ -127,9 +179,10 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         for (const lado of [-1, 1]) {
             for (let x = 9.5; x <= 46; x += 4.2) {
                 if (Math.abs(x - 25.5) < 3.0) continue;
-                const traco = MeshBuilder.CreateGround('rua_traco', { width: 1.9, height: 0.11 }, scene);
+                const traco = MeshBuilder.CreateGround('rua_traco', { width: 0.32, height: 2.2 }, scene);
+                traco.rotation.y = Math.PI * 0.5;
                 traco.position.set(lado * x, yMarca, zRua);
-                pecasBrancas.push(traco);
+                pecasTracos.push(traco);
             }
 
             // FAIXA DE PEDESTRES cruzando a pista menor (X = ±6.75), simbolizando parada antes da avenida principal!
@@ -150,13 +203,13 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         }
     }
 
-    const malhaAmarela = Mesh.MergeMeshes(pecasAmarelas, true, true, undefined, false, false);
-    if (malhaAmarela) {
-        malhaAmarela.name = 'CidadeFaixasAmarelas';
-        malhaAmarela.material = matAmarelo;
-        malhaAmarela.isPickable = false;
-        malhaAmarela.receiveShadows = true;
-        malhaAmarela.freezeWorldMatrix();
+    const malhaTracos = Mesh.MergeMeshes(pecasTracos, true, true, undefined, false, false);
+    if (malhaTracos) {
+        malhaTracos.name = 'CidadeTracosBrancos';
+        malhaTracos.material = matTracoBranco;
+        malhaTracos.isPickable = false;
+        malhaTracos.receiveShadows = true;
+        malhaTracos.freezeWorldMatrix();
     }
 
     const malhaBranca = Mesh.MergeMeshes(pecasBrancas, true, true, undefined, false, false);
