@@ -88,7 +88,8 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     sombras?.registrar([piso], false);
 
     // === 2. SINALIZAÇÃO VIÁRIA COM TEXTURA MIPMAPPED (anti-aliasing por hardware: elimina 100% o picotado no horizonte!) ===
-    const maxAniso = Math.min(4, scene.getEngine().getCaps().maxAnisotropy || 1);
+    // AF 2x + receiveShadows = false nas fitas transparentes evita overdraw de sombra na GPU do celular
+    const maxAniso = Math.min(2, scene.getEngine().getCaps().maxAnisotropy || 1);
 
     // Textura da faixa amarela dupla (fita larga de 0.72m com 2 faixas suaves + bordas transparentes)
     const texAmarela = new BABYLON.DynamicTexture('cidade_faixa_amarela_tex', { width: 128, height: 8 }, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
@@ -159,7 +160,8 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     malhaAmarela.position.set(0, yMarca, 0);
     malhaAmarela.material = matAmarelo;
     malhaAmarela.isPickable = false;
-    malhaAmarela.receiveShadows = true;
+    malhaAmarela.receiveShadows = false;
+    malhaAmarela.doNotSyncBoundingInfo = true;
     malhaAmarela.freezeWorldMatrix();
 
     // Faixas brancas tracejadas separando as 2 faixas de cada sentido da avenida central
@@ -208,7 +210,8 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         malhaTracos.name = 'CidadeTracosBrancos';
         malhaTracos.material = matTracoBranco;
         malhaTracos.isPickable = false;
-        malhaTracos.receiveShadows = true;
+        malhaTracos.receiveShadows = false;
+        malhaTracos.doNotSyncBoundingInfo = true;
         malhaTracos.freezeWorldMatrix();
     }
 
