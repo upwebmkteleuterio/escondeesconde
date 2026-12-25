@@ -1,0 +1,350 @@
+// Módulo global reutilizável de Atmosfera Leve para Mobile:
+// 1. Céu em Degradê Multi-Camadas + Névoa Direcional (2 tons de azul no lado oposto ao sol + 2 tons de dourado no lado do sol)
+// 2. Dados de Color Grading Cinematográfico (sombras frias + luzes douradas + véu solar) para o pós-processamento existente (custo ~0)
+// 3. Partículas leves de Poeira / Pólen flutuando no ar ao redor do jogador (1 único draw call com InstancedMesh)
+
+export const PRESETS_ATMOSFERA = Object.freeze({
+    diaSuave: {
+        nome: 'Dia Suave',
+        // 2 tons de azul (zênite profundo + horizonte azul-claro)
+        azulTopo: '#3d79c9',
+        azulHorizonte: '#7bb5e8',
+        // 2 tons de dourado (champanhe suave + dourado solar)
+        douradoSuave: '#f0cf92',
+        douradoIntenso: '#ffbb5c',
+        // Color grading (sombras azuladas sutis, luzes douradas sutis)
+        sombraCor: [0.88, 0.94, 1.06],
+        luzCor: [1.06, 1.01, 0.91],
+        poeiraCor: '#fff3cf',
+        nevoaForca: 0.45,
+        gradingForca: 0.35,
+        poeiraForca: 0.55,
+    },
+    porDoSol: {
+        nome: 'Dourado',
+        // Referência 1: Pôr do sol dourado quente
+        azulTopo: '#3c5d99',
+        azulHorizonte: '#7a87b8',
+        douradoSuave: '#f2b166',
+        douradoIntenso: '#ff8e36',
+        sombraCor: [0.84, 0.88, 1.08],
+        luzCor: [1.14, 0.99, 0.82],
+        poeiraCor: '#ffd98a',
+        nevoaForca: 0.62,
+        gradingForca: 0.60,
+        poeiraForca: 0.72,
+    },
+    floresta: {
+        nome: 'Azul/Laranja',
+        // Referência 2: Contraste atmosférico azul-petróleo à esquerda + laranja quente à direita
+        azulTopo: '#1f4e78',
+        azulHorizonte: '#4ea3c4',
+        douradoSuave: '#f5a962',
+        douradoIntenso: '#ff7e38',
+        sombraCor: [0.78, 0.95, 1.12],
+        luzCor: [1.14, 0.97, 0.84],
+        poeiraCor: '#ffe5a8',
+        nevoaForca: 0.68,
+        gradingForca: 0.65,
+        poeiraForca: 0.75,
+    },
+});
+
+function registrarShaderCeuAtmosferico() {
+    if (BABYLON.Effect.ShadersStore['atmoSkyVertexShader']) return;
+
+    BABYLON.Effect.ShadersStore['atmoSkyVertexShader'] = `
+        precision highp float;
+        attribute vec3 position;
+        uniform mat4 worldViewProjection;
+        varying vec3 vDir;
+        void main(void) {
+            vDir = normalize(position);
+            gl_Position = worldViewProjection * vec4(position, 1.0);
+        }
+    `;
+
+    // Céu em degradê de 4 camadas: 2 tons de azul (topo + horizonte frio) + 2 tons de dourado (halo largo + brilho solar)
+    BABYLON.Effect.ShadersStore['atmoSkyFragmentShader'] = `
+        precision mediump float;
+        varying vec3 vDir;
+        uniform vec3 sunDir;
+        uniform vec3 azulTopo;
+        uniform vec3 azulHorizonte;
+        uniform vec3 douradoSuave;
+        uniform vec3 douradoIntenso;
+
+        void main(void) {
+            vec3 dir = normalize(vDir);
+            float h = clamp(dir.y, 0.0, 1.0);
+
+            // Camada 1 & 2: Degradê vertical dos 2 tons de azul
+            vec3 baseAzul = mix(azulHorizonte, azulTopo, pow(h, 0.58));
+
+            // Alinhamento horizontal/angular com o Sol (0 = lado oposto, 1 = direção do Sol)
+            float solDot = clamp(dot(dir, normalize(sunDir)), -1.0, 1.0);
+            float ladoSol = smoothstep(-0.20, 0.82, solDot);
+            float bandaHorizonte = pow(1.0 - h, 1.75);
+
+            // Camada 3: Dourado suave espalhado no horizonte voltado para o Sol
+            vec3 cor = mix(baseAzul, douradoSuave, ladoSol * bandaHorizonte * 0.88);
+
+            // Camada 4: Dourado intenso (Mie scattering) concentrado ao redor do Sol
+            float brilhoSol = pow(max(0.0, solDot), 4.5) * (0.35 + 0.65 * bandaHorizonte);
+            cor = mix(cor, douradoIntenso, clamp(brilhoSol * 0.92, 0.0, 0.92));
+
+            gl_FragColor = vec4(cor, 1.0);
+        }
+    `;
+}
+
+function criarTexturaPoeira(scene) {
+    const tex = new BABYLON.DynamicTexture('atmo_poeira_tex', 64, scene, true);
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, 64, 64);
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+    g.addColorStop(0.4, 'rgba(255, 248, 225, 0.45)');
+    g.addColorStop(1.0, 'rgba(255, 240, 200, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    tex.hasAlpha = true;
+    tex.update(true);
+    return tex;
+}
+
+export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
+    const { MeshBuilder, ShaderMaterial, StandardMaterial, Color3, Vector3, Mesh } = BABYLON;
+
+    registrarShaderCeuAtmosferico();
+
+    const estado = {
+        ativo: true,             // Toggle geral (liga/desliga as 3 técnicas juntas p/ comparação)
+        preset: 'diaSuave',      // 'diaSuave' | 'porDoSol' | 'floresta'
+        nevoaAtiva: true,        // Técnica 1: Céu multi-camadas + Névoa direcional
+        nevoaForca: 0.45,        // 0..1
+        gradingAtivo: true,      // Técnica 2: Color Grading cinematográfico + véu solar
+        gradingForca: 0.35,      // 0..1
+        poeiraAtiva: true,       // Técnica 3: Partículas de poeira/pólen no ar
+        poeiraForca: 0.55,       // 0..1
+    };
+
+    const fogPadraoDia = {
+        color: scene.fogColor.clone(),
+        density: scene.fogDensity,
+    };
+
+    // Direção visível do Sol (mesmo azimute da luz solar + elevação ~25°, alinhado com clima.js)
+    const dirLuzOposta = dirLight.direction.normalizeToNew().scale(-1);
+    const azimute = Math.atan2(dirLuzOposta.z, dirLuzOposta.x);
+    const elev = 25 * Math.PI / 180;
+    const sunDir = new Vector3(
+        Math.cos(elev) * Math.cos(azimute),
+        Math.sin(elev),
+        Math.cos(elev) * Math.sin(azimute)
+    ).normalize();
+
+    // === 1. CÉU EM DEGRADÊ 4-CAMADAS (1 esfera super leve no infinito) ===
+    const skyMat = new ShaderMaterial('mat_atmo_sky', scene, {
+        vertex: 'atmoSky',
+        fragment: 'atmoSky',
+    }, {
+        attributes: ['position'],
+        uniforms: ['worldViewProjection', 'sunDir', 'azulTopo', 'azulHorizonte', 'douradoSuave', 'douradoIntenso'],
+        needAlphaBlending: false,
+    });
+    skyMat.backFaceCulling = false;
+    skyMat.disableDepthWrite = true;
+    skyMat.fogEnabled = false;
+
+    const skyDome = MeshBuilder.CreateSphere('AbobadaAtmosfera', {
+        diameter: 240,
+        segments: 14,
+        sideOrientation: Mesh.BACKSIDE,
+    }, scene);
+    skyDome.material = skyMat;
+    skyDome.isPickable = false;
+    skyDome.infiniteDistance = true;
+    skyDome.alwaysSelectAsActiveMesh = true;
+    skyDome.renderingGroupId = 0;
+
+    // Cores pré-alocadas (zero GC no loop)
+    const cAzulTopo = new Color3();
+    const cAzulHoriz = new Color3();
+    const cDouradoSuave = new Color3();
+    const cDouradoIntenso = new Color3();
+    const cFogAtual = new Color3();
+    const camForward = new Vector3();
+
+    // === 3. PARTÍCULAS DE POEIRA / PÓLEN NO AR (1 único draw call com InstancedMesh) ===
+    const poeiraTex = criarTexturaPoeira(scene);
+    const poeiraMat = new StandardMaterial('mat_atmo_poeira', scene);
+    poeiraMat.diffuseTexture = poeiraTex;
+    poeiraMat.emissiveTexture = poeiraTex;
+    poeiraMat.emissiveColor = Color3.FromHexString('#fff3cf');
+    poeiraMat.useAlphaFromDiffuseTexture = true;
+    poeiraMat.disableLighting = true;
+    poeiraMat.fogEnabled = false;
+    poeiraMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    poeiraMat.alpha = 0.42;
+
+    const mestrePoeira = MeshBuilder.CreatePlane('AtmoPoeiraMestre', { size: 0.085 }, scene);
+    mestrePoeira.material = poeiraMat;
+    mestrePoeira.isVisible = false;
+    mestrePoeira.isPickable = false;
+    mestrePoeira.receiveShadows = false;
+    mestrePoeira.billboardMode = Mesh.BILLBOARDMODE_ALL;
+
+    const totalPoeira = 26;
+    const areaXZ = 14.0;
+    const meiaAreaXZ = areaXZ * 0.5;
+    const alturaMax = 4.4;
+    const particulas = [];
+    let seed = 7331;
+    const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+    };
+
+    for (let i = 0; i < totalPoeira; i++) {
+        const inst = mestrePoeira.createInstance(`atmo_p_${i}`);
+        inst.isPickable = false;
+        inst.receiveShadows = false;
+        inst.alwaysSelectAsActiveMesh = true;
+        inst.billboardMode = Mesh.BILLBOARDMODE_ALL;
+        const esc = 0.55 + rand() * 0.95;
+        inst.scaling.set(esc, esc, esc);
+        particulas.push({
+            mesh: inst,
+            ox: (rand() - 0.5) * areaXZ,
+            oy: 0.35 + rand() * (alturaMax - 0.45),
+            oz: (rand() - 0.5) * areaXZ,
+            velY: 0.08 + rand() * 0.14,
+            velX: (rand() - 0.5) * 0.22,
+            velZ: (rand() - 0.5) * 0.22,
+            fase: rand() * Math.PI * 2,
+        });
+    }
+
+    let tempo = 0;
+    let alinhamentoSolAtual = 0.5;
+
+    function sincronizarPaleta() {
+        const p = PRESETS_ATMOSFERA[estado.preset] || PRESETS_ATMOSFERA.diaSuave;
+        cAzulTopo.copyFrom(Color3.FromHexString(p.azulTopo));
+        cAzulHoriz.copyFrom(Color3.FromHexString(p.azulHorizonte));
+        cDouradoSuave.copyFrom(Color3.FromHexString(p.douradoSuave));
+        cDouradoIntenso.copyFrom(Color3.FromHexString(p.douradoIntenso));
+
+        skyMat.setVector3('sunDir', sunDir);
+        skyMat.setColor3('azulTopo', cAzulTopo);
+        skyMat.setColor3('azulHorizonte', cAzulHoriz);
+        skyMat.setColor3('douradoSuave', cDouradoSuave);
+        skyMat.setColor3('douradoIntenso', cDouradoIntenso);
+
+        poeiraMat.emissiveColor.copyFrom(Color3.FromHexString(p.poeiraCor));
+    }
+
+    function aplicarPreset(nomePreset) {
+        const p = PRESETS_ATMOSFERA[nomePreset];
+        if (!p) return;
+        estado.preset = nomePreset;
+        estado.nevoaForca = p.nevoaForca;
+        estado.gradingForca = p.gradingForca;
+        estado.poeiraForca = p.poeiraForca;
+        sincronizarPaleta();
+    }
+
+    sincronizarPaleta();
+
+    function wrapCoord(v, centro, faixa, metade) {
+        let d = v - centro;
+        if (d > metade) d -= faixa * Math.ceil((d - metade) / faixa);
+        else if (d < -metade) d += faixa * Math.ceil((-metade - d) / faixa);
+        return centro + d;
+    }
+
+    function atualizar(dt, posJogador, ehNoite) {
+        tempo += dt;
+
+        // Calcula alinhamento da câmera com o Sol (0 = oposto ao Sol, 1 = olhando para o Sol)
+        camera.getDirectionToRef(Vector3.Forward(), camForward);
+        const dotSol = Vector3.Dot(camForward, sunDir);
+        alinhamentoSolAtual = Math.max(0, Math.min(1, dotSol * 0.5 + 0.5));
+
+        const ceuAtivo = estado.ativo && estado.nevoaAtiva && !ehNoite;
+        skyDome.setEnabled(ceuAtivo);
+
+        // Atualiza névoa direcional de 4 camadas (apenas no modo Dia; Noite mantém sua própria penumbra!)
+        if (!ehNoite) {
+            if (ceuAtivo) {
+                const t = alinhamentoSolAtual;
+                if (t < 0.35) {
+                    Color3.LerpToRef(cAzulTopo, cAzulHoriz, t / 0.35, cFogAtual);
+                } else if (t < 0.72) {
+                    Color3.LerpToRef(cAzulHoriz, cDouradoSuave, (t - 0.35) / 0.37, cFogAtual);
+                } else {
+                    Color3.LerpToRef(cDouradoSuave, cDouradoIntenso, (t - 0.72) / 0.28, cFogAtual);
+                }
+                scene.fogColor.copyFrom(cFogAtual);
+                scene.fogDensity = estado.nevoaForca * 0.0115;
+            } else {
+                scene.fogColor.copyFrom(fogPadraoDia.color);
+                scene.fogDensity = estado.ativo ? 0 : fogPadraoDia.density;
+            }
+        }
+
+        // Atualiza partículas leves de poeira/pólen ao redor do jogador
+        const mostrarPoeira = estado.ativo && estado.poeiraAtiva && estado.poeiraForca > 0.01;
+        poeiraMat.alpha = (ehNoite ? 0.24 : 0.62) * estado.poeiraForca;
+
+        for (let i = 0; i < particulas.length; i++) {
+            const p = particulas[i];
+            if (!mostrarPoeira) {
+                if (p.mesh.isEnabled()) p.mesh.setEnabled(false);
+                continue;
+            }
+            if (!p.mesh.isEnabled()) p.mesh.setEnabled(true);
+
+            p.ox += (p.velX + Math.sin(tempo * 0.85 + p.fase) * 0.14) * dt;
+            p.oz += (p.velZ + Math.cos(tempo * 0.75 + p.fase) * 0.14) * dt;
+            p.oy += p.velY * dt;
+            if (p.oy > alturaMax) p.oy = 0.25;
+
+            p.ox = wrapCoord(p.ox, posJogador.x, areaXZ, meiaAreaXZ);
+            p.oz = wrapCoord(p.oz, posJogador.z, areaXZ, meiaAreaXZ);
+
+            p.mesh.position.set(p.ox, posJogador.y + p.oy, p.oz);
+        }
+    }
+
+    function obterPosProcesso(ehNoite) {
+        if (!estado.ativo || !estado.gradingAtivo || estado.gradingForca <= 0.005 || ehNoite) {
+            return {
+                forca: 0,
+                sombraCor: [1, 1, 1],
+                luzCor: [1, 1, 1],
+                veuSolar: 0,
+                corVeu: [1, 0.85, 0.6],
+            };
+        }
+        const p = PRESETS_ATMOSFERA[estado.preset] || PRESETS_ATMOSFERA.diaSuave;
+        // Véu suave dourado quando olha na direção do Sol (efeito "ar iluminado" sem pesar no celular)
+        const veu = Math.pow(alinhamentoSolAtual, 2.2) * estado.gradingForca * 0.28;
+        return {
+            forca: estado.gradingForca,
+            sombraCor: p.sombraCor,
+            luzCor: p.luzCor,
+            veuSolar: veu,
+            corVeu: [cDouradoIntenso.r, cDouradoIntenso.g, cDouradoIntenso.b],
+        };
+    }
+
+    return {
+        estado,
+        aplicarPreset,
+        sincronizarPaleta,
+        atualizar,
+        obterPosProcesso,
+    };
+}

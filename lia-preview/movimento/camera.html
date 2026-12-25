@@ -200,6 +200,10 @@
                     <span id="skyBtnIcon">☀️</span>
                     <span id="skyBtnLabel">Céu</span>
                 </button>
+                <button id="toggleAtmoPanelBtn" type="button" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 active:scale-95 transition flex items-center gap-1">
+                    <span>✨</span>
+                    <span id="atmoBtnLabel">Atmosfera</span>
+                </button>
                 <button id="toggleDayShadowsBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Sombras: ligadas</button>
                 <button id="toggleMotionBlurBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Blur: ligado</button>
                 <button id="toggleRunPanelBtn" class="glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200">Corrida</button>
@@ -275,6 +279,76 @@
                             <span id="alleyRangeLabel" class="font-mono text-sky-300">3.6m</span>
                         </div>
                         <input id="alleyRangeSlider" type="range" min="1.2" max="7.0" step="0.2" value="3.6">
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAINEL DE ATMOSFERA (CÉU/NÉVOA DIRECIONAL 4-CAMADAS, COLOR GRADING E POEIRA NO AR) -->
+            <div id="atmoSettingsPanel" class="glass-hud scrollable-menu rounded-2xl p-3 w-64 sm:w-72 space-y-2.5 hidden">
+                <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">✨ Atmosfera &amp; Ar</span>
+                    <button id="toggleAtmoMasterBtn" type="button" aria-pressed="true" class="px-2.5 py-0.5 rounded-lg bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-[10px] font-bold">
+                        ATIVO
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1 text-[10px]">
+                    <button type="button" data-atmo-preset="diaSuave" class="atmo-preset-btn py-1.5 rounded-xl bg-cyan-500/30 border border-cyan-400/60 text-white font-semibold">
+                        ☀️ Dia Suave
+                    </button>
+                    <button type="button" data-atmo-preset="porDoSol" class="atmo-preset-btn py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium">
+                        🌅 Dourado
+                    </button>
+                    <button type="button" data-atmo-preset="floresta" class="atmo-preset-btn py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium">
+                        🌲 Azul/Lar.
+                    </button>
+                </div>
+
+                <div class="border-t border-white/10 pt-2 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] text-slate-200">🌫️ Céu + Névoa Direcional</span>
+                        <button id="toggleAtmoFogBtn" type="button" aria-pressed="true" class="px-2 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold">
+                            ATIVO
+                        </button>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-300">Intensidade da Névoa</span>
+                            <span id="atmoFogLabel" class="font-mono text-cyan-300">45%</span>
+                        </div>
+                        <input id="atmoFogSlider" type="range" min="0" max="100" step="5" value="45">
+                    </div>
+                </div>
+
+                <div class="border-t border-white/10 pt-2 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] text-slate-200">🎨 Color Grading (Filtro)</span>
+                        <button id="toggleAtmoGradeBtn" type="button" aria-pressed="true" class="px-2 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold">
+                            ATIVO
+                        </button>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-300">Força do Filtro</span>
+                            <span id="atmoGradeLabel" class="font-mono text-amber-300">35%</span>
+                        </div>
+                        <input id="atmoGradeSlider" type="range" min="0" max="100" step="5" value="35">
+                    </div>
+                </div>
+
+                <div class="border-t border-white/10 pt-2 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] text-slate-200">✨ Poeira / Pólen no Ar</span>
+                        <button id="toggleAtmoDustBtn" type="button" aria-pressed="true" class="px-2 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold">
+                            ATIVO
+                        </button>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-300">Brilho das Partículas</span>
+                            <span id="atmoDustLabel" class="font-mono text-amber-200">55%</span>
+                        </div>
+                        <input id="atmoDustSlider" type="range" min="0" max="100" step="5" value="55">
                     </div>
                 </div>
             </div>
@@ -566,6 +640,7 @@
         import { criarAsfalto } from './cenario/asfalto.js';
         import { criarPrediosPlayground } from './cenario/predios.js';
         import { criarSistemaClima } from './cenario/clima.js';
+        import { criarSistemaAtmosfera } from './cenario/atmosfera.js';
         import { criarSistemaEscuridao } from './cenario/escuridao.js';
         import { criarSistemaPostes } from './cenario/postes.js';
         import { criarFaseCidade } from './cenario/cidade.js';
@@ -1102,6 +1177,7 @@ function matte(hex){
             // Personagem, Desfoque de Giro Rápido (Whip-Pan) e Spring-Arm Anti-Colisão!
             // ============================================================================
             const camera = new BABYLON.FreeCamera("SpringArmCam", new BABYLON.Vector3(0, 3, -10), scene);
+            const atmosfera = criarSistemaAtmosfera(scene, { dirLight, camera });
             camera.minZ = 0.15;
             const camLensSlider = document.getElementById("camLensSlider");
             const camTiltSlider = document.getElementById("camTiltSlider");
@@ -1158,9 +1234,27 @@ function matte(hex){
                 uniform float nightDesat;      // Dessaturação noturna (visão escotópica)
                 uniform float nightVignette;   // Penumbra / vinheta noturna + beco
                 uniform float nightGrade;      // Tom frio e contraste noturno
+                uniform float atmoStrength;    // Força do Color Grading atmosférico (0 = desligado)
+                uniform vec3 atmoShadowTint;   // Tom das sombras (ex: azul/petróleo suave)
+                uniform vec3 atmoHighlightTint;// Tom das luzes altas (ex: dourado/laranja suave)
+                uniform float atmoSunVeil;     // Véu atmosférico suave quando olha para o Sol
+                uniform vec3 atmoVeilColor;    // Cor dourada do véu solar
 
                 float randGrain(vec2 co) {
                     return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+                }
+
+                vec3 aplicarAtmosfera(vec3 col, vec2 uv) {
+                    if (atmoStrength > 0.001) {
+                        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+                        vec3 tint = mix(atmoShadowTint, atmoHighlightTint, smoothstep(0.15, 0.85, luma));
+                        col = mix(col, col * tint, atmoStrength * 0.75);
+                        if (atmoSunVeil > 0.001) {
+                            float altMask = smoothstep(0.05, 0.92, uv.y);
+                            col = mix(col, col + atmoVeilColor * 0.42, atmoSunVeil * altMask);
+                        }
+                    }
+                    return col;
                 }
 
                 vec3 aplicarClimaNoturno(vec3 col, vec2 uv) {
@@ -1230,6 +1324,7 @@ function matte(hex){
                         vec4 cleanCol = texture2D(textureSampler, clamp(baseUV, vec2(0.002), vec2(0.998)));
                         // Leve brilho ciano-acústico na crista da onda de distorção sonora no chão/ar
                         cleanCol.rgb += vec3(0.08, 0.22, 0.32) * acousticHighlight * 0.35;
+                        cleanCol.rgb = aplicarAtmosfera(cleanCol.rgb, baseUV);
                         cleanCol.rgb = aplicarClimaNoturno(cleanCol.rgb, baseUV);
                         gl_FragColor = cleanCol;
                         return;
@@ -1283,6 +1378,7 @@ function matte(hex){
                         finalColor.r *= (1.0 + 0.04 * chromaStrength);
                     }
 
+                    finalColor.rgb = aplicarAtmosfera(finalColor.rgb, baseUV);
                     finalColor.rgb = aplicarClimaNoturno(finalColor.rgb, baseUV);
                     gl_FragColor = finalColor;
                 }
@@ -1299,7 +1395,7 @@ function matte(hex){
             const ue5PostProcess = new BABYLON.PostProcess(
                 "ue5CineBlur",
                 "ue5CineBlur",
-                ["blurVector", "defocusAmount", "chromaStrength", "filterMode", "timeSec", "playerScreenPos", "soundScreenPos", "soundPower", "nightDesat", "nightVignette", "nightGrade"],
+                ["blurVector", "defocusAmount", "chromaStrength", "filterMode", "timeSec", "playerScreenPos", "soundScreenPos", "soundPower", "nightDesat", "nightVignette", "nightGrade", "atmoStrength", "atmoShadowTint", "atmoHighlightTint", "atmoSunVeil", "atmoVeilColor"],
                 null,
                 1.0,
                 camera,
@@ -1314,8 +1410,9 @@ function matte(hex){
             function atualizarPosProcesso() {
                 const ehNoite = clima.modo === 'noite';
                 const gradeClima = clima.obterPosProcesso();
+                const gradeAtmo = atmosfera.obterPosProcesso(ehNoite);
                 const vinhetaTotal = Math.min(0.85, gradeClima.vinheta + escuridao.obterVinhetaBeco(ehNoite));
-                const precisaDeCine = motionBlurAtivo || camConfig.filterMode >= 3 || camConfig.soundDistortPower > .001 || gradeClima.desat > .001 || vinhetaTotal > .001;
+                const precisaDeCine = motionBlurAtivo || camConfig.filterMode >= 3 || camConfig.soundDistortPower > .001 || gradeClima.desat > .001 || vinhetaTotal > .001 || gradeAtmo.forca > .001;
                 if (cineAtivo === precisaDeCine) return;
                 if (precisaDeCine) camera.attachPostProcess(ue5PostProcess,0);
                 else camera.detachPostProcess(ue5PostProcess);
@@ -1324,6 +1421,7 @@ function matte(hex){
             ue5PostProcess.onApply = (effect) => {
                 const ehNoite = clima.modo === 'noite';
                 const gradeClima = clima.obterPosProcesso();
+                const gradeAtmo = atmosfera.obterPosProcesso(ehNoite);
                 const vinhetaTotal = Math.min(0.85, gradeClima.vinheta + escuridao.obterVinhetaBeco(ehNoite));
                 effect.setFloat2("blurVector", motionBlurAtivo ? camConfig.currentBlurVelX : 0, motionBlurAtivo ? camConfig.currentBlurVelY : 0);
                 effect.setFloat("defocusAmount", motionBlurAtivo ? camConfig.whipPanFocusLoss : 0);
@@ -1339,6 +1437,11 @@ function matte(hex){
                 effect.setFloat("nightDesat", gradeClima.desat);
                 effect.setFloat("nightVignette", vinhetaTotal);
                 effect.setFloat("nightGrade", gradeClima.tomNoturno);
+                effect.setFloat("atmoStrength", gradeAtmo.forca);
+                effect.setFloat3("atmoShadowTint", gradeAtmo.sombraCor[0], gradeAtmo.sombraCor[1], gradeAtmo.sombraCor[2]);
+                effect.setFloat3("atmoHighlightTint", gradeAtmo.luzCor[0], gradeAtmo.luzCor[1], gradeAtmo.luzCor[2]);
+                effect.setFloat("atmoSunVeil", gradeAtmo.veuSolar);
+                effect.setFloat3("atmoVeilColor", gradeAtmo.corVeu[0], gradeAtmo.corVeu[1], gradeAtmo.corVeu[2]);
             };
 
             const playerState = {
@@ -2057,6 +2160,7 @@ function matte(hex){
 
                 const ehNoite = clima.modo === 'noite';
                 postes.atualizar(playerRoot.position, ehNoite);
+                atmosfera.atualizar(dt, playerRoot.position, ehNoite);
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
                 atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded, floorHeight);
                 if (npcEnabled) updateNpc(dt, nowSec);
@@ -2207,12 +2311,84 @@ function matte(hex){
             const npcSettingsPanel = document.getElementById("npcSettingsPanel");
             const hearingSettingsPanel = document.getElementById("hearingSettingsPanel");
             const skySettingsPanel = document.getElementById("skySettingsPanel");
+            const atmoSettingsPanel = document.getElementById("atmoSettingsPanel");
 
             function closeAllPanelsExcept(keepPanel) {
-                [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel].forEach((p) => {
+                [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel, atmoSettingsPanel].forEach((p) => {
                     if (p && p !== keepPanel) p.classList.add("hidden");
                 });
             }
+
+            // Controles do Painel de Atmosfera (Céu/Névoa Direcional 4-camadas, Color Grading e Poeira no Ar)
+            const atmoBtnLabel = document.getElementById("atmoBtnLabel");
+            const toggleAtmoMasterBtn = document.getElementById("toggleAtmoMasterBtn");
+            const toggleAtmoFogBtn = document.getElementById("toggleAtmoFogBtn");
+            const atmoFogSlider = document.getElementById("atmoFogSlider");
+            const atmoFogLabel = document.getElementById("atmoFogLabel");
+            const toggleAtmoGradeBtn = document.getElementById("toggleAtmoGradeBtn");
+            const atmoGradeSlider = document.getElementById("atmoGradeSlider");
+            const atmoGradeLabel = document.getElementById("atmoGradeLabel");
+            const toggleAtmoDustBtn = document.getElementById("toggleAtmoDustBtn");
+            const atmoDustSlider = document.getElementById("atmoDustSlider");
+            const atmoDustLabel = document.getElementById("atmoDustLabel");
+            const atmoPresetBtns = Array.from(document.querySelectorAll(".atmo-preset-btn"));
+
+            function estilizarToggleAtmo(btn, ligado) {
+                btn.setAttribute("aria-pressed", String(ligado));
+                btn.textContent = ligado ? "ATIVO" : "OFF";
+                btn.className = ligado
+                    ? "px-2 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold"
+                    : "px-2 py-0.5 rounded-lg bg-slate-800/70 border border-white/10 text-slate-400 text-[10px] font-semibold";
+            }
+
+            function atualizarUIAtmosfera() {
+                const e = atmosfera.estado;
+                atmoBtnLabel.textContent = e.ativo ? "Atmosfera" : "Atmo: OFF";
+                toggleAtmoMasterBtn.setAttribute("aria-pressed", String(e.ativo));
+                toggleAtmoMasterBtn.textContent = e.ativo ? "ATIVO" : "DESLIGADO";
+                toggleAtmoMasterBtn.className = e.ativo
+                    ? "px-2.5 py-0.5 rounded-lg bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-[10px] font-bold"
+                    : "px-2.5 py-0.5 rounded-lg bg-slate-800/70 border border-white/10 text-slate-400 text-[10px] font-bold";
+
+                atmoPresetBtns.forEach((b) => {
+                    const ativo = b.dataset.atmoPreset === e.preset;
+                    b.className = ativo
+                        ? "atmo-preset-btn py-1.5 rounded-xl bg-cyan-500/30 border border-cyan-400/60 text-white font-semibold"
+                        : "atmo-preset-btn py-1.5 rounded-xl bg-slate-800/70 border border-white/10 text-slate-300 font-medium";
+                });
+
+                estilizarToggleAtmo(toggleAtmoFogBtn, e.nevoaAtiva);
+                estilizarToggleAtmo(toggleAtmoGradeBtn, e.gradingAtivo);
+                estilizarToggleAtmo(toggleAtmoDustBtn, e.poeiraAtiva);
+
+                atmoFogSlider.value = Math.round(e.nevoaForca * 100);
+                atmoFogLabel.textContent = `${Math.round(e.nevoaForca * 100)}%`;
+                atmoGradeSlider.value = Math.round(e.gradingForca * 100);
+                atmoGradeLabel.textContent = `${Math.round(e.gradingForca * 100)}%`;
+                atmoDustSlider.value = Math.round(e.poeiraForca * 100);
+                atmoDustLabel.textContent = `${Math.round(e.poeiraForca * 100)}%`;
+            }
+
+            document.getElementById("toggleAtmoPanelBtn").addEventListener("click", () => {
+                const willOpen = atmoSettingsPanel.classList.contains("hidden");
+                atmoSettingsPanel.classList.toggle("hidden");
+                if (willOpen) closeAllPanelsExcept(atmoSettingsPanel);
+            });
+            toggleAtmoMasterBtn.addEventListener("click", () => { atmosfera.estado.ativo = !atmosfera.estado.ativo; atualizarUIAtmosfera(); });
+            toggleAtmoFogBtn.addEventListener("click", () => { atmosfera.estado.nevoaAtiva = !atmosfera.estado.nevoaAtiva; atualizarUIAtmosfera(); });
+            toggleAtmoGradeBtn.addEventListener("click", () => { atmosfera.estado.gradingAtivo = !atmosfera.estado.gradingAtivo; atualizarUIAtmosfera(); });
+            toggleAtmoDustBtn.addEventListener("click", () => { atmosfera.estado.poeiraAtiva = !atmosfera.estado.poeiraAtiva; atualizarUIAtmosfera(); });
+            atmoFogSlider.addEventListener("input", () => { atmosfera.estado.nevoaForca = atmoFogSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            atmoGradeSlider.addEventListener("input", () => { atmosfera.estado.gradingForca = atmoGradeSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            atmoDustSlider.addEventListener("input", () => { atmosfera.estado.poeiraForca = atmoDustSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            atmoPresetBtns.forEach((b) => {
+                b.addEventListener("click", () => {
+                    atmosfera.estado.ativo = true;
+                    atmosfera.aplicarPreset(b.dataset.atmoPreset);
+                    atualizarUIAtmosfera();
+                });
+            });
+            atualizarUIAtmosfera();
 
             // Controles do Painel de Céu (Dia/Noite, Lens Flare e Escurecimento Real em Becos)
             const skyBtnIcon = document.getElementById("skyBtnIcon");
@@ -2282,14 +2458,14 @@ function matte(hex){
 
             // Fechar automaticamente qualquer menu aberto ao clicar/tocar fora dele!
             window.addEventListener("pointerdown", (e) => {
-                const openPanels = [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel].filter(
+                const openPanels = [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel, atmoSettingsPanel].filter(
                     (p) => p && !p.classList.contains("hidden")
                 );
                 if (openPanels.length === 0) return;
 
                 // Se o toque foi dentro de um dos painéis ou nos botões que abrem os painéis, mantém o comportamento do botão
-                const clickedInsidePanel = e.target.closest("#runSettingsPanel, #camSettingsPanel, #filterSettingsPanel, #npcSettingsPanel, #hearingSettingsPanel, #skySettingsPanel");
-                const clickedToggleBtn = e.target.closest("#toggleRunPanelBtn, #toggleCamPanelBtn, #toggleFilterPanelBtn, #toggleNpcPanelBtn, #toggleHearingPanelBtn, #toggleSkyPanelBtn");
+                const clickedInsidePanel = e.target.closest("#runSettingsPanel, #camSettingsPanel, #filterSettingsPanel, #npcSettingsPanel, #hearingSettingsPanel, #skySettingsPanel, #atmoSettingsPanel");
+                const clickedToggleBtn = e.target.closest("#toggleRunPanelBtn, #toggleCamPanelBtn, #toggleFilterPanelBtn, #toggleNpcPanelBtn, #toggleHearingPanelBtn, #toggleSkyPanelBtn, #toggleAtmoPanelBtn");
                 if (!clickedInsidePanel && !clickedToggleBtn) {
                     closeAllPanelsExcept(null);
                 }
@@ -2764,7 +2940,15 @@ function matte(hex){
                         dessaturacaoNoite: clima.estado.dessaturacaoNoite,
                         alleyDarkAtivo: escuridao.estado.ativo,
                         alleyDarkForca: escuridao.estado.forca,
-                        alleyDarkAlcance: escuridao.estado.alcance
+                        alleyDarkAlcance: escuridao.estado.alcance,
+                        atmoAtivo: atmosfera.estado.ativo,
+                        atmoPreset: atmosfera.estado.preset,
+                        atmoNevoaAtiva: atmosfera.estado.nevoaAtiva,
+                        atmoNevoaForca: atmosfera.estado.nevoaForca,
+                        atmoGradingAtivo: atmosfera.estado.gradingAtivo,
+                        atmoGradingForca: atmosfera.estado.gradingForca,
+                        atmoPoeiraAtiva: atmosfera.estado.poeiraAtiva,
+                        atmoPoeiraForca: atmosfera.estado.poeiraForca
                     };
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
                 } catch (err) {
@@ -2909,7 +3093,19 @@ function matte(hex){
                         escuridao.setAlcance(d.alleyDarkAlcance);
                         alleyRangeSlider.value = d.alleyDarkAlcance;
                     }
+                    if (typeof d.atmoPreset === "string") {
+                        atmosfera.estado.preset = d.atmoPreset;
+                        atmosfera.sincronizarPaleta();
+                    }
+                    if (typeof d.atmoAtivo === "boolean") atmosfera.estado.ativo = d.atmoAtivo;
+                    if (typeof d.atmoNevoaAtiva === "boolean") atmosfera.estado.nevoaAtiva = d.atmoNevoaAtiva;
+                    if (Number.isFinite(d.atmoNevoaForca)) atmosfera.estado.nevoaForca = d.atmoNevoaForca;
+                    if (typeof d.atmoGradingAtivo === "boolean") atmosfera.estado.gradingAtivo = d.atmoGradingAtivo;
+                    if (Number.isFinite(d.atmoGradingForca)) atmosfera.estado.gradingForca = d.atmoGradingForca;
+                    if (typeof d.atmoPoeiraAtiva === "boolean") atmosfera.estado.poeiraAtiva = d.atmoPoeiraAtiva;
+                    if (Number.isFinite(d.atmoPoeiraForca)) atmosfera.estado.poeiraForca = d.atmoPoeiraForca;
                     atualizarUIClima();
+                    atualizarUIAtmosfera();
                 } catch (err) {
                     // Ignora se o cache estiver vazio ou inválido
                 }
@@ -2920,7 +3116,8 @@ function matte(hex){
                 alturaPuloSlider, camBlurSlider, camChromaSlider, camRotSmoothSlider, camLagSlider,
                 camCurveSlider, camDistSlider, camLensSlider, camTiltSlider, npcRangeSlider, npcFovSlider,
                 npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider,
-                nightIntensitySlider, nightDesatSlider, alleyStrengthSlider, alleyRangeSlider
+                nightIntensitySlider, nightDesatSlider, alleyStrengthSlider, alleyRangeSlider,
+                atmoFogSlider, atmoGradeSlider, atmoDustSlider
             ].forEach((slider) => {
                 if (slider) slider.addEventListener("input", saveSettingsToCache);
             });
@@ -2928,7 +3125,8 @@ function matte(hex){
             [
                 toggleQualityBtn, toggleDayShadowsBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
                 skyModeDayBtn, skyModeNightBtn, toggleLensFlareBtn, toggleAlleyDarkBtn,
-                ...filterButtons, ...gaitBtns
+                toggleAtmoMasterBtn, toggleAtmoFogBtn, toggleAtmoGradeBtn, toggleAtmoDustBtn,
+                ...atmoPresetBtns, ...filterButtons, ...gaitBtns
             ].forEach((btn) => {
                 if (btn) btn.addEventListener("click", saveSettingsToCache);
             });
