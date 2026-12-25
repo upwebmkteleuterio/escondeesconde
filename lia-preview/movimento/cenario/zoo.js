@@ -228,7 +228,7 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     const insetPlat = (p, x, z) => Math.min(p.rx - Math.abs(x - p.x), p.rz - Math.abs(z - p.z));
     const floorHeight = (x, z) => {
         let y = escadaFloor(x, z);
-        for (const p of plataformasZoo) if (insetPlat(p, x, z) >= -0.04) y = Math.max(y, p.h);
+        for (const p of plataformasZoo) if (insetPlat(p, x, z) >= (p.degrau ? 0 : 0.02)) y = Math.max(y, p.h);
         return y;
     };
     floorHeight.nearSteps = (x, z) => escadaFloor.nearSteps(x, z)
@@ -239,7 +239,7 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
             if (p.degrau) {
                 const f = BABYLON.Scalar.Clamp(0.5 + insetPlat(p, x, z) / 0.45, 0, 1);
                 if (f > 0) y = Math.max(y, p.h * f);
-            } else if (insetPlat(p, x, z) >= -0.04) {
+            } else if (insetPlat(p, x, z) >= 0.02) {
                 y = Math.max(y, p.h);
             }
         }
@@ -251,5 +251,6 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
         floorHeight,
         spawn: { x: 0, z: -3.5 },
         limites: { tipo: 'retangulo', xMax: 36, zMax: 25 },
+        atualizarArvores: cacheArvores.atualizarInteracao,
     };
 }

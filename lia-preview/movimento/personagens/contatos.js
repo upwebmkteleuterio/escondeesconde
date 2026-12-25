@@ -98,6 +98,25 @@ function armContact(root, joints, wall, chest, origin, side, state, dt) {
     }
 }
 
+function paredeMaisProxima(root, paredes) {
+    if (!paredes) return null;
+    if (!Array.isArray(paredes)) return paredes;
+    let melhor = null;
+    let menorDist = 0.85;
+    for (let i = 0; i < paredes.length; i++) {
+        const w = paredes[i];
+        if (!w || w.height < 1.45) continue;
+        const dx = Math.max(0, Math.abs(root.position.x - w.x) - w.w * 0.5);
+        const dz = Math.max(0, Math.abs(root.position.z - w.z) - w.d * 0.5);
+        const d = hypot(dx, dz);
+        if (d < menorDist) {
+            menorDist = d;
+            melhor = w;
+        }
+    }
+    return melhor;
+}
+
 export function criarContatos(joints, root, floor, wall) {
     const legs = ['L', 'R'].map(side => ({side, weight:0, velocity:0, arm:{weight:0, velocity:0}}));
     const hips = joints.get('Hips');
@@ -239,6 +258,14 @@ export function criarContatos(joints, root, floor, wall) {
         }
         const chest = pelvis.multiply(rotation('Spine'));
         const origin = hips.position.add(turn(joints.get('Spine').position,pelvis));
-        if (wall) for (const leg of legs) armContact(root, joints, wall, chest, origin, leg.side, leg.arm, dt);
+        const paredeAtiva = paredeMaisProxima(root, wall);
+        if (paredeAtiva) {
+            for (const leg of legs) armContact(root, joints, paredeAtiva, chest, origin, leg.side, leg.arm, dt);
+        } else {
+            for (const leg of legs) {
+                leg.arm.touching = false;
+                spring(leg.arm, 0, dt);
+            }
+        }
     };
 }

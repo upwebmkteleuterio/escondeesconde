@@ -29,7 +29,7 @@ function criarSuperficieAndavel(quadras, superficiesExtras = []) {
         }
         for (let i = 0; i < superficiesExtras.length; i++) {
             const s = superficiesExtras[i];
-            if (inset(s, x, z) >= -0.04) y = max(y, s.topo);
+            if (inset(s, x, z) >= 0.02) y = max(y, s.topo);
         }
         return y;
     };
@@ -48,7 +48,7 @@ function criarSuperficieAndavel(quadras, superficiesExtras = []) {
         }
         for (let i = 0; i < superficiesExtras.length; i++) {
             const s = superficiesExtras[i];
-            if (inset(s, x, z) >= -0.04) y = max(y, s.topo);
+            if (inset(s, x, z) >= 0.02) y = max(y, s.topo);
         }
         return y;
     };
@@ -80,24 +80,26 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     piso.freezeWorldMatrix();
     sombras?.registrar([piso], false);
 
-    // === 2. SINALIZAÇÃO VIÁRIA (Faixa amarela dupla na avenida central + tracejadas + faixas de pedestres nas ruas menores) ===
+    // === 2. SINALIZAÇÃO VIÁRIA (zOffset negativo + yMarca limpo eliminam tremor/Z-fighting no horizonte) ===
     const matAmarelo = new StandardMaterial('cidade_faixa_amarela', scene);
     matAmarelo.diffuseColor = Color3.FromHexString('#e5b42a');
     matAmarelo.specularColor = Color3.Black();
+    matAmarelo.zOffset = -3;
     matAmarelo.freeze();
 
     const matBrancoViario = new StandardMaterial('cidade_faixa_branca', scene);
     matBrancoViario.diffuseColor = Color3.FromHexString('#dce1e8');
     matBrancoViario.specularColor = Color3.Black();
+    matBrancoViario.zOffset = -3;
     matBrancoViario.freeze();
 
     const pecasAmarelas = [];
     const pecasBrancas = [];
 
     // Avenida central larga (X = 0, largura 11m: de -5.5 a +5.5), mão dupla com faixa amarela dupla
-    const yMarca = 0.014;
-    for (const offset of [-0.14, 0.14]) {
-        const linha = MeshBuilder.CreateGround('av_amarela', { width: 0.14, height: 102 }, scene);
+    const yMarca = 0.024;
+    for (const offset of [-0.17, 0.17]) {
+        const linha = MeshBuilder.CreateGround('av_amarela', { width: 0.16, height: 102 }, scene);
         linha.position.set(offset, yMarca, 0);
         pecasAmarelas.push(linha);
     }
@@ -466,5 +468,6 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         spawn: { x: 0, z: -11 },
         limites: { tipo: 'retangulo', xMax: 49, zMax: 46 },
         atualizarPenumbra,
+        atualizarArvores: cacheArvores.atualizarInteracao,
     };
 }

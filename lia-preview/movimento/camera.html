@@ -653,7 +653,7 @@ function matte(hex){
             const modoCena = new URLSearchParams(window.location.search).get('modo') || 'playground';
             const postes = criarSistemaPostes(scene);
             const plazaRadius = 15;
-            let asfalto, floorHeight, limitesMundo, atualizarPenumbra;
+            let asfalto, floorHeight, limitesMundo, atualizarPenumbra, atualizarArvores;
             let spawnX = 0, spawnZ = -4;
 
             if (modoCena === 'cidade') {
@@ -662,6 +662,7 @@ function matte(hex){
                 floorHeight = fase.floorHeight;
                 limitesMundo = fase.limites;
                 atualizarPenumbra = fase.atualizarPenumbra;
+                atualizarArvores = fase.atualizarArvores;
                 spawnX = fase.spawn.x;
                 spawnZ = fase.spawn.z;
             } else if (modoCena === 'zoo') {
@@ -669,6 +670,7 @@ function matte(hex){
                 asfalto = zoo.asfalto;
                 floorHeight = zoo.floorHeight;
                 limitesMundo = zoo.limites;
+                atualizarArvores = zoo.atualizarArvores;
                 spawnX = zoo.spawn.x;
                 spawnZ = zoo.spawn.z;
             } else {
@@ -733,7 +735,7 @@ function matte(hex){
                 const response = await fetch("personagens/lia-ual.json");
                 if (!response.ok) throw new Error("Clipes da Lia indisponíveis");
                 clipesLia = await response.json();
-                poseLia = animacaoHumana(lia.skeletons[0], playerRoot, clipesLia, floorHeight, buildingData[0]);
+                poseLia = animacaoHumana(lia.skeletons[0], playerRoot, clipesLia, floorHeight, buildingData);
             } catch (error) {
                 const notice = document.createElement("p");
                 notice.className = "fixed bottom-4 left-4 z-40 glass-hud p-3";
@@ -1991,13 +1993,19 @@ function matte(hex){
                     if (playerRoot.position.y >= topo - 0.14) continue;
                     const halfW = b.w * 0.5 + playerRadius;
                     const halfD = b.d * 0.5 + playerRadius;
-                    if (Math.abs(nextX - b.x) < halfW && Math.abs(playerRoot.position.z - b.z) < halfD) {
-                        const ladoX = Math.sign(playerRoot.position.x - b.x) || Math.sign(nextX - b.x) || 1;
+                    const dx = nextX - b.x;
+                    const dz = nextZ - b.z;
+                    if (Math.abs(dx) >= halfW || Math.abs(dz) >= halfD) continue;
+
+                    // Empurra sempre pelo eixo de MENOR penetração (nunca teletransporta para a ponta de barras/bancos compridos!)
+                    const penX = halfW - Math.abs(dx);
+                    const penZ = halfD - Math.abs(dz);
+                    if (penX < penZ) {
+                        const ladoX = Math.sign(playerRoot.position.x - b.x) || Math.sign(dx) || 1;
                         nextX = b.x + ladoX * halfW;
                         bloqueouX = true;
-                    }
-                    if (Math.abs(nextX - b.x) < halfW && Math.abs(nextZ - b.z) < halfD) {
-                        const ladoZ = Math.sign(playerRoot.position.z - b.z) || Math.sign(nextZ - b.z) || 1;
+                    } else {
+                        const ladoZ = Math.sign(playerRoot.position.z - b.z) || Math.sign(dz) || 1;
                         nextZ = b.z + ladoZ * halfD;
                         bloqueouZ = true;
                     }
@@ -2021,7 +2029,8 @@ function matte(hex){
                         // Desce naturalmente com gravidade ao sair andando de cima de um banco ou cerca viva
                         playerState.isGrounded = false;
                         playerState.velocityY = 0;
-                    } else {
+                    } else if (surface - playerRoot.position.y <= 0.22) {
+                        // Só acompanha suavemente degraus baixos (calçada/escada), nunca "tenta subir" sozinho em banco/cerca andando
                         const moving = BABYLON.Scalar.Clamp(actualSpeed / .65, 0, 1);
                         const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(nextX, nextZ), moving);
                         playerRoot.position.y = BABYLON.Scalar.Lerp(playerRoot.position.y, guide, 1 - Math.exp(-dt * 20));
@@ -2036,6 +2045,7 @@ function matte(hex){
                 const ehNoite = clima.modo === 'noite';
                 postes.atualizar(playerRoot.position, ehNoite);
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
+                atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded);
                 if (npcEnabled) updateNpc(dt, nowSec);
                 multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite);
                 sombras.atualizar(playerRoot.position);

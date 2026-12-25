@@ -1,8 +1,15 @@
-// Módulo global reutilizável de Árvores Low-Poly (3 modelos x 3 cores):
+// Módulo global reutilizável de Árvores Low-Poly Interativas (3 modelos x 3 cores):
 // - 'redonda': copa esférica facetada clássica
-// - 'pontuda': copa cônica/gota realmente pontuda para cima (sem parecer bola esticada)
+// - 'pontuda': copa cônica/gota realmente pontuda para cima
 // - 'tripla': 1 copa maior central + 2 copas menores laterais sustentadas por 3 galhos
-// Mescla troncos/galhos e copas por material em cada bloco para manter alto FPS no celular.
+//
+// Performance + Interação:
+// - Troncos e galhos são mesclados por bloco (1 draw call por bloco).
+// - Copas usam instanciamento por hardware (createInstance a partir de 9 mestres), mantendo
+//   pouquíssimos draw calls e permitindo que CADA copa balance individualmente na direção do
+//   movimento da Lia quando ela pula atravessando as folhas no ar!
+// - Ao atravessar a copa em movimento no ar, caem folhinhas na mesma cor da árvore em
+//   2 padrões diferentes (arco suave ou espiral) que atravessam o chão sem acumular.
 
 export const CORES_ARVORES = Object.freeze({
     verdeEscuro: '#4a7a56',
@@ -11,6 +18,186 @@ export const CORES_ARVORES = Object.freeze({
 });
 
 export const MODELOS_ARVORES = Object.freeze(['redonda', 'pontuda', 'tripla']);
+
+function criarGalho(scene, nome, origem, destino, diamBase, diamPonta) {
+    const { MeshBuilder, Vector3, Quaternion } = BABYLON;
+    const delta = destino.subtract(origem);
+    const comprimento = delta.length();
+    const galho = MeshBuilder.CreateCylinder(nome, {
+        height: comprimento,
+        diameterBottom: diamBase,
+        diameterTop: diamPonta,
+        tessellation: 6,
+    }, scene);
+    galho.position.copyFrom(origem.add(destino).scale(0.5));
+    const dir = delta.normalize();
+    galho.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), dir, new Quaternion());
+    return galho;
+}
+
+function criarCopaPontuda(scene, nome) {
+    const { MeshBuilder, Vector3 } = BABYLON;
+    const perfil = [
+        new Vector3(0.01, 0.00, 0),
+        new Vector3(0.42, 0.14, 0),
+        new Vector3(0.84, 0.56, 0),
+        new Vector3(0.76, 1.12, 0),
+        new Vector3(0.46, 1.72, 0),
+        new Vector3(0.16, 2.18, 0),
+        new Vector3(0.00, 2.42, 0),
+    ];
+    const copa = MeshBuilder.CreateLathe(nome, {
+        shape: perfil,
+        tessellation: 7,
+        sideOrientation: BABYLON.Mesh.DOUBLESIDE,
+    }, scene);
+    copa.convertToFlatShadedMesh();
+    return copa;
+}
+
+function criarMestreCopa(scene, modelo, cor, material) {
+    const { Mesh, MeshBuilder } = BABYLON;
+    let mestre;
+    if (modelo === 'pontuda') {
+        mestre = criarCopaPontuda(scene, `mestre_copa_${modelo}_${cor}`);
+    } else if (modelo === 'tripla') {
+        // Pivô na altura do topo do tronco central (y = 0 local)
+        const pecas = [];
+        const copaMaior = MeshBuilder.CreateIcoSphere('t_m', { radius: 0.86, subdivisions: 2, flat: true }, scene);
+        copaMaior.position.set(0, 0.50, 0);
+        pecas.push(copaMaior);
+
+        const copa1 = MeshBuilder.CreateIcoSphere('t_1', { radius: 0.56, subdivisions: 2, flat: true }, scene);
+        copa1.position.set(0.82, -0.07, 0);
+        pecas.push(copa1);
+
+        const cos2 = Math.cos(2.35), sin2 = Math.sin(2.35);
+        const copa2 = MeshBuilder.CreateIcoSphere('t_2', { radius: 0.48, subdivisions: 2, flat: true }, scene);
+        copa2.position.set(cos2 * 0.76, -0.35, sin2 * 0.76);
+        pecas.push(copa2);
+
+        mestre = Mesh.MergeMeshes(pecas, true, true, undefined, false, false);
+        mestre.name = `mestre_copa_${modelo}_${cor}`;
+    } else {
+        mestre = MeshBuilder.CreateIcoSphere(`mestre_copa_${modelo}_${cor}`, {
+            radius: 0.96,
+            subdivisions: 2,
+            flat: true,
+        }, scene);
+        // Eleva vértices para que o pivô fique na base da copa (balança a partir do topo do tronco!)
+        mestre.position.y = 0.52;
+        mestre.bakeCurrentTransformIntoVertices();
+    }
+    mestre.material = material;
+    mestre.isVisible = false;
+    mestre.isPickable = false;
+    mestre.receiveShadows = false;
+    return mestre;
+}
+
+/**
+ * Pool leve de folhinhas caindo em 2 padrões distintos (arco suave e espiral).
+ * As folhas atravessam direto o chão (y < -0.35) sem ficar acumuladas no piso.
+ */
+function criarSistemaFolhas(scene, copasMat) {
+    const { MeshBuilder } = BABYLON;
+    const pool = [];
+    const totalPool = 21;
+
+    for (let i = 0; i < totalPool; i++) {
+        const folha = MeshBuilder.CreateDisc(`folha_part_${i}`, { radius: 0.085, tessellation: 4 }, scene);
+        folha.scaling.set(1.25, 0.75, 1.0);
+        folha.material = copasMat.verdeEscuro;
+        folha.isPickable = false;
+        folha.receiveShadows = false;
+        folha.setEnabled(false);
+        pool.push({
+            mesh: folha,
+            ativa: false,
+            idade: 0,
+            vida: 1.8,
+            vx: 0, vy: 0, vz: 0,
+            fase: 0,
+            padrao: 0,
+            spinX: 0, spinY: 0, spinZ: 0,
+        });
+    }
+
+    let proximoIdx = 0;
+    let contadorPadrao = 0;
+
+    function soltar(cx, cy, cz, dirX, dirZ, cor) {
+        const mat = copasMat[cor] || copasMat.verdeEscuro;
+        const padrao = contadorPadrao % 2; // Alterna entre 2 efeitos padrão (0 = arco aberto, 1 = espiral fechada)
+        contadorPadrao++;
+        const qtd = 7;
+
+        for (let i = 0; i < qtd; i++) {
+            const p = pool[proximoIdx];
+            proximoIdx = (proximoIdx + 1) % pool.length;
+            const ang = (i / qtd) * Math.PI * 2 + padrao * 0.55;
+            const raio = padrao === 0 ? 0.55 : 0.35;
+
+            p.ativa = true;
+            p.idade = 0;
+            p.vida = 1.65 + (i % 3) * 0.25;
+            p.padrao = padrao;
+            p.fase = ang;
+            p.mesh.material = mat;
+            p.mesh.position.set(
+                cx + Math.cos(ang) * raio,
+                cy + 0.15 + (i % 3) * 0.28,
+                cz + Math.sin(ang) * raio
+            );
+            p.mesh.rotation.set(ang, ang * 1.3, 0);
+            p.mesh.setEnabled(true);
+
+            if (padrao === 0) {
+                // Padrão 1: folhas espalham em arco suave na direção do movimento da Lia
+                p.vx = dirX * (0.95 + (i % 3) * 0.22) + Math.cos(ang) * 0.45;
+                p.vy = 0.25 - (i % 2) * 0.18;
+                p.vz = dirZ * (0.95 + (i % 3) * 0.22) + Math.sin(ang) * 0.45;
+            } else {
+                // Padrão 2: cascata em espiral mais fechada descendo ao redor da copa
+                p.vx = dirX * 0.55 + Math.cos(ang) * 0.28;
+                p.vy = -0.15 - (i % 3) * 0.14;
+                p.vz = dirZ * 0.55 + Math.sin(ang) * 0.28;
+            }
+            p.spinX = 2.6 + (i % 3) * 1.1;
+            p.spinY = 3.2 + (i % 2) * 1.4;
+            p.spinZ = 2.1 + (i % 3) * 0.9;
+        }
+    }
+
+    function atualizar(dt) {
+        for (let i = 0; i < pool.length; i++) {
+            const p = pool[i];
+            if (!p.ativa) continue;
+            p.idade += dt;
+            // Desaparece após atravessar completamente o chão (y < -0.35) ou acabar o tempo
+            if (p.idade >= p.vida || p.mesh.position.y < -0.35) {
+                p.ativa = false;
+                p.mesh.setEnabled(false);
+                continue;
+            }
+            const t = p.idade;
+            const oscX = Math.sin(t * (p.padrao === 0 ? 5.2 : 7.5) + p.fase) * (p.padrao === 0 ? 0.55 : 0.72);
+            const oscZ = Math.cos(t * (p.padrao === 0 ? 4.8 : 7.5) + p.fase) * (p.padrao === 0 ? 0.55 : 0.72);
+            p.vy = Math.max(-1.65, p.vy - 1.45 * dt);
+            p.vx *= Math.exp(-1.1 * dt);
+            p.vz *= Math.exp(-1.1 * dt);
+
+            p.mesh.position.x += (p.vx + oscX) * dt;
+            p.mesh.position.y += p.vy * dt;
+            p.mesh.position.z += (p.vz + oscZ) * dt;
+            p.mesh.rotation.x += p.spinX * dt;
+            p.mesh.rotation.y += p.spinY * dt;
+            p.mesh.rotation.z += p.spinZ * dt;
+        }
+    }
+
+    return { soltar, atualizar };
+}
 
 export function criarCacheArvores(scene) {
     const { StandardMaterial, Color3 } = BABYLON;
@@ -30,79 +217,89 @@ export function criarCacheArvores(scene) {
         laranja: matFosco('mat_arvore_laranja', CORES_ARVORES.laranja, 0.64),
     };
 
-    return { tronco, copas };
+    const mestres = {};
+    for (const modelo of MODELOS_ARVORES) {
+        mestres[modelo] = {};
+        for (const cor of Object.keys(copas)) {
+            mestres[modelo][cor] = criarMestreCopa(scene, modelo, cor, copas[cor]);
+        }
+    }
+
+    const folhas = criarSistemaFolhas(scene, copas);
+    const copasInterativas = [];
+
+    /**
+     * Atualiza o balanço suave das copas tocadas no ar em movimento e a queda das folhinhas.
+     */
+    function atualizarInteracao(dt, pos, velX, velZ, noAr) {
+        folhas.atualizar(dt);
+
+        const velHoriz = Math.hypot(velX, velZ);
+        const podeBater = noAr && velHoriz > 0.35;
+        const dirX = podeBater ? velX / velHoriz : 0;
+        const dirZ = podeBater ? velZ / velHoriz : 0;
+        const cabecaY = pos.y + 1.48;
+        const peitoY = pos.y + 0.72;
+
+        for (let i = 0; i < copasInterativas.length; i++) {
+            const c = copasInterativas[i];
+            if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
+
+            // Detecta passagem da Lia no ar em movimento através das folhas desta árvore
+            if (podeBater && c.cooldown <= 0 && c.mesh.isEnabled()) {
+                const dx = pos.x - c.x;
+                const dz = pos.z - c.z;
+                if (dx * dx + dz * dz < c.raioSq && cabecaY >= c.minY && peitoY <= c.maxY) {
+                    // Empurra levemente a copa na mesma direção em que a Lia está se movendo!
+                    // Em Babylon (Y-up): inclinar para +Z = rotX positivo; inclinar para +X = rotZ negativo.
+                    const impulso = Math.min(1.0, velHoriz / 3.8);
+                    c.velRotX += dirZ * (1.45 * impulso);
+                    c.velRotZ -= dirX * (1.45 * impulso);
+                    c.cooldown = 0.42;
+                    folhas.soltar(c.x, c.y + 0.45, c.z, dirX, dirZ, c.cor);
+                }
+            }
+
+            // Mola amortecida para a copa balançar e voltar suavemente à posição original
+            if (Math.abs(c.rotX) > 0.0005 || Math.abs(c.rotZ) > 0.0005 || Math.abs(c.velRotX) > 0.0005 || Math.abs(c.velRotZ) > 0.0005) {
+                const rigidez = 34;
+                const amortecimento = 5.4;
+                c.velRotX += (-rigidez * c.rotX - amortecimento * c.velRotX) * dt;
+                c.velRotZ += (-rigidez * c.rotZ - amortecimento * c.velRotZ) * dt;
+                c.rotX = Math.max(-0.26, Math.min(0.26, c.rotX + c.velRotX * dt));
+                c.rotZ = Math.max(-0.26, Math.min(0.26, c.rotZ + c.velRotZ * dt));
+                c.mesh.rotation.x = c.rotX;
+                c.mesh.rotation.z = c.rotZ;
+            }
+        }
+    }
+
+    return { tronco, copas, mestres, copasInterativas, atualizarInteracao };
 }
 
 /**
- * Cria um segmento de galho inclinado ligando dois pontos 3D.
- */
-function criarGalho(scene, nome, origem, destino, diamBase, diamPonta) {
-    const { MeshBuilder, Vector3, Quaternion } = BABYLON;
-    const delta = destino.subtract(origem);
-    const comprimento = delta.length();
-    const galho = MeshBuilder.CreateCylinder(nome, {
-        height: comprimento,
-        diameterBottom: diamBase,
-        diameterTop: diamPonta,
-        tessellation: 6,
-    }, scene);
-    galho.position.copyFrom(origem.add(destino).scale(0.5));
-    const dir = delta.normalize();
-    galho.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), dir, new Quaternion());
-    return galho;
-}
-
-/**
- * Cria a copa pontuda low-poly real (perfil de gota/cipreste afinando até uma ponta limpa no topo).
- */
-function criarCopaPontuda(scene, nome, esc) {
-    const { MeshBuilder, Vector3 } = BABYLON;
-    const perfil = [
-        new Vector3(0.01 * esc, 0.00 * esc, 0),
-        new Vector3(0.42 * esc, 0.14 * esc, 0),
-        new Vector3(0.84 * esc, 0.56 * esc, 0),
-        new Vector3(0.76 * esc, 1.12 * esc, 0),
-        new Vector3(0.46 * esc, 1.72 * esc, 0),
-        new Vector3(0.16 * esc, 2.18 * esc, 0),
-        new Vector3(0.00 * esc, 2.42 * esc, 0),
-    ];
-    const copa = MeshBuilder.CreateLathe(nome, {
-        shape: perfil,
-        tessellation: 7,
-        sideOrientation: BABYLON.Mesh.DOUBLESIDE,
-    }, scene);
-    copa.convertToFlatShadedMesh();
-    return copa;
-}
-
-/**
- * Monta um bloco de árvores e mescla todas as malhas estáticas por material.
- * @param {BABYLON.Scene} scene
- * @param {Array<{x:number, z:number, y?:number, modelo?:'redonda'|'pontuda'|'tripla', cor?:'verdeEscuro'|'verdeClaro'|'laranja', escala?:number, rotacao?:number}>} specs
- * @param {ReturnType<typeof criarCacheArvores>} cache
- * @param {string} [prefixo='bloco']
+ * Monta um bloco de árvores: troncos/galhos mesclados + copas instanciadas interativas.
  */
 export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
     const { Mesh, MeshBuilder, Vector3 } = BABYLON;
     const troncos = [];
-    const gruposCopa = {
-        verdeEscuro: [],
-        verdeClaro: [],
-        laranja: [],
-    };
+    const instanciasCopa = [];
     const obstaculosTronco = [];
 
     for (let i = 0; i < specs.length; i++) {
         const s = specs[i];
-        // Compatibilidade com nomes antigos caso algum arquivo ainda passe 'alongada' ou 'dupla'
         const modelo = s.modelo === 'alongada' ? 'pontuda'
             : s.modelo === 'dupla' ? 'tripla'
             : (s.modelo || 'redonda');
-        const cor = gruposCopa[s.cor] ? s.cor : 'verdeEscuro';
+        const cor = cache.copas[s.cor] ? s.cor : 'verdeEscuro';
         const esc = s.escala || 1;
         const baseY = s.y || 0;
         const rot = s.rotacao ?? ((i * 1.7) % (Math.PI * 2));
-        const listaCopa = gruposCopa[cor];
+
+        let alturaPivoCopa = baseY + 1.65 * esc;
+        let raioCopa = 1.15 * esc;
+        let minY = baseY + 1.45 * esc;
+        let maxY = baseY + 3.45 * esc;
 
         if (modelo === 'pontuda') {
             const alturaTronco = 1.55 * esc;
@@ -115,13 +312,12 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             tronco.position.set(s.x, baseY + alturaTronco * 0.5, s.z);
             troncos.push(tronco);
 
-            const copa = criarCopaPontuda(scene, `${prefixo}_cp_${i}`, esc);
-            copa.position.set(s.x, baseY + alturaTronco - 0.14 * esc, s.z);
-            copa.rotation.y = rot;
-            listaCopa.push(copa);
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.40 * esc, d: 0.40 * esc, height: alturaTronco });
+            alturaPivoCopa = baseY + alturaTronco - 0.14 * esc;
+            raioCopa = 1.05 * esc;
+            minY = alturaPivoCopa;
+            maxY = alturaPivoCopa + 2.42 * esc;
+            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.40 * esc, d: 0.40 * esc, baseY, height: alturaTronco });
         } else if (modelo === 'tripla') {
-            // Tronco central segurando a copa maior + 2 galhos laterais segurando 2 copas menores
             const alturaCentral = 2.05 * esc;
             const tronco = MeshBuilder.CreateCylinder(`${prefixo}_tr_${i}`, {
                 height: alturaCentral,
@@ -132,30 +328,11 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             tronco.position.set(s.x, baseY + alturaCentral * 0.5, s.z);
             troncos.push(tronco);
 
-            // Copa central maior no topo do galho central
-            const copaMaior = MeshBuilder.CreateIcoSphere(`${prefixo}_cpM_${i}`, {
-                radius: 0.86 * esc,
-                subdivisions: 2,
-                flat: true,
-            }, scene);
-            copaMaior.position.set(s.x, baseY + alturaCentral + 0.50 * esc, s.z);
-            listaCopa.push(copaMaior);
-
-            // 2 galhos menores em lados opostos/assimétricos segurando 2 bolinhas menores
             const cosR = Math.cos(rot);
             const sinR = Math.sin(rot);
-
             const ramo1Origem = new Vector3(s.x, baseY + 1.15 * esc, s.z);
             const ramo1Fim = new Vector3(s.x + cosR * 0.68 * esc, baseY + 1.72 * esc, s.z + sinR * 0.68 * esc);
             troncos.push(criarGalho(scene, `${prefixo}_g1_${i}`, ramo1Origem, ramo1Fim, 0.13 * esc, 0.08 * esc));
-
-            const copa1 = MeshBuilder.CreateIcoSphere(`${prefixo}_cp1_${i}`, {
-                radius: 0.56 * esc,
-                subdivisions: 2,
-                flat: true,
-            }, scene);
-            copa1.position.copyFrom(ramo1Fim.add(new Vector3(cosR * 0.14 * esc, 0.26 * esc, sinR * 0.14 * esc)));
-            listaCopa.push(copa1);
 
             const cosR2 = Math.cos(rot + 2.35);
             const sinR2 = Math.sin(rot + 2.35);
@@ -163,17 +340,12 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             const ramo2Fim = new Vector3(s.x + cosR2 * 0.64 * esc, baseY + 1.48 * esc, s.z + sinR2 * 0.64 * esc);
             troncos.push(criarGalho(scene, `${prefixo}_g2_${i}`, ramo2Origem, ramo2Fim, 0.12 * esc, 0.08 * esc));
 
-            const copa2 = MeshBuilder.CreateIcoSphere(`${prefixo}_cp2_${i}`, {
-                radius: 0.48 * esc,
-                subdivisions: 2,
-                flat: true,
-            }, scene);
-            copa2.position.copyFrom(ramo2Fim.add(new Vector3(cosR2 * 0.12 * esc, 0.22 * esc, sinR2 * 0.12 * esc)));
-            listaCopa.push(copa2);
-
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.44 * esc, d: 0.44 * esc, height: alturaCentral });
+            alturaPivoCopa = baseY + alturaCentral;
+            raioCopa = 1.35 * esc;
+            minY = baseY + 1.25 * esc;
+            maxY = alturaPivoCopa + 1.40 * esc;
+            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.44 * esc, d: 0.44 * esc, baseY, height: alturaCentral });
         } else {
-            // 'redonda' clássica
             const alturaTronco = 1.65 * esc;
             const tronco = MeshBuilder.CreateCylinder(`${prefixo}_tr_${i}`, {
                 height: alturaTronco,
@@ -184,15 +356,38 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             tronco.position.set(s.x, baseY + alturaTronco * 0.5, s.z);
             troncos.push(tronco);
 
-            const copa = MeshBuilder.CreateIcoSphere(`${prefixo}_cp_${i}`, {
-                radius: 0.96 * esc,
-                subdivisions: 2,
-                flat: true,
-            }, scene);
-            copa.position.set(s.x, baseY + alturaTronco + 0.52 * esc, s.z);
-            listaCopa.push(copa);
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.42 * esc, d: 0.42 * esc, height: alturaTronco });
+            alturaPivoCopa = baseY + alturaTronco;
+            raioCopa = 1.18 * esc;
+            minY = baseY + 1.35 * esc;
+            maxY = alturaPivoCopa + 1.55 * esc;
+            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.42 * esc, d: 0.42 * esc, baseY, height: alturaTronco });
         }
+
+        // Instância leve de copa com rotação independente para balançar ao ser tocada no ar
+        const mestre = cache.mestres[modelo][cor];
+        const inst = mestre.createInstance(`${prefixo}_copa_${cor}_${i}`);
+        inst.position.set(s.x, alturaPivoCopa, s.z);
+        inst.scaling.set(esc, esc, esc);
+        inst.rotation.set(0, rot, 0);
+        inst.isPickable = false;
+        inst.receiveShadows = false;
+        instanciasCopa.push(inst);
+
+        cache.copasInterativas.push({
+            mesh: inst,
+            x: s.x,
+            y: alturaPivoCopa,
+            z: s.z,
+            cor,
+            raioSq: (raioCopa + 0.34) * (raioCopa + 0.34),
+            minY,
+            maxY,
+            rotX: 0,
+            rotZ: 0,
+            velRotX: 0,
+            velRotZ: 0,
+            cooldown: 0,
+        });
     }
 
     const malhasSombra = [];
@@ -211,18 +406,9 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
         }
     }
 
-    for (const [cor, lista] of Object.entries(gruposCopa)) {
-        if (!lista.length) continue;
-        const mCopa = Mesh.MergeMeshes(lista, true, true, undefined, false, false);
-        if (mCopa) {
-            mCopa.name = `${prefixo}_arvores_copa_${cor}`;
-            mCopa.material = cache.copas[cor];
-            mCopa.isPickable = false;
-            mCopa.freezeWorldMatrix();
-            mCopa.doNotSyncBoundingInfo = true;
-            todasMalhas.push(mCopa);
-            malhasSombra.push(mCopa);
-        }
+    for (const inst of instanciasCopa) {
+        todasMalhas.push(inst);
+        malhasSombra.push(inst);
     }
 
     return { todasMalhas, malhasSombra, obstaculosTronco };
