@@ -68,9 +68,10 @@ function criarCampoDeEstrelas(scene) {
     malha.name = 'Campo de estrelas';
     malha.material = mat;
     malha.isPickable = false;
+    // IMPORTANTE: não congelar a matriz (freezeWorldMatrix) em malha com infiniteDistance = true,
+    // senão as estrelas ficam presas em (0,0,0) enquanto a Lua acompanha a câmera e passa por cima delas!
     malha.infiniteDistance = true;
-    malha.freezeWorldMatrix();
-    malha.doNotSyncBoundingInfo = true;
+    malha.alwaysSelectAsActiveMesh = true;
     malha.setEnabled(false);
     return malha;
 }
