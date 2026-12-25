@@ -68,11 +68,163 @@ export function aplicarUvCalcadaBlocos(mesh, largura, profundidade, tamanhoBloco
     mesh.setVerticesData(BABYLON.VertexBuffer.UVKind, uv);
 }
 
+export function criarMaterialGramaRealista(scene) {
+    const { DynamicTexture, StandardMaterial, Texture, Color3 } = BABYLON;
+    const S = 512;
+    const tex = new DynamicTexture('grama_realista_tex', { width: S, height: S }, scene, true);
+    tex.wrapU = Texture.WRAP_ADDRESSMODE;
+    tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    tex.anisotropicFilteringLevel = Math.min(8, scene.getEngine().getCaps().maxAnisotropy || 1);
+
+    const ctx = tex.getContext();
+    let seed = 48271;
+    const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+    };
+
+    // Base verde-campo natural
+    ctx.fillStyle = '#6f943e';
+    ctx.fillRect(0, 0, S, S);
+
+    // Helper para desenhar com wrap perfeito nas 4 bordas (tile sem emendas visíveis)
+    const desenharMancha = (x, y, r, corCentro, corBorda) => {
+        for (let ox = -S; ox <= S; ox += S) {
+            for (let oy = -S; oy <= S; oy += S) {
+                const cx = x + ox;
+                const cy = y + oy;
+                if (cx + r < 0 || cx - r > S || cy + r < 0 || cy - r > S) continue;
+                const g = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+                g.addColorStop(0, corCentro);
+                g.addColorStop(1, corBorda);
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    };
+
+    // Camada 1: grandes manchas orgânicas (sol amarelo-oliva, verde-musgo sombreado, verde-folha e terra quente)
+    const paletasManchas = [
+        ['rgba(176, 186, 58, 0.34)', 'rgba(176, 186, 58, 0)'],   // grama iluminada pelo sol (dourado-oliva)
+        ['rgba(52, 92, 42, 0.36)', 'rgba(52, 92, 42, 0)'],       // verde-musgo profundo (sombra orgânica)
+        ['rgba(104, 146, 52, 0.30)', 'rgba(104, 146, 52, 0)'],   // verde médio vibrante
+        ['rgba(148, 134, 58, 0.18)', 'rgba(148, 134, 58, 0)'],   // leve toque terroso/palha natural
+    ];
+    for (let i = 0; i < 68; i++) {
+        const pal = paletasManchas[i % paletasManchas.length];
+        desenharMancha(rand() * S, rand() * S, 36 + rand() * 72, pal[0], pal[1]);
+    }
+
+    // Camada 2: tufos médios para quebrar qualquer aspecto liso
+    const paletasTufos = [
+        ['rgba(190, 198, 72, 0.26)', 'rgba(190, 198, 72, 0)'],
+        ['rgba(44, 80, 36, 0.28)', 'rgba(44, 80, 36, 0)'],
+        ['rgba(122, 162, 58, 0.24)', 'rgba(122, 162, 58, 0)'],
+    ];
+    for (let i = 0; i < 140; i++) {
+        const pal = paletasTufos[i % paletasTufos.length];
+        desenharMancha(rand() * S, rand() * S, 12 + rand() * 24, pal[0], pal[1]);
+    }
+
+    // Camada 3: micro-fios de grama orgânicos (sem parecer pixel art)
+    const coresFios = [
+        'rgba(202, 212, 86, 0.42)',
+        'rgba(146, 182, 68, 0.40)',
+        'rgba(62, 102, 44, 0.42)',
+        'rgba(42, 72, 32, 0.38)',
+        'rgba(168, 152, 72, 0.28)',
+    ];
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 2400; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const comp = 4 + rand() * 8;
+        const ang = -Math.PI * 0.5 + (rand() - 0.5) * 1.3;
+        const dx = Math.cos(ang) * comp;
+        const dy = Math.sin(ang) * comp;
+        ctx.strokeStyle = coresFios[Math.floor(rand() * coresFios.length)];
+        ctx.lineWidth = 1.0 + rand() * 1.1;
+        for (let ox = -S; ox <= S; ox += S) {
+            for (let oy = -S; oy <= S; oy += S) {
+                const x0 = x + ox;
+                const y0 = y + oy;
+                if (x0 < -12 || x0 > S + 12 || y0 < -12 || y0 > S + 12) continue;
+                ctx.beginPath();
+                ctx.moveTo(x0, y0);
+                ctx.lineTo(x0 + dx, y0 + dy);
+                ctx.stroke();
+            }
+        }
+    }
+
+    tex.update(true);
+
+    const mat = new StandardMaterial('mat_grama_realista', scene);
+    mat.diffuseTexture = tex;
+    mat.diffuseColor = new Color3(0.68, 0.70, 0.66);
+    mat.specularColor = Color3.Black();
+    mat.freeze();
+    return mat;
+}
+
+/**
+ * Aplica escala de UV proporcional em metros reais para gramados (CreateGround ou CreateBox).
+ */
+export function aplicarUvGrama(mesh, largura, profundidade, tamanhoTile = 5.5) {
+    const uv = mesh.getVerticesData(BABYLON.VertexBuffer.UVKind);
+    if (!uv) return;
+    const pos = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+    if (!pos) return;
+    for (let i = 0, p = 0; i < uv.length; i += 2, p += 3) {
+        uv[i] = (pos[p] + largura * 0.5) / tamanhoTile;
+        uv[i + 1] = (pos[p + 2] + profundidade * 0.5) / tamanhoTile;
+    }
+    mesh.setVerticesData(BABYLON.VertexBuffer.UVKind, uv);
+}
+
 export function criarCacheMobiliario(scene) {
-    const { StandardMaterial, Color3 } = BABYLON;
+    const { DynamicTexture, StandardMaterial, Texture, Color3 } = BABYLON;
+
+    // Textura orgânica de folhagem densa para as cercas vivas (mesma harmonia da grama)
+    const S = 256;
+    const texCerca = new DynamicTexture('cerca_viva_tex', { width: S, height: S }, scene, true);
+    texCerca.wrapU = Texture.WRAP_ADDRESSMODE;
+    texCerca.wrapV = Texture.WRAP_ADDRESSMODE;
+    const ctx = texCerca.getContext();
+    let seed = 91823;
+    const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+    };
+    ctx.fillStyle = '#4e7c3e';
+    ctx.fillRect(0, 0, S, S);
+    const coresFolha = ['#345c2c', '#487638', '#6a9944', '#8db34c', '#294a24'];
+    for (let i = 0; i < 650; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const rx = 4 + rand() * 8;
+        const ry = 3 + rand() * 6;
+        const ang = rand() * Math.PI;
+        ctx.fillStyle = coresFolha[Math.floor(rand() * coresFolha.length)];
+        ctx.globalAlpha = 0.55;
+        for (let ox = -S; ox <= S; ox += S) {
+            for (let oy = -S; oy <= S; oy += S) {
+                const cx = x + ox, cy = y + oy;
+                if (cx < -12 || cx > S + 12 || cy < -12 || cy > S + 12) continue;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx, ry, ang, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+    ctx.globalAlpha = 1;
+    texCerca.update(true);
 
     const matCercaViva = new StandardMaterial('mat_mob_cerca_viva', scene);
-    matCercaViva.diffuseColor = Color3.FromHexString('#588749').scale(0.56);
+    matCercaViva.diffuseTexture = texCerca;
+    matCercaViva.diffuseColor = new Color3(0.66, 0.68, 0.64);
     matCercaViva.specularColor = Color3.Black();
     matCercaViva.freeze();
 

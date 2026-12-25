@@ -5,7 +5,14 @@
 
 import { criarCachePredios, criarBlocoPredios, encaixarPredio } from './predios.js';
 import { criarCacheArvores, criarBlocoArvores, MODELOS_ARVORES } from './arvores.js';
-import { criarMaterialCalcadaBlocos, aplicarUvCalcadaBlocos, criarCacheMobiliario, criarBlocoMobiliario } from './mobiliario.js';
+import {
+    criarMaterialCalcadaBlocos,
+    aplicarUvCalcadaBlocos,
+    criarMaterialGramaRealista,
+    aplicarUvGrama,
+    criarCacheMobiliario,
+    criarBlocoMobiliario,
+} from './mobiliario.js';
 import { criarEscada } from './escada.js';
 
 function criarPlacaChao(scene, texto, x, z, largura = 6.2) {
@@ -127,7 +134,8 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
     criarPlacaChao(scene, 'ÁRVORES · REDONDA · PONTUDA · TRIPLA', -2.0, -6.2, 8.8);
     const canteiro = MeshBuilder.CreateBox('ZooCanteiroArvores', { width: 32, height: 0.14, depth: 4.8 }, scene);
     canteiro.position.set(-2.0, 0.07, -10.5);
-    canteiro.material = matte('#7ea966');
+    aplicarUvGrama(canteiro, 32, 4.8, 5.5);
+    canteiro.material = criarMaterialGramaRealista(scene);
     canteiro.isPickable = false;
     canteiro.receiveShadows = true;
     canteiro.freezeWorldMatrix();

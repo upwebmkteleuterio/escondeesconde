@@ -14,10 +14,66 @@
 export const CORES_ARVORES = Object.freeze({
     verdeEscuro: '#4a7a56',
     verdeClaro: '#81a65c',
-    laranja: '#f2cf58',
+    laranja: '#e88b28',
+});
+
+// Paletas de 3 tons por cor de árvore (topo iluminado, corpo médio e sombra inversa na base/avesso):
+// - laranja: dourado-claro no topo -> laranja quente no meio -> vermelho-ferrugem profundo na sombra
+// - verdeClaro: oliva-sol claro no topo -> verde-campo no meio -> verde-musgo frio na sombra
+// - verdeEscuro: verde-folha claro no topo -> verde-floresta no meio -> verde-azulado profundo na sombra
+const PALETAS_COPA = Object.freeze({
+    laranja: { claro: '#ffe052', medio: '#ea7c20', sombra: '#96271c' },
+    verdeClaro: { claro: '#c2de5a', medio: '#73a846', sombra: '#316241' },
+    verdeEscuro: { claro: '#7cb55c', medio: '#3d7047', sombra: '#1b3e3d' },
 });
 
 export const MODELOS_ARVORES = Object.freeze(['redonda', 'pontuda', 'tripla']);
+
+function aplicarDegradeTresTons(mesh, paleta) {
+    const { Color3, VertexBuffer, Scalar } = BABYLON;
+    const pos = mesh.getVerticesData(VertexBuffer.PositionKind);
+    const norm = mesh.getVerticesData(VertexBuffer.NormalKind);
+    if (!pos || !norm) return;
+
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 1; i < pos.length; i += 3) {
+        if (pos[i] < minY) minY = pos[i];
+        if (pos[i] > maxY) maxY = pos[i];
+    }
+    const spanY = Math.max(0.001, maxY - minY);
+
+    const cClaro = Color3.FromHexString(paleta.claro);
+    const cMedio = Color3.FromHexString(paleta.medio);
+    const cSombra = Color3.FromHexString(paleta.sombra);
+    const cOut = new Color3();
+
+    const numVerts = pos.length / 3;
+    const cores = new Float32Array(numVerts * 4);
+    for (let i = 0; i < numVerts; i++) {
+        const y = pos[i * 3 + 1];
+        const nx = norm[i * 3];
+        const ny = norm[i * 3 + 1];
+        const nz = norm[i * 3 + 2];
+
+        const tY = (y - minY) / spanY;
+        // Combina altura da copa + orientação da faceta (sol vindo de cima/frente, sombra inversa por baixo/trás)
+        const nLuz = (nx * 0.28 + ny * 0.88 + nz * 0.24) * 0.5 + 0.5;
+        const t = Scalar.Clamp(tY * 0.56 + nLuz * 0.44, 0, 1);
+
+        if (t < 0.48) {
+            Color3.LerpToRef(cSombra, cMedio, t / 0.48, cOut);
+        } else {
+            Color3.LerpToRef(cMedio, cClaro, (t - 0.48) / 0.52, cOut);
+        }
+
+        cores[i * 4] = cOut.r;
+        cores[i * 4 + 1] = cOut.g;
+        cores[i * 4 + 2] = cOut.b;
+        cores[i * 4 + 3] = 1.0;
+    }
+    mesh.setVerticesData(VertexBuffer.ColorKind, cores, false);
+}
 
 function criarGalho(scene, nome, origem, destino, diamBase, diamPonta) {
     const { MeshBuilder, Vector3, Quaternion } = BABYLON;
@@ -88,6 +144,7 @@ function criarMestreCopa(scene, modelo, cor, material) {
         mestre.position.y = 0.52;
         mestre.bakeCurrentTransformIntoVertices();
     }
+    aplicarDegradeTresTons(mestre, PALETAS_COPA[cor] || PALETAS_COPA.verdeEscuro);
     mestre.material = material;
     mestre.isVisible = false;
     mestre.isPickable = false;
@@ -211,17 +268,24 @@ export function criarCacheArvores(scene) {
     }
 
     const tronco = matFosco('mat_arvore_tronco', '#7e5d45');
+    // Material único compartilhado para as 9 copas mestras (a cor degradê 3-tons vem dos vértices — custo GPU 0!)
+    const matCopaDegrade = new StandardMaterial('mat_arvore_copa_degrade', scene);
+    matCopaDegrade.diffuseColor = new Color3(0.66, 0.66, 0.66);
+    matCopaDegrade.specularColor = Color3.Black();
+    matCopaDegrade.freeze();
+
+    // Materiais sólidos para as folhinhas que caem (cor principal de cada árvore)
     const copas = {
-        verdeEscuro: matFosco('mat_arvore_verdeEscuro', CORES_ARVORES.verdeEscuro),
-        verdeClaro: matFosco('mat_arvore_verdeClaro', CORES_ARVORES.verdeClaro),
-        laranja: matFosco('mat_arvore_laranja', CORES_ARVORES.laranja, 0.64),
+        verdeEscuro: matFosco('mat_arvore_verdeEscuro', PALETAS_COPA.verdeEscuro.medio, 0.62),
+        verdeClaro: matFosco('mat_arvore_verdeClaro', PALETAS_COPA.verdeClaro.medio, 0.62),
+        laranja: matFosco('mat_arvore_laranja', PALETAS_COPA.laranja.medio, 0.66),
     };
 
     const mestres = {};
     for (const modelo of MODELOS_ARVORES) {
         mestres[modelo] = {};
         for (const cor of Object.keys(copas)) {
-            mestres[modelo][cor] = criarMestreCopa(scene, modelo, cor, copas[cor]);
+            mestres[modelo][cor] = criarMestreCopa(scene, modelo, cor, matCopaDegrade);
         }
     }
 

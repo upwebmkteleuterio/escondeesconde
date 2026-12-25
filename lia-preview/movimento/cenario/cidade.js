@@ -6,7 +6,14 @@
 
 import { criarCachePredios, criarBlocoPredios, encaixarPredio } from './predios.js';
 import { criarCacheArvores, criarBlocoArvores } from './arvores.js';
-import { criarMaterialCalcadaBlocos, aplicarUvCalcadaBlocos, criarCacheMobiliario, criarBlocoMobiliario } from './mobiliario.js';
+import {
+    criarMaterialCalcadaBlocos,
+    aplicarUvCalcadaBlocos,
+    criarMaterialGramaRealista,
+    aplicarUvGrama,
+    criarCacheMobiliario,
+    criarBlocoMobiliario,
+} from './mobiliario.js';
 
 const { abs, min, max } = Math;
 const clamp = BABYLON.Scalar.Clamp;
@@ -80,26 +87,24 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     piso.freezeWorldMatrix();
     sombras?.registrar([piso], false);
 
-    // === 2. SINALIZAÇÃO VIÁRIA (zOffset negativo + yMarca limpo eliminam tremor/Z-fighting no horizonte) ===
+    // === 2. SINALIZAÇÃO VIÁRIA (Faixa amarela dupla na avenida central + tracejadas + faixas de pedestres nas ruas menores) ===
     const matAmarelo = new StandardMaterial('cidade_faixa_amarela', scene);
     matAmarelo.diffuseColor = Color3.FromHexString('#e5b42a');
     matAmarelo.specularColor = Color3.Black();
-    matAmarelo.zOffset = -3;
     matAmarelo.freeze();
 
     const matBrancoViario = new StandardMaterial('cidade_faixa_branca', scene);
     matBrancoViario.diffuseColor = Color3.FromHexString('#dce1e8');
     matBrancoViario.specularColor = Color3.Black();
-    matBrancoViario.zOffset = -3;
     matBrancoViario.freeze();
 
     const pecasAmarelas = [];
     const pecasBrancas = [];
 
     // Avenida central larga (X = 0, largura 11m: de -5.5 a +5.5), mão dupla com faixa amarela dupla
-    const yMarca = 0.024;
-    for (const offset of [-0.17, 0.17]) {
-        const linha = MeshBuilder.CreateGround('av_amarela', { width: 0.16, height: 102 }, scene);
+    const yMarca = 0.014;
+    for (const offset of [-0.14, 0.14]) {
+        const linha = MeshBuilder.CreateGround('av_amarela', { width: 0.14, height: 102 }, scene);
         linha.position.set(offset, yMarca, 0);
         pecasAmarelas.push(linha);
     }
@@ -171,10 +176,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     matMeioFio.specularColor = Color3.Black();
     matMeioFio.freeze();
 
-    const matGrama = new StandardMaterial('cidade_grama', scene);
-    matGrama.diffuseColor = Color3.FromHexString('#7ea966').scale(0.56);
-    matGrama.specularColor = Color3.Black();
-    matGrama.freeze();
+    const matGrama = criarMaterialGramaRealista(scene);
 
     const cachePredios = criarCachePredios(scene);
     const cacheArvores = criarCacheArvores(scene);
@@ -251,6 +253,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                     height: dQuadra - 3.2,
                 }, scene);
                 grama.position.set(qx, hCalcada + 0.006, qz);
+                aplicarUvGrama(grama, col.w - 3.2, dQuadra - 3.2, 5.5);
                 grama.material = matGrama;
                 grama.isPickable = false;
                 grama.receiveShadows = true;
