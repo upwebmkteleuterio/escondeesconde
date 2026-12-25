@@ -2045,7 +2045,7 @@ function matte(hex){
                 const ehNoite = clima.modo === 'noite';
                 postes.atualizar(playerRoot.position, ehNoite);
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
-                atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded);
+                atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded, floorHeight);
                 if (npcEnabled) updateNpc(dt, nowSec);
                 multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite);
                 sombras.atualizar(playerRoot.position);

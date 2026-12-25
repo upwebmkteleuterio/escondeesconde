@@ -153,26 +153,35 @@ function criarMestreCopa(scene, modelo, cor, material) {
 }
 
 /**
- * Pool leve de folhinhas caindo em 2 padrões distintos (arco suave e espiral).
- * As folhas atravessam direto o chão (y < -0.35) sem ficar acumuladas no piso.
+ * Pool leve de folhinhas 3D caindo em 2 padrões distintos (arco suave e espiral).
+ * - Geometria 3D volumétrica (octaedro achatado): nunca some ao girar de lado para a câmera.
+ * - Caem até tocar o chão/calçada real, ficam pousadas por 5 segundos e depois vão ficando
+ *   transparentes suavemente até sumir.
  */
 function criarSistemaFolhas(scene, copasMat) {
     const { MeshBuilder } = BABYLON;
     const pool = [];
-    const totalPool = 21;
+    const totalPool = 56; // 4 rajadas simultâneas de 14 folhas
 
     for (let i = 0; i < totalPool; i++) {
-        const folha = MeshBuilder.CreateDisc(`folha_part_${i}`, { radius: 0.085, tessellation: 4 }, scene);
-        folha.scaling.set(1.25, 0.75, 1.0);
+        // Folha 3D low-poly (8 triângulos, formato losango encorpado — visível de qualquer ângulo!)
+        const folha = MeshBuilder.CreatePolyhedron(`folha_part_${i}`, {
+            type: 1,
+            sizeX: 0.115,
+            sizeY: 0.026,
+            sizeZ: 0.075,
+        }, scene);
         folha.material = copasMat.verdeEscuro;
         folha.isPickable = false;
         folha.receiveShadows = false;
+        folha.visibility = 1;
         folha.setEnabled(false);
         pool.push({
             mesh: folha,
             ativa: false,
+            estado: 'caindo', // 'caindo' -> 'pousada' (5s) -> 'sumindo' (1.2s)
             idade: 0,
-            vida: 1.8,
+            tempoChao: 0,
             vx: 0, vy: 0, vz: 0,
             fase: 0,
             padrao: 0,
@@ -185,71 +194,99 @@ function criarSistemaFolhas(scene, copasMat) {
 
     function soltar(cx, cy, cz, dirX, dirZ, cor) {
         const mat = copasMat[cor] || copasMat.verdeEscuro;
-        const padrao = contadorPadrao % 2; // Alterna entre 2 efeitos padrão (0 = arco aberto, 1 = espiral fechada)
+        const padrao = contadorPadrao % 2; // Alterna entre 2 efeitos padrão (0 = arco aberto, 1 = espiral)
         contadorPadrao++;
-        const qtd = 7;
+        const qtd = 14; // Dobro de folhas por impacto
 
         for (let i = 0; i < qtd; i++) {
             const p = pool[proximoIdx];
             proximoIdx = (proximoIdx + 1) % pool.length;
             const ang = (i / qtd) * Math.PI * 2 + padrao * 0.55;
-            const raio = padrao === 0 ? 0.55 : 0.35;
+            const raio = (padrao === 0 ? 0.52 : 0.34) + (i % 3) * 0.16;
 
             p.ativa = true;
+            p.estado = 'caindo';
             p.idade = 0;
-            p.vida = 1.65 + (i % 3) * 0.25;
+            p.tempoChao = 0;
             p.padrao = padrao;
             p.fase = ang;
             p.mesh.material = mat;
+            p.mesh.visibility = 1;
             p.mesh.position.set(
                 cx + Math.cos(ang) * raio,
-                cy + 0.15 + (i % 3) * 0.28,
+                cy + 0.12 + (i % 4) * 0.24,
                 cz + Math.sin(ang) * raio
             );
-            p.mesh.rotation.set(ang, ang * 1.3, 0);
+            p.mesh.rotation.set(ang, ang * 1.3, ang * 0.5);
             p.mesh.setEnabled(true);
 
             if (padrao === 0) {
-                // Padrão 1: folhas espalham em arco suave na direção do movimento da Lia
-                p.vx = dirX * (0.95 + (i % 3) * 0.22) + Math.cos(ang) * 0.45;
-                p.vy = 0.25 - (i % 2) * 0.18;
-                p.vz = dirZ * (0.95 + (i % 3) * 0.22) + Math.sin(ang) * 0.45;
+                // Padrão 1: folhas espalham em arco aberto na direção do movimento da Lia
+                p.vx = dirX * (0.95 + (i % 4) * 0.22) + Math.cos(ang) * 0.55;
+                p.vy = 0.28 - (i % 3) * 0.16;
+                p.vz = dirZ * (0.95 + (i % 4) * 0.22) + Math.sin(ang) * 0.55;
             } else {
                 // Padrão 2: cascata em espiral mais fechada descendo ao redor da copa
-                p.vx = dirX * 0.55 + Math.cos(ang) * 0.28;
-                p.vy = -0.15 - (i % 3) * 0.14;
-                p.vz = dirZ * 0.55 + Math.sin(ang) * 0.28;
+                p.vx = dirX * 0.55 + Math.cos(ang) * 0.34;
+                p.vy = -0.10 - (i % 3) * 0.15;
+                p.vz = dirZ * 0.55 + Math.sin(ang) * 0.34;
             }
-            p.spinX = 2.6 + (i % 3) * 1.1;
-            p.spinY = 3.2 + (i % 2) * 1.4;
-            p.spinZ = 2.1 + (i % 3) * 0.9;
+            p.spinX = 2.4 + (i % 3) * 1.1;
+            p.spinY = 3.0 + (i % 2) * 1.3;
+            p.spinZ = 2.0 + (i % 3) * 0.9;
         }
     }
 
-    function atualizar(dt) {
+    const TEMPO_NO_CHAO = 5.0;
+    const TEMPO_FADE = 1.25;
+
+    function atualizar(dt, alturaChao) {
         for (let i = 0; i < pool.length; i++) {
             const p = pool[i];
             if (!p.ativa) continue;
-            p.idade += dt;
-            // Desaparece após atravessar completamente o chão (y < -0.35) ou acabar o tempo
-            if (p.idade >= p.vida || p.mesh.position.y < -0.35) {
-                p.ativa = false;
-                p.mesh.setEnabled(false);
-                continue;
-            }
-            const t = p.idade;
-            const oscX = Math.sin(t * (p.padrao === 0 ? 5.2 : 7.5) + p.fase) * (p.padrao === 0 ? 0.55 : 0.72);
-            const oscZ = Math.cos(t * (p.padrao === 0 ? 4.8 : 7.5) + p.fase) * (p.padrao === 0 ? 0.55 : 0.72);
-            p.vy = Math.max(-1.65, p.vy - 1.45 * dt);
-            p.vx *= Math.exp(-1.1 * dt);
-            p.vz *= Math.exp(-1.1 * dt);
 
-            p.mesh.position.x += (p.vx + oscX) * dt;
-            p.mesh.position.y += p.vy * dt;
-            p.mesh.position.z += (p.vz + oscZ) * dt;
-            p.mesh.rotation.x += p.spinX * dt;
-            p.mesh.rotation.y += p.spinY * dt;
-            p.mesh.rotation.z += p.spinZ * dt;
+            if (p.estado === 'caindo') {
+                p.idade += dt;
+                const t = p.idade;
+                const oscX = Math.sin(t * (p.padrao === 0 ? 5.0 : 7.2) + p.fase) * (p.padrao === 0 ? 0.52 : 0.68);
+                const oscZ = Math.cos(t * (p.padrao === 0 ? 4.6 : 7.2) + p.fase) * (p.padrao === 0 ? 0.52 : 0.68);
+                p.vy = Math.max(-1.65, p.vy - 1.55 * dt);
+                p.vx *= Math.exp(-1.1 * dt);
+                p.vz *= Math.exp(-1.1 * dt);
+
+                p.mesh.position.x += (p.vx + oscX) * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += (p.vz + oscZ) * dt;
+                p.mesh.rotation.x += p.spinX * dt;
+                p.mesh.rotation.y += p.spinY * dt;
+                p.mesh.rotation.z += p.spinZ * dt;
+
+                const ySolo = alturaChao ? alturaChao(p.mesh.position.x, p.mesh.position.z) : 0;
+                const yPouso = ySolo + 0.024;
+                if (p.mesh.position.y <= yPouso || p.idade > 8.0) {
+                    p.mesh.position.y = yPouso;
+                    p.mesh.rotation.x = 0;
+                    p.mesh.rotation.z = 0;
+                    p.estado = 'pousada';
+                    p.tempoChao = 0;
+                }
+            } else if (p.estado === 'pousada') {
+                p.tempoChao += dt;
+                if (p.tempoChao >= TEMPO_NO_CHAO) {
+                    p.estado = 'sumindo';
+                    p.tempoChao = 0;
+                }
+            } else {
+                p.tempoChao += dt;
+                const frac = p.tempoChao / TEMPO_FADE;
+                if (frac >= 1) {
+                    p.ativa = false;
+                    p.mesh.visibility = 1;
+                    p.mesh.setEnabled(false);
+                } else {
+                    p.mesh.visibility = 1 - frac;
+                }
+            }
         }
     }
 
@@ -259,11 +296,11 @@ function criarSistemaFolhas(scene, copasMat) {
 export function criarCacheArvores(scene) {
     const { StandardMaterial, Color3 } = BABYLON;
 
-    function matFosco(nome, hex, escala = 0.56) {
+    function matFosco(nome, hex, escala = 0.56, congelar = true) {
         const m = new StandardMaterial(nome, scene);
         m.diffuseColor = Color3.FromHexString(hex).scale(escala);
         m.specularColor = Color3.Black();
-        m.freeze();
+        if (congelar) m.freeze();
         return m;
     }
 
@@ -274,11 +311,11 @@ export function criarCacheArvores(scene) {
     matCopaDegrade.specularColor = Color3.Black();
     matCopaDegrade.freeze();
 
-    // Materiais sólidos para as folhinhas que caem (cor principal de cada árvore)
+    // Materiais sólidos (sem freeze p/ suportar fade suave individual via mesh.visibility ao sumir do chão)
     const copas = {
-        verdeEscuro: matFosco('mat_arvore_verdeEscuro', PALETAS_COPA.verdeEscuro.medio, 0.62),
-        verdeClaro: matFosco('mat_arvore_verdeClaro', PALETAS_COPA.verdeClaro.medio, 0.62),
-        laranja: matFosco('mat_arvore_laranja', PALETAS_COPA.laranja.medio, 0.66),
+        verdeEscuro: matFosco('mat_arvore_verdeEscuro', PALETAS_COPA.verdeEscuro.medio, 0.62, false),
+        verdeClaro: matFosco('mat_arvore_verdeClaro', PALETAS_COPA.verdeClaro.medio, 0.62, false),
+        laranja: matFosco('mat_arvore_laranja', PALETAS_COPA.laranja.medio, 0.66, false),
     };
 
     const mestres = {};
@@ -295,8 +332,8 @@ export function criarCacheArvores(scene) {
     /**
      * Atualiza o balanço suave das copas tocadas no ar em movimento e a queda das folhinhas.
      */
-    function atualizarInteracao(dt, pos, velX, velZ, noAr) {
-        folhas.atualizar(dt);
+    function atualizarInteracao(dt, pos, velX, velZ, noAr, alturaChao) {
+        folhas.atualizar(dt, alturaChao);
 
         const velHoriz = Math.hypot(velX, velZ);
         const podeBater = noAr && velHoriz > 0.35;
