@@ -110,6 +110,33 @@
             border: 2px solid #ffffff;
             cursor: pointer;
         }
+        /* Estilo neutro translúcido dos controles oficiais do jogo */
+        .game-btn-neutral {
+            background: rgba(15, 23, 42, 0.48);
+            border: 1.5px solid rgba(255, 255, 255, 0.32);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        }
+        .game-btn-neutral:active {
+            background: rgba(255, 255, 255, 0.20);
+            border-color: rgba(255, 255, 255, 0.65);
+            transform: scale(0.93);
+        }
+        @keyframes eventBannerIn {
+            0% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); filter: blur(4px); }
+            100% { opacity: 1; transform: translate(-50%, 0) scale(1); filter: blur(0); }
+        }
+        @keyframes eventBannerOut {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(1); filter: blur(0); }
+            100% { opacity: 0; transform: translate(-50%, -10px) scale(0.96); filter: blur(3px); }
+        }
+        .event-banner-show {
+            animation: eventBannerIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .event-banner-hide {
+            animation: eventBannerOut 0.42s ease-in forwards;
+        }
     </style>
 </head>
 <body>
@@ -125,6 +152,38 @@
         <span>👁️</span>
         <span>Mostrar Menus</span>
     </button>
+
+    <!-- HUD OFICIAL DO JOGO (CANTO SUPERIOR ESQUERDO): VIDA (CORAÇÃO VERMELHO) + ESTAMINA -->
+    <div id="gameStatusHud" class="fixed top-[122px] left-3 sm:top-[126px] sm:left-4 z-20 pointer-events-none flex flex-col gap-1.5 transition-all duration-200">
+        <!-- Vida (Coração vermelho + barra) -->
+        <div class="flex items-center gap-2">
+            <svg viewBox="0 0 24 24" class="w-5 h-5 text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)] shrink-0" fill="currentColor" aria-hidden="true">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+            <div class="w-32 sm:w-40 h-2.5 rounded-full bg-slate-950/65 border border-white/20 backdrop-blur-sm overflow-hidden shadow">
+                <div id="lifeBarFill" class="h-full w-full rounded-full bg-gradient-to-r from-red-600 via-red-500 to-rose-400 transition-all duration-300"></div>
+            </div>
+        </div>
+        <!-- Estamina (Raio azul + barra fina logo abaixo da vida) -->
+        <div class="flex items-center gap-2 pl-0.5">
+            <svg viewBox="0 0 24 24" class="w-4 h-4 text-sky-400 drop-shadow-[0_0_5px_rgba(56,189,248,0.55)] shrink-0" fill="currentColor" aria-hidden="true">
+                <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
+            </svg>
+            <div class="w-28 sm:w-36 h-1.5 rounded-full bg-slate-950/60 border border-white/15 backdrop-blur-sm overflow-hidden">
+                <div id="staminaBarFill" class="h-full w-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-200"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BANNER ANIMADO CENTRAL DE EVENTOS DO JOGO (Morte, Ataque, Poder, Avisos da Partida) -->
+    <div id="gameEventBanner" class="fixed top-[14%] left-1/2 -translate-x-1/2 z-30 pointer-events-none hidden" role="status" aria-live="polite">
+        <div id="gameEventCard" class="relative px-7 py-2.5 rounded-2xl bg-slate-950/65 border border-white/20 backdrop-blur-md shadow-[0_10px_35px_rgba(0,0,0,0.55)] text-center overflow-hidden min-w-[220px] max-w-[84vw]">
+            <div id="gameEventLineTop" class="absolute top-0 left-4 right-4 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300/80 to-transparent"></div>
+            <div id="gameEventTitle" class="text-sm sm:text-base font-extrabold tracking-wider uppercase text-white drop-shadow">AVISO DO JOGO</div>
+            <div id="gameEventSub" class="text-[10px] sm:text-xs font-medium text-slate-200/85 mt-0.5">Mensagem de evento na tela</div>
+            <div id="gameEventLineBottom" class="absolute bottom-0 left-6 right-6 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300/60 to-transparent"></div>
+        </div>
+    </div>
 
     <span id="fpsBadge" class="fixed bottom-3 left-3 z-30 pointer-events-none rounded-lg bg-slate-950 text-sky-200 px-2 py-1 text-xs font-mono">— FPS</span>
 
@@ -203,6 +262,10 @@
                 <button id="toggleAtmoPanelBtn" type="button" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 active:scale-95 transition flex items-center gap-1">
                     <span>✨</span>
                     <span id="atmoBtnLabel">Atmosfera</span>
+                </button>
+                <button id="testEventBannerBtn" type="button" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-slate-200 hover:bg-white/15 active:scale-95 transition flex items-center gap-1" title="Testar animação de aviso no centro da tela">
+                    <span>📢</span>
+                    <span>Aviso</span>
                 </button>
                 <button id="toggleDayShadowsBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Sombras: ligadas</button>
                 <button id="toggleMotionBlurBtn" type="button" aria-pressed="true" class="glass-hud px-2.5 py-2 rounded-2xl text-xs font-semibold text-sky-200">Blur: ligado</button>
@@ -605,30 +668,48 @@
     <!-- ============================================================================ -->
     <!-- CONTROLES TOUCH DE CELULAR (ESQUERDA: ANALÓGICO DE MOVIMENTO | DIREITA: OLHAR)-->
     <!-- ============================================================================ -->
-    <!-- Zona Touch Esquerda (50% da tela): Analógico Virtual para Andar / Fazer Curvas -->
+    <!-- Zona Touch Esquerda (50% da tela): Analógico Virtual Neutro Translúcido -->
     <div id="leftTouchZone" class="fixed bottom-0 left-0 w-1/2 h-[72%] z-10 flex items-end justify-start p-6 sm:p-8">
-        <!-- Base Visual do Joystick -->
-        <div id="joystickBase" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900/55 border-2 border-sky-400/40 backdrop-blur-md flex items-center justify-center shadow-[0_0_25px_rgba(0,0,0,0.5)]">
-            <span id="sinalCorrida" aria-hidden="true" class="pointer-events-none absolute -top-5 text-amber-200/90 text-xs">▲▲▲</span>
+        <!-- Base Visual do Joystick (estilo neutro translúcido) -->
+        <div id="joystickBase" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900/45 border-[1.5px] border-white/25 backdrop-blur-md flex items-center justify-center shadow-[0_8px_26px_rgba(0,0,0,0.45)]">
+            <span id="sinalCorrida" aria-hidden="true" class="pointer-events-none absolute -top-5 text-white/80 text-xs">▲▲▲</span>
             <!-- Marcações direcionais sutis -->
-            <span class="absolute top-1.5 text-[9px] font-bold text-sky-300/60">▲</span>
-            <span class="absolute bottom-1.5 text-[9px] font-bold text-sky-300/60">▼</span>
-            <span class="absolute left-2 text-[9px] font-bold text-sky-300/60">◀</span>
-            <span class="absolute right-2 text-[9px] font-bold text-sky-300/60">▶</span>
+            <span class="absolute top-1.5 text-[8px] font-bold text-white/35">▲</span>
+            <span class="absolute bottom-1.5 text-[8px] font-bold text-white/35">▼</span>
+            <span class="absolute left-2 text-[8px] font-bold text-white/35">◀</span>
+            <span class="absolute right-2 text-[8px] font-bold text-white/35">▶</span>
 
             <!-- Alavanca (Thumb) do Joystick -->
-            <div id="joystickStick" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 border-2 border-white shadow-lg flex items-center justify-center transition-transform duration-75">
-                <div class="w-4 h-4 rounded-full bg-white/40"></div>
+            <div id="joystickStick" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-white/85 to-slate-300/70 border-2 border-white/90 shadow-lg flex items-center justify-center transition-transform duration-75">
+                <div class="w-4 h-4 rounded-full bg-white/50"></div>
             </div>
         </div>
     </div>
 
-    <!-- O lado direito recebe o olhar e o pulo. A corrida fica no analógico. -->
+    <!-- Lado direito: olhar + botão de pulo (mesma posição ergonômica) + 3 slots iguais vazios para poderes -->
     <div id="rightTouchZone" class="fixed bottom-0 right-0 w-1/2 h-[82%] z-10">
+        <!-- 3 Botões de Poderes em arco ao redor do pulo (mesmo tamanho, vazios aguardando ícones dos poderes) -->
+        <button id="powerSlot1" data-power-slot="1" type="button" aria-label="Espaço de poder 1"
+            class="game-btn-neutral pointer-events-auto absolute bottom-[44px] right-[132px] sm:bottom-[56px] sm:right-[146px] w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full flex items-center justify-center transition">
+            <span class="w-9 h-9 rounded-full border border-white/15 pointer-events-none"></span>
+        </button>
+        <button id="powerSlot2" data-power-slot="2" type="button" aria-label="Espaço de poder 2"
+            class="game-btn-neutral pointer-events-auto absolute bottom-[114px] right-[114px] sm:bottom-[128px] sm:right-[126px] w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full flex items-center justify-center transition">
+            <span class="w-9 h-9 rounded-full border border-white/15 pointer-events-none"></span>
+        </button>
+        <button id="powerSlot3" data-power-slot="3" type="button" aria-label="Espaço de poder 3"
+            class="game-btn-neutral pointer-events-auto absolute bottom-[136px] right-[46px] sm:bottom-[150px] sm:right-[58px] w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full flex items-center justify-center transition">
+            <span class="w-9 h-9 rounded-full border border-white/15 pointer-events-none"></span>
+        </button>
+
+        <!-- Botão de Pulo (posição preservada para o dedão, estilo neutro + símbolo vetorial de pulo) -->
         <button id="jumpBtn" type="button" aria-label="Pular"
-            class="pointer-events-auto absolute bottom-[48px] right-[44px] sm:bottom-[60px] sm:right-[56px] w-[72px] h-[72px] rounded-full bg-amber-500/85 active:bg-amber-400 border-2 border-amber-200 text-slate-950 font-extrabold text-xs shadow-[0_6px_20px_rgba(245,158,11,0.45)] flex flex-col items-center justify-center active:scale-95 transition">
-            <span aria-hidden="true">⬆️</span>
-            <span class="text-[10px] tracking-tight">PULAR</span>
+            class="game-btn-neutral pointer-events-auto absolute bottom-[48px] right-[44px] sm:bottom-[60px] sm:right-[56px] w-[72px] h-[72px] rounded-full text-white flex items-center justify-center transition">
+            <svg viewBox="0 0 24 24" class="w-8 h-8 text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 18V6"/>
+                <path d="M6.5 11.5L12 6l5.5 5.5"/>
+                <path d="M7 20.5h10" stroke-opacity="0.65"/>
+            </svg>
         </button>
     </div>
 
@@ -2471,22 +2552,88 @@ function matte(hex){
                 }
             }, true);
 
-            // Botão Limpar Tela (oculta todo o HUD superior e exibe apenas um botão discreto para restaurar)
+            // Botão Limpar Tela (oculta menus de teste e posiciona o HUD oficial Vida/Estamina no topo esquerdo!)
             const topHudContainer = document.getElementById("topHudContainer");
             const cleanScreenBtn = document.getElementById("cleanScreenBtn");
             const restoreHudFloatingBtn = document.getElementById("restoreHudFloatingBtn");
+            const gameStatusHud = document.getElementById("gameStatusHud");
 
             cleanScreenBtn.addEventListener("click", () => {
                 closeAllPanelsExcept(null);
                 topHudContainer.classList.add("hidden");
                 restoreHudFloatingBtn.classList.remove("hidden");
                 restoreHudFloatingBtn.classList.add("flex");
+                gameStatusHud.classList.remove("top-[122px]", "sm:top-[126px]");
+                gameStatusHud.classList.add("top-3", "sm:top-4");
             });
 
             restoreHudFloatingBtn.addEventListener("click", () => {
                 topHudContainer.classList.remove("hidden");
                 restoreHudFloatingBtn.classList.add("hidden");
                 restoreHudFloatingBtn.classList.remove("flex");
+                gameStatusHud.classList.remove("top-3", "sm:top-4");
+                gameStatusHud.classList.add("top-[122px]", "sm:top-[126px]");
+            });
+
+            // Isola toque nos 3 botões de poderes para não girar a câmera acidentalmente ao tocar neles
+            document.querySelectorAll("[data-power-slot]").forEach((btn) => {
+                btn.addEventListener("pointerdown", (e) => {
+                    e.stopPropagation();
+                });
+            });
+
+            // Banner Animado Central de Eventos do Jogo (Morte, Ataque, Poder, Avisos da Partida)
+            const gameEventBanner = document.getElementById("gameEventBanner");
+            const gameEventTitle = document.getElementById("gameEventTitle");
+            const gameEventSub = document.getElementById("gameEventSub");
+            const gameEventLineTop = document.getElementById("gameEventLineTop");
+            const gameEventLineBottom = document.getElementById("gameEventLineBottom");
+            let eventBannerHideTimer = null;
+            let eventBannerCleanTimer = null;
+
+            const ESTILOS_EVENTO = {
+                info:   { corLinha: "via-cyan-300/80",    corTitulo: "text-white" },
+                perigo: { corLinha: "via-rose-400/90",    corTitulo: "text-rose-200" },
+                poder:  { corLinha: "via-emerald-300/90", corTitulo: "text-emerald-200" },
+                alerta: { corLinha: "via-amber-300/90",   corTitulo: "text-amber-200" },
+            };
+
+            function mostrarEventoTela(titulo, subtitulo = "", tipo = "info", duracaoMs = 2600) {
+                clearTimeout(eventBannerHideTimer);
+                clearTimeout(eventBannerCleanTimer);
+                const est = ESTILOS_EVENTO[tipo] || ESTILOS_EVENTO.info;
+
+                gameEventTitle.textContent = titulo;
+                gameEventTitle.className = `text-sm sm:text-base font-extrabold tracking-wider uppercase drop-shadow ${est.corTitulo}`;
+                gameEventSub.textContent = subtitulo;
+                gameEventSub.hidden = !subtitulo;
+                gameEventLineTop.className = `absolute top-0 left-4 right-4 h-[1.5px] bg-gradient-to-r from-transparent ${est.corLinha} to-transparent`;
+                gameEventLineBottom.className = `absolute bottom-0 left-6 right-6 h-[1.5px] bg-gradient-to-r from-transparent ${est.corLinha} to-transparent`;
+
+                gameEventBanner.classList.remove("hidden", "event-banner-show", "event-banner-hide");
+                void gameEventBanner.offsetWidth; // força reinício suave da animação CSS
+                gameEventBanner.classList.add("event-banner-show");
+
+                eventBannerHideTimer = setTimeout(() => {
+                    gameEventBanner.classList.remove("event-banner-show");
+                    gameEventBanner.classList.add("event-banner-hide");
+                    eventBannerCleanTimer = setTimeout(() => {
+                        gameEventBanner.classList.add("hidden");
+                    }, 430);
+                }, duracaoMs);
+            }
+            window.mostrarEventoTela = mostrarEventoTela;
+
+            const exemplosEventos = [
+                { titulo: "VOCÊ FOI ENCONTRADO!", sub: "Corra! O buscador está atrás de você", tipo: "perigo" },
+                { titulo: "PODER COLETADO", sub: "Novo poder pronto no seu slot", tipo: "poder" },
+                { titulo: "ESCONDA-SE!", sub: "A partida começou — evite ser visto", tipo: "info" },
+            ];
+            let exemploEventoIdx = 0;
+            document.getElementById("testEventBannerBtn").addEventListener("click", () => {
+                const ex = exemplosEventos[exemploEventoIdx % exemplosEventos.length];
+                exemploEventoIdx++;
+                mostrarEventoTela(ex.titulo, ex.sub, ex.tipo);
             });
             // Função centralizada para Reiniciar o Jogo (Jogador no ponto inicial e NPC bem longe na Avenida Norte)
             function resetGameMatch() {
@@ -2889,7 +3036,10 @@ function matte(hex){
                         hemi: { direction: hemiLight.direction.asArray(), intensity: hemiLight.intensity, groundColor: hemiLight.groundColor.asArray() },
                         sun: { direction: dirLight.direction.asArray(), position: dirLight.position.asArray(), intensity: dirLight.intensity }
                     },
-                    graphics: { qualityMode: QUALITY_MODES[qualityModeIdx].id, isHighQuality, sombrasDiurnas: sombras.ativo }
+                    graphics: { qualityMode: QUALITY_MODES[qualityModeIdx].id, isHighQuality, sombrasDiurnas: sombras.ativo, motionBlurAtivo },
+                    clima: { ...clima.estado },
+                    escuridao: { ...escuridao.estado },
+                    atmosfera: { ...atmosfera.estado }
                 }, null, 2);
                 const feedback = document.getElementById("copyStatus");
                 const field = document.getElementById("settingsJson");
@@ -2914,6 +3064,7 @@ function matte(hex){
                         qualityMode: QUALITY_MODES[qualityModeIdx].id,
                         isHighQuality: isHighQuality,
                         sombrasDiurnas: sombras.ativo,
+                        motionBlurAtivo: motionBlurAtivo,
                         blurStrengthMultiplier: camConfig.blurStrengthMultiplier,
                         chromaStrengthMultiplier: camConfig.chromaStrengthMultiplier,
                         filterMode: camConfig.filterMode,
@@ -2963,6 +3114,11 @@ function matte(hex){
                     const d = JSON.parse(raw);
                     carregarCorrida(d.corrida);
                     if (typeof d.sombrasDiurnas === "boolean") definirSombras(d.sombrasDiurnas);
+                    if (typeof d.motionBlurAtivo === "boolean") {
+                        motionBlurAtivo = d.motionBlurAtivo;
+                        toggleMotionBlurBtn.setAttribute("aria-pressed", String(motionBlurAtivo));
+                        toggleMotionBlurBtn.textContent = motionBlurAtivo ? "Blur: ligado" : "Blur: desligado";
+                    }
                     if (Number.isFinite(d.alturaSegundoPulo)) {
                         alturaPuloSlider.value = Math.round(d.alturaSegundoPulo * 100);
                         aplicarAlturaDoPulo();
@@ -3119,11 +3275,14 @@ function matte(hex){
                 nightIntensitySlider, nightDesatSlider, alleyStrengthSlider, alleyRangeSlider,
                 atmoFogSlider, atmoGradeSlider, atmoDustSlider
             ].forEach((slider) => {
-                if (slider) slider.addEventListener("input", saveSettingsToCache);
+                if (slider) {
+                    slider.addEventListener("input", saveSettingsToCache);
+                    slider.addEventListener("change", saveSettingsToCache);
+                }
             });
 
             [
-                toggleQualityBtn, toggleDayShadowsBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
+                toggleQualityBtn, toggleDayShadowsBtn, toggleMotionBlurBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
                 skyModeDayBtn, skyModeNightBtn, toggleLensFlareBtn, toggleAlleyDarkBtn,
                 toggleAtmoMasterBtn, toggleAtmoFogBtn, toggleAtmoGradeBtn, toggleAtmoDustBtn,
                 ...atmoPresetBtns, ...filterButtons, ...gaitBtns
