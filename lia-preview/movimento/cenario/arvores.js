@@ -161,7 +161,7 @@ function criarMestreCopa(scene, modelo, cor, material) {
 function criarSistemaFolhas(scene, copasMat) {
     const { MeshBuilder } = BABYLON;
     const pool = [];
-    const totalPool = 56; // 4 rajadas simultâneas de 14 folhas
+    const totalPool = 42; // 3 rajadas simultâneas de 14 folhas
 
     for (let i = 0; i < totalPool; i++) {
         // Folha 3D low-poly (8 triângulos, formato losango encorpado — visível de qualquer ângulo!)
@@ -174,6 +174,7 @@ function criarSistemaFolhas(scene, copasMat) {
         folha.material = copasMat.verdeEscuro;
         folha.isPickable = false;
         folha.receiveShadows = false;
+        folha.doNotSyncBoundingInfo = true;
         folha.visibility = 1;
         folha.setEnabled(false);
         pool.push({
@@ -357,12 +358,16 @@ export function criarCacheArvores(scene) {
                     c.velRotX += dirZ * (1.45 * impulso);
                     c.velRotZ -= dirX * (1.45 * impulso);
                     c.cooldown = 0.42;
+                    if (!c.balancando) {
+                        c.balancando = true;
+                        c.mesh.unfreezeWorldMatrix();
+                    }
                     folhas.soltar(c.x, c.y + 0.45, c.z, dirX, dirZ, c.cor);
                 }
             }
 
-            // Mola amortecida para a copa balançar e voltar suavemente à posição original
-            if (Math.abs(c.rotX) > 0.0005 || Math.abs(c.rotZ) > 0.0005 || Math.abs(c.velRotX) > 0.0005 || Math.abs(c.velRotZ) > 0.0005) {
+            // Mola amortecida: só descongela a matriz durante o balanço (~1.5s) e recongela ao parar!
+            if (c.balancando) {
                 const rigidez = 34;
                 const amortecimento = 5.4;
                 c.velRotX += (-rigidez * c.rotX - amortecimento * c.velRotX) * dt;
@@ -371,6 +376,17 @@ export function criarCacheArvores(scene) {
                 c.rotZ = Math.max(-0.26, Math.min(0.26, c.rotZ + c.velRotZ * dt));
                 c.mesh.rotation.x = c.rotX;
                 c.mesh.rotation.z = c.rotZ;
+
+                if (Math.abs(c.rotX) < 0.0006 && Math.abs(c.rotZ) < 0.0006 && Math.abs(c.velRotX) < 0.001 && Math.abs(c.velRotZ) < 0.001) {
+                    c.rotX = 0;
+                    c.rotZ = 0;
+                    c.velRotX = 0;
+                    c.velRotZ = 0;
+                    c.mesh.rotation.x = 0;
+                    c.mesh.rotation.z = 0;
+                    c.balancando = false;
+                    c.mesh.freezeWorldMatrix();
+                }
             }
         }
     }
@@ -472,6 +488,8 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
         inst.rotation.set(0, rot, 0);
         inst.isPickable = false;
         inst.receiveShadows = false;
+        inst.doNotSyncBoundingInfo = true;
+        inst.freezeWorldMatrix();
         instanciasCopa.push(inst);
 
         cache.copasInterativas.push({
@@ -488,6 +506,7 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             velRotX: 0,
             velRotZ: 0,
             cooldown: 0,
+            balancando: false,
         });
     }
 
