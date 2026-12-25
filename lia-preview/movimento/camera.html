@@ -595,18 +595,31 @@
                 powerPreference: "high-performance"
             });
 
-            // Modo HD Nativo por padrão (usa a densidade real de pixels da tela do celular sem serrilhado!)
+            // 4 níveis de resolução (do mais nítido ao mais leve) para testar equilíbrio entre nitidez e FPS no celular
+            const QUALITY_MODES = [
+                { id: 'hd',          label: 'HD Nativo',   scale: (dpr) => 1 / Math.min(dpr, 2.5) },
+                { id: 'equilibrado', label: 'Equilibrado', scale: (dpr) => 1 / Math.min(dpr, 1.55) },
+                { id: 'medio',       label: 'Médio (1×)',  scale: () => 1.0 },
+                { id: 'leve',        label: 'Modo Leve',   scale: () => 1.25 },
+            ];
+            let qualityModeIdx = 0;
             let isHighQuality = true;
-            function applyGraphicsQuality(high) {
-                isHighQuality = high;
-                const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-                if (high) {
-                    engine.setHardwareScalingLevel(1 / dpr);
-                } else {
-                    engine.setHardwareScalingLevel(1.25);
+            function applyGraphicsQuality(modeOrBool) {
+                if (typeof modeOrBool === 'boolean') {
+                    qualityModeIdx = modeOrBool ? 0 : 3;
+                } else if (typeof modeOrBool === 'string') {
+                    const idx = QUALITY_MODES.findIndex(m => m.id === modeOrBool);
+                    qualityModeIdx = idx >= 0 ? idx : 0;
+                } else if (typeof modeOrBool === 'number') {
+                    qualityModeIdx = ((modeOrBool % QUALITY_MODES.length) + QUALITY_MODES.length) % QUALITY_MODES.length;
                 }
+                const mode = QUALITY_MODES[qualityModeIdx];
+                isHighQuality = qualityModeIdx === 0;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+                engine.setHardwareScalingLevel(mode.scale(dpr));
+                return mode;
             }
-            applyGraphicsQuality(true);
+            applyGraphicsQuality('hd');
 
             const scene = new BABYLON.Scene(engine);
             window.addEventListener('pagehide', event => {
@@ -1494,12 +1507,12 @@ function matte(hex){
                 keyState[e.code] = false;
             });
 
-            // Botão de Qualidade HD Nativo vs Modo Leve
+            // Botão de Qualidade: alterna entre HD Nativo -> Equilibrado -> Médio (1×) -> Modo Leve
             const toggleQualityBtn = document.getElementById("toggleQualityBtn");
             const qualityBtnLabel = document.getElementById("qualityBtnLabel");
             toggleQualityBtn.addEventListener("click", () => {
-                applyGraphicsQuality(!isHighQuality);
-                qualityBtnLabel.textContent = isHighQuality ? "HD Nativo" : "Modo Leve";
+                const mode = applyGraphicsQuality(qualityModeIdx + 1);
+                qualityBtnLabel.textContent = mode.label;
             });
 
             // ============================================================================
@@ -2700,7 +2713,7 @@ function matte(hex){
                         hemi: { direction: hemiLight.direction.asArray(), intensity: hemiLight.intensity, groundColor: hemiLight.groundColor.asArray() },
                         sun: { direction: dirLight.direction.asArray(), position: dirLight.position.asArray(), intensity: dirLight.intensity }
                     },
-                    graphics: { isHighQuality, sombrasDiurnas: sombras.ativo }
+                    graphics: { qualityMode: QUALITY_MODES[qualityModeIdx].id, isHighQuality, sombrasDiurnas: sombras.ativo }
                 }, null, 2);
                 const feedback = document.getElementById("copyStatus");
                 const field = document.getElementById("settingsJson");
@@ -2722,6 +2735,7 @@ function matte(hex){
                     const data = {
                         corrida,
                         alturaSegundoPulo: alturaPuloSlider.valueAsNumber / 100,
+                        qualityMode: QUALITY_MODES[qualityModeIdx].id,
                         isHighQuality: isHighQuality,
                         sombrasDiurnas: sombras.ativo,
                         blurStrengthMultiplier: camConfig.blurStrengthMultiplier,
@@ -2785,9 +2799,12 @@ function matte(hex){
                         }
                     });
 
-                    if (typeof d.isHighQuality === "boolean") {
-                        applyGraphicsQuality(d.isHighQuality);
-                        qualityBtnLabel.textContent = isHighQuality ? "HD Nativo" : "Modo Leve";
+                    if (typeof d.qualityMode === "string") {
+                        const mode = applyGraphicsQuality(d.qualityMode);
+                        qualityBtnLabel.textContent = mode.label;
+                    } else if (typeof d.isHighQuality === "boolean") {
+                        const mode = applyGraphicsQuality(d.isHighQuality);
+                        qualityBtnLabel.textContent = mode.label;
                     }
                     if (typeof d.blurStrengthMultiplier === "number") {
                         camConfig.blurStrengthMultiplier = d.blurStrengthMultiplier;
