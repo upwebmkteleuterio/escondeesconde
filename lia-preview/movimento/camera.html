@@ -147,14 +147,14 @@
         <span class="glass-hud px-3 py-2 rounded-xl hidden lg:inline">Clique na praça · WASD · Shift · Espaço · Esc para soltar o mouse</span>
     </div>
 
-    <!-- Botão Flutuante Discreto para Restaurar HUD quando a Tela Estiver Limpa -->
-    <button id="restoreHudFloatingBtn" class="fixed top-3 right-3 z-30 glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200 hover:bg-white/15 active:scale-95 transition hidden items-center gap-1.5 shadow-lg">
+    <!-- Botão Flutuante Discreto para Restaurar HUD quando a Tela Estiver Limpa (inicia com menus fechados!) -->
+    <button id="restoreHudFloatingBtn" class="fixed top-3 right-3 z-30 glass-hud px-3 py-2 rounded-2xl text-xs font-semibold text-sky-200 hover:bg-white/15 active:scale-95 transition flex items-center gap-1.5 shadow-lg">
         <span>👁️</span>
         <span>Mostrar Menus</span>
     </button>
 
     <!-- HUD OFICIAL DO JOGO (CANTO SUPERIOR ESQUERDO): VIDA (CORAÇÃO VERMELHO) + ESTAMINA -->
-    <div id="gameStatusHud" class="fixed top-[122px] left-3 sm:top-[126px] sm:left-4 z-20 pointer-events-none flex flex-col gap-1.5 transition-all duration-200">
+    <div id="gameStatusHud" class="fixed top-3 left-3 sm:top-4 sm:left-4 z-20 pointer-events-none flex flex-col gap-1.5 transition-all duration-200">
         <!-- Vida (Coração vermelho + barra) -->
         <div class="flex items-center gap-2">
             <svg viewBox="0 0 24 24" class="w-5 h-5 text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)] shrink-0" fill="currentColor" aria-hidden="true">
@@ -187,8 +187,8 @@
 
     <span id="fpsBadge" class="fixed bottom-3 left-3 z-30 pointer-events-none rounded-lg bg-slate-950 text-sky-200 px-2 py-1 text-xs font-mono">— FPS</span>
 
-    <!-- HUD Superior: Status da Câmera + Botões de Tela Cheia, Qualidade, Filtros e Lente UE5 -->
-    <div id="topHudContainer" class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none transition-opacity duration-200">
+    <!-- HUD Superior: Status da Câmera + Botões de Tela Cheia, Qualidade, Filtros e Lente UE5 (inicia oculto!) -->
+    <div id="topHudContainer" class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none transition-opacity duration-200 hidden">
         <!-- Card Esquerdo: Status em Tempo Real -->
         <div id="leftHudCard" class="glass-hud rounded-2xl px-3.5 py-2.5 pointer-events-auto max-w-[54%] sm:max-w-xs">
             <div class="flex items-center justify-between gap-2">
@@ -686,25 +686,25 @@
         </div>
     </div>
 
-    <!-- Lado direito: olhar + botão de pulo (mesma posição ergonômica) + 3 slots iguais vazios para poderes -->
+    <!-- Lado direito: olhar + botão de pulo e 3 slots (descidos 10px, direita 10px; slots -5px e 5px mais próximos) -->
     <div id="rightTouchZone" class="fixed bottom-0 right-0 w-1/2 h-[82%] z-10">
-        <!-- 3 Botões de Poderes em arco ao redor do pulo (mesmo tamanho, vazios aguardando ícones dos poderes) -->
+        <!-- 3 Botões de Poderes em arco ao redor do pulo (mesmo tamanho 49px/53px, vazios aguardando ícones dos poderes) -->
         <button id="powerSlot1" data-power-slot="1" type="button" aria-label="Espaço de poder 1"
-            class="game-btn-neutral pointer-events-auto absolute bottom-[44px] right-[132px] sm:bottom-[56px] sm:right-[146px] w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full flex items-center justify-center transition">
-            <span class="w-9 h-9 rounded-full border border-white/15 pointer-events-none"></span>
+            class="game-btn-neutral pointer-events-auto absolute bottom-[36px] right-[117px] sm:bottom-[48px] sm:right-[131px] w-[49px] h-[49px] sm:w-[53px] sm:h-[53px] rounded-full flex items-center justify-center transition">
+            <span class="w-8 h-8 rounded-full border border-white/15 pointer-events-none"></span>
         </button>
         <button id="powerSlot2" data-power-slot="2" type="button" aria-label="Espaço de poder 2"
-            class="game-btn-neutral pointer-events-auto absolute bottom-[114px] right-[114px] sm:bottom-[128px] sm:right-[126px] w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full flex items-center justify-center transition">
-            <span class="w-9 h-9 rounded-full border border-white/15 pointer-events-none"></span>
+            class="game-btn-neutral pointer-events-auto absolute bottom-[100px] right-[100px] sm:bottom-[114px] sm:right-[112px] w-[49px] h-[49px] sm:w-[53px] sm:h-[53px] rounded-full flex items-center justify-center transition">
+            <span class="w-8 h-8 rounded-full border border-white/15 pointer-events-none"></span>
         </button>
         <button id="powerSlot3" data-power-slot="3" type="button" aria-label="Espaço de poder 3"
-            class="game-btn-neutral pointer-events-auto absolute bottom-[136px] right-[46px] sm:bottom-[150px] sm:right-[58px] w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full flex items-center justify-center transition">
-            <span class="w-9 h-9 rounded-full border border-white/15 pointer-events-none"></span>
+            class="game-btn-neutral pointer-events-auto absolute bottom-[121px] right-[38px] sm:bottom-[135px] sm:right-[50px] w-[49px] h-[49px] sm:w-[53px] sm:h-[53px] rounded-full flex items-center justify-center transition">
+            <span class="w-8 h-8 rounded-full border border-white/15 pointer-events-none"></span>
         </button>
 
-        <!-- Botão de Pulo (posição preservada para o dedão, estilo neutro + símbolo vetorial de pulo) -->
+        <!-- Botão de Pulo (descido 10px e 10px à direita, tamanho 72px mantido) -->
         <button id="jumpBtn" type="button" aria-label="Pular"
-            class="game-btn-neutral pointer-events-auto absolute bottom-[48px] right-[44px] sm:bottom-[60px] sm:right-[56px] w-[72px] h-[72px] rounded-full text-white flex items-center justify-center transition">
+            class="game-btn-neutral pointer-events-auto absolute bottom-[38px] right-[34px] sm:bottom-[50px] sm:right-[46px] w-[72px] h-[72px] rounded-full text-white flex items-center justify-center transition">
             <svg viewBox="0 0 24 24" class="w-8 h-8 text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 18V6"/>
                 <path d="M6.5 11.5L12 6l5.5 5.5"/>
@@ -2713,6 +2713,19 @@ function matte(hex){
                 }
             });
             updateFullscreenUI();
+
+            // Tenta abrir automaticamente em Tela Cheia ao entrar na fase; se o navegador exigir
+            // um toque por segurança, entra automaticamente no primeiro toque na tela (apenas uma vez).
+            function tentarTelaCheiaAutomatica() {
+                if (fullscreenDoc.fullscreenElement || fullscreenDoc.webkitFullscreenElement) return;
+                const docEl = fullscreenDoc.documentElement;
+                try {
+                    if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+                    else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+                } catch {}
+            }
+            tentarTelaCheiaAutomatica();
+            window.addEventListener("pointerdown", tentarTelaCheiaAutomatica, { once: true });
 
             function ajustarAlturaPainelCamera() {
                 if (camSettingsPanel.classList.contains("hidden")) return;
