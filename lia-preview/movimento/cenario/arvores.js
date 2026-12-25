@@ -111,25 +111,44 @@ function criarCopaPontuda(scene, nome) {
     return copa;
 }
 
+// Coordenadas locais exatas dos galhos e copas da árvore tripla (garante encaixe perfeito em qualquer rotação)
+const TRIPLA_ANG2 = 2.35;
+const TRIPLA_COS2 = Math.cos(TRIPLA_ANG2);
+const TRIPLA_SIN2 = Math.sin(TRIPLA_ANG2);
+const TRIPLA_ALTURA_CENTRAL = 2.05;
+const TRIPLA_GALHO1 = { x: 0.72, y: 1.76, z: 0 };
+const TRIPLA_GALHO2 = { x: TRIPLA_COS2 * 0.68, y: 1.54, z: TRIPLA_SIN2 * 0.68 };
+
+function rotacionarLocalY(lx, lz, rot) {
+    // Mesma matriz RotationY (left-handed) usada pelo Babylon em inst.rotation.y = rot
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    return { x: lx * c + lz * s, z: -lx * s + lz * c };
+}
+
 function criarMestreCopa(scene, modelo, cor, material) {
     const { Mesh, MeshBuilder } = BABYLON;
     let mestre;
     if (modelo === 'pontuda') {
         mestre = criarCopaPontuda(scene, `mestre_copa_${modelo}_${cor}`);
     } else if (modelo === 'tripla') {
-        // Pivô na altura do topo do tronco central (y = 0 local)
+        // Pivô na altura do topo do tronco central (y = 0 local = TRIPLA_ALTURA_CENTRAL no mundo)
         const pecas = [];
         const copaMaior = MeshBuilder.CreateIcoSphere('t_m', { radius: 0.86, subdivisions: 2, flat: true }, scene);
-        copaMaior.position.set(0, 0.50, 0);
+        copaMaior.position.set(0, 0.44, 0);
         pecas.push(copaMaior);
 
+        // Cada bola menor fica encaixada firme na ponta do seu galho correspondente
         const copa1 = MeshBuilder.CreateIcoSphere('t_1', { radius: 0.56, subdivisions: 2, flat: true }, scene);
-        copa1.position.set(0.82, -0.07, 0);
+        copa1.position.set(TRIPLA_GALHO1.x + 0.02, (TRIPLA_GALHO1.y - TRIPLA_ALTURA_CENTRAL) + 0.08, TRIPLA_GALHO1.z);
         pecas.push(copa1);
 
-        const cos2 = Math.cos(2.35), sin2 = Math.sin(2.35);
         const copa2 = MeshBuilder.CreateIcoSphere('t_2', { radius: 0.48, subdivisions: 2, flat: true }, scene);
-        copa2.position.set(cos2 * 0.76, -0.35, sin2 * 0.76);
+        copa2.position.set(
+            TRIPLA_GALHO2.x + TRIPLA_COS2 * 0.02,
+            (TRIPLA_GALHO2.y - TRIPLA_ALTURA_CENTRAL) + 0.08,
+            TRIPLA_GALHO2.z + TRIPLA_SIN2 * 0.02
+        );
         pecas.push(copa2);
 
         mestre = Mesh.MergeMeshes(pecas, true, true, undefined, false, false);
@@ -174,7 +193,8 @@ function criarSistemaFolhas(scene, copasMat) {
         folha.material = copasMat.verdeEscuro;
         folha.isPickable = false;
         folha.receiveShadows = false;
-        folha.doNotSyncBoundingInfo = true;
+        // Evita que o frustum culling ache que as folhas estão presas na origem (0,0,0) quando você gira a câmera!
+        folha.alwaysSelectAsActiveMesh = true;
         folha.visibility = 1;
         folha.setEnabled(false);
         pool.push({
@@ -435,7 +455,7 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             maxY = alturaPivoCopa + 2.42 * esc;
             obstaculosTronco.push({ x: s.x, z: s.z, w: 0.40 * esc, d: 0.40 * esc, baseY, height: alturaTronco });
         } else if (modelo === 'tripla') {
-            const alturaCentral = 2.05 * esc;
+            const alturaCentral = TRIPLA_ALTURA_CENTRAL * esc;
             const tronco = MeshBuilder.CreateCylinder(`${prefixo}_tr_${i}`, {
                 height: alturaCentral,
                 diameterTop: 0.14 * esc,
@@ -445,16 +465,14 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             tronco.position.set(s.x, baseY + alturaCentral * 0.5, s.z);
             troncos.push(tronco);
 
-            const cosR = Math.cos(rot);
-            const sinR = Math.sin(rot);
+            const g1 = rotacionarLocalY(TRIPLA_GALHO1.x * esc, TRIPLA_GALHO1.z * esc, rot);
             const ramo1Origem = new Vector3(s.x, baseY + 1.15 * esc, s.z);
-            const ramo1Fim = new Vector3(s.x + cosR * 0.68 * esc, baseY + 1.72 * esc, s.z + sinR * 0.68 * esc);
+            const ramo1Fim = new Vector3(s.x + g1.x, baseY + TRIPLA_GALHO1.y * esc, s.z + g1.z);
             troncos.push(criarGalho(scene, `${prefixo}_g1_${i}`, ramo1Origem, ramo1Fim, 0.13 * esc, 0.08 * esc));
 
-            const cosR2 = Math.cos(rot + 2.35);
-            const sinR2 = Math.sin(rot + 2.35);
+            const g2 = rotacionarLocalY(TRIPLA_GALHO2.x * esc, TRIPLA_GALHO2.z * esc, rot);
             const ramo2Origem = new Vector3(s.x, baseY + 0.95 * esc, s.z);
-            const ramo2Fim = new Vector3(s.x + cosR2 * 0.64 * esc, baseY + 1.48 * esc, s.z + sinR2 * 0.64 * esc);
+            const ramo2Fim = new Vector3(s.x + g2.x, baseY + TRIPLA_GALHO2.y * esc, s.z + g2.z);
             troncos.push(criarGalho(scene, `${prefixo}_g2_${i}`, ramo2Origem, ramo2Fim, 0.12 * esc, 0.08 * esc));
 
             alturaPivoCopa = baseY + alturaCentral;
