@@ -3150,7 +3150,9 @@ function matte(hex){
                 }
             });
 
+            let carregandoCache = false;
             function saveSettingsToCache() {
+                if (carregandoCache) return;
                 try {
                     const data = {
                         corrida,
@@ -3202,6 +3204,7 @@ function matte(hex){
             }
 
             function loadSettingsFromCache() {
+                carregandoCache = true;
                 try {
                     const raw = localStorage.getItem(STORAGE_KEY);
                     if (!raw) return;
@@ -3358,6 +3361,8 @@ function matte(hex){
                     atualizarUIAtmosfera();
                 } catch (err) {
                     // Ignora se o cache estiver vazio ou inválido
+                } finally {
+                    carregandoCache = false;
                 }
             }
 
