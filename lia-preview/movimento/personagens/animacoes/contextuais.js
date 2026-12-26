@@ -15,8 +15,9 @@ const DIST_FACE_ENTRAR = 0.72;   // Distancia maxima da face do predio para enco
 const DIST_FACE_SAIR = 0.90;     // Histerese para nao piscar
 const MARGEM_MAOS_ENTRAR = 0.45; // Garante parede solida atras das DUAS maos (~0.32m cada lado + folga)
 const MARGEM_MAOS_SAIR = 0.36;
-const DIST_QUINA_ENTRAR = 2.25;  // Comeca um pouco antes da quina ate proximo da ponta
-const DIST_QUINA_SAIR = 2.50;
+const DIST_QUINA_ENTRAR = 1.15;  // Zona justa na ponta da quina (0,45m a 1,15m da borda)
+const DIST_QUINA_SAIR = 1.35;    // Histerese leve ao sair
+const FRACAO_MAX_FACE = 0.32;    // Nunca dispara perto do meio mesmo em paredes mais estreitas
 const VELOCIDADE_ENTRAR = 0.14;  // Personagem precisa estar parado/encostado
 const VELOCIDADE_SAIR = 0.24;
 const TEMPO_PARADO_MIN = 0.18;   // Pequeno respiro ao parar para nao disparar no meio de uma curva
@@ -57,6 +58,7 @@ function detectarEspiarQuina(pos, paredes, jaAtivo) {
         let distFace = Infinity;
         let nx = 0, nz = 0;
         let dRight = -1, dLeft = -1;
+        let larguraFace = 0;
 
         if (relZ >= halfZ && Math.abs(relX) <= halfX) {
             // Face +Z (normal = (0, +1), direita = (+1, 0))
@@ -64,24 +66,28 @@ function detectarEspiarQuina(pos, paredes, jaAtivo) {
             nx = 0; nz = 1;
             dRight = halfX - relX;
             dLeft = halfX + relX;
+            larguraFace = w.w;
         } else if (relZ <= -halfZ && Math.abs(relX) <= halfX) {
             // Face -Z (normal = (0, -1), direita = (-1, 0))
             distFace = -halfZ - relZ;
             nx = 0; nz = -1;
             dRight = halfX + relX;
             dLeft = halfX - relX;
+            larguraFace = w.w;
         } else if (relX >= halfX && Math.abs(relZ) <= halfZ) {
             // Face +X (normal = (+1, 0), direita = (0, -1))
             distFace = relX - halfX;
             nx = 1; nz = 0;
             dRight = halfZ + relZ;
             dLeft = halfZ - relZ;
+            larguraFace = w.d;
         } else if (relX <= -halfX && Math.abs(relZ) <= halfZ) {
             // Face -X (normal = (-1, 0), direita = (0, +1))
             distFace = -halfX - relX;
             nx = -1; nz = 0;
             dRight = halfZ - relZ;
             dLeft = halfZ + relZ;
+            larguraFace = w.d;
         } else {
             continue;
         }
@@ -92,8 +98,10 @@ function detectarEspiarQuina(pos, paredes, jaAtivo) {
         // (nao pode estar tao na ponta que uma mao fique no vazio)
         if (dRight < minMargemMaos || dLeft < minMargemMaos) continue;
 
+        // Limite da zona de quina: no maximo 1,15m da ponta e nunca passando de 32% da face (mantem o meio livre)
+        const limiteQuina = Math.min(maxDistQuina, larguraFace * FRACAO_MAX_FACE);
         const dQuina = Math.min(dRight, dLeft);
-        if (dQuina > maxDistQuina) continue;
+        if (dQuina > limiteQuina) continue;
 
         melhorDist = distFace;
         const quinaNaDireita = dRight <= dLeft;
