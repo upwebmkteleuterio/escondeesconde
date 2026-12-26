@@ -180,7 +180,7 @@ function criarMestreCopa(scene, modelo, cor, material) {
 function criarSistemaFolhas(scene, copasMat) {
     const { MeshBuilder } = BABYLON;
     const pool = [];
-    const totalPool = 42; // 3 rajadas simultâneas de 14 folhas
+    const totalPool = 64; // Suporta ~30% das árvores próximas soltando folhas numa rajada + pulos da Lia
 
     for (let i = 0; i < totalPool; i++) {
         // Folha 3D low-poly (8 triângulos, formato losango encorpado — visível de qualquer ângulo!)
@@ -433,9 +433,7 @@ export function criarCacheArvores(scene) {
         const dirZ = podeBater ? velZ / velHoriz : 0;
         const cabecaY = pos.y + 1.48;
         const peitoY = pos.y + 0.72;
-
-        // Se entrou pico de rajada forte, seleciona 1 ou 2 árvores próximas para soltar folhinhas no vento!
-        const candidatasRajada = (temVento && vento.picoRajada) ? [] : null;
+        const picoRajadaAgora = !!(temVento && vento.picoRajada);
 
         for (let i = 0; i < copasInterativas.length; i++) {
             const c = copasInterativas[i];
@@ -446,8 +444,22 @@ export function criarCacheArvores(scene) {
             const dz = pos.z - c.z;
             const distSq = dx * dx + dz * dz;
 
-            if (candidatasRajada && ativaNaCena && distSq < 22 * 22) {
-                candidatasRajada.push(c);
+            // Mecânica de acúmulo de folhas soltas (~30% das árvores próximas por rajada, intercalando!)
+            // Cada árvore acumula ~0.31-0.36 por rajada forte; ao atingir >= 1.0, solta folhas e zera.
+            if (picoRajadaAgora && ativaNaCena && distSq < 28 * 28) {
+                c.acumuloFolhas += 0.30 + (i % 4) * 0.022;
+                if (c.acumuloFolhas >= 1.0) {
+                    c.acumuloFolhas = (i % 3) * 0.05;
+                    const peso = PESO_VENTO_MODELO[c.modelo] || PESO_VENTO_MODELO.redonda;
+                    const localRaj = mundoParaLocalInclinacao(vento.dirX, vento.dirZ, c.rotY);
+                    c.velRotX += localRaj.rx * (0.65 * vento.forcaAtual * peso.flex);
+                    c.velRotZ += localRaj.rz * (0.65 * vento.forcaAtual * peso.flex);
+                    if (!c.balancando) {
+                        c.balancando = true;
+                        c.mesh.unfreezeWorldMatrix();
+                    }
+                    folhas.soltar(c.x, c.y + 0.45, c.z, vento.dirX, vento.dirZ, c.cor, 5);
+                }
             }
 
             // 1. Detecta passagem da Lia no ar em movimento através das folhas desta árvore
@@ -509,21 +521,6 @@ export function criarCacheArvores(scene) {
                     c.mesh.freezeWorldMatrix();
                 }
             }
-        }
-
-        // Dispara folhinhas de 1 ou 2 árvores próximas quando bate uma rajada mais forte
-        if (candidatasRajada && candidatasRajada.length > 0) {
-            const qtdArvores = Math.min(2, candidatasRajada.length);
-            for (let k = 0; k < qtdArvores; k++) {
-                const idx = (contadorRajadaArvore + k * 3) % candidatasRajada.length;
-                const c = candidatasRajada[idx];
-                const peso = PESO_VENTO_MODELO[c.modelo] || PESO_VENTO_MODELO.redonda;
-                const localRaj = mundoParaLocalInclinacao(vento.dirX, vento.dirZ, c.rotY);
-                c.velRotX += localRaj.rx * (0.65 * vento.forcaAtual * peso.flex);
-                c.velRotZ += localRaj.rz * (0.65 * vento.forcaAtual * peso.flex);
-                folhas.soltar(c.x, c.y + 0.45, c.z, vento.dirX, vento.dirZ, c.cor, 6);
-            }
-            contadorRajadaArvore++;
         }
     }
 
@@ -644,6 +641,7 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             rotY: rot,
             modelo,
             faseVento: (s.x * 0.19 + s.z * 0.27) % (Math.PI * 2),
+            acumuloFolhas: ((Math.abs(s.x * 0.31 + s.z * 0.47 + i * 0.37)) % 0.95),
         });
     }
 

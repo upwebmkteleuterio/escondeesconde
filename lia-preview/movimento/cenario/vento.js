@@ -71,9 +71,10 @@ export function criarSistemaVento() {
             saida.picoRajada = true;
         }
 
-        // Brisa constante com micro-ondulação + rajada somada
-        const brisa = 0.26 + 0.14 * (Math.sin(tempo * 0.9) * 0.5 + 0.5);
-        const intensidadeTotal = Math.min(1.35, brisa + rajadaAtual * 0.85);
+        // Ciclo orgânico de 3 estados: calmaria (vento parado = 0) -> brisa fraca -> rajada forte
+        const ondaBrisa = Math.sin(tempo * 0.32) * 0.65 + Math.sin(tempo * 0.77 + 1.2) * 0.25;
+        const brisa = Math.max(0, ondaBrisa) * 0.48; // ~35% do tempo em calmaria real (0) p/ contraste natural!
+        const intensidadeTotal = Math.min(1.40, brisa + rajadaAtual * 1.05);
 
         saida.ativo = true;
         saida.rajada = rajadaAtual;

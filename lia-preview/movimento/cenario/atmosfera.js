@@ -294,11 +294,17 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
             }
         }
 
-        // Atualiza partículas leves de poeira/pólen ao redor do jogador (acompanham levemente o vento!)
+        // Atualiza partículas leves de poeira/pólen:
+        // - Vento parado (calmaria): flutuam levemente no padrão original
+        // - Brisa fraca: derivam suavemente acompanhando a direção do vento
+        // - Rajada forte: são levadas com mais força na direção do vento + leve turbulência
         const mostrarPoeira = estado.ativo && estado.poeiraAtiva && estado.poeiraForca > 0.01;
         poeiraMat.alpha = (ehNoite ? 0.24 : 0.62) * estado.poeiraForca;
-        const ventoPoeiraX = vento?.ativo ? vento.dirX * vento.forcaAtual * 0.85 : 0;
-        const ventoPoeiraZ = vento?.ativo ? vento.dirZ * vento.forcaAtual * 0.85 : 0;
+        const temVento = !!(vento && vento.ativo && vento.forcaAtual > 0.01);
+        const empuxoPoeira = temVento ? (vento.forcaAtual * 1.45 + vento.rajada * vento.forcaAtual * 3.4) : 0;
+        const ventoPoeiraX = temVento ? vento.dirX * empuxoPoeira : 0;
+        const ventoPoeiraZ = temVento ? vento.dirZ * empuxoPoeira : 0;
+        const turbRajada = temVento ? vento.rajada * vento.forcaAtual * 0.55 : 0;
 
         for (let i = 0; i < particulas.length; i++) {
             const p = particulas[i];
@@ -310,8 +316,9 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
 
             p.ox += (p.velX + ventoPoeiraX + Math.sin(tempo * 0.85 + p.fase) * 0.14) * dt;
             p.oz += (p.velZ + ventoPoeiraZ + Math.cos(tempo * 0.75 + p.fase) * 0.14) * dt;
-            p.oy += p.velY * dt;
+            p.oy += (p.velY + Math.sin(tempo * 3.2 + p.fase) * turbRajada) * dt;
             if (p.oy > alturaMax) p.oy = 0.25;
+            else if (p.oy < 0.20) p.oy = alturaMax - 0.15;
 
             p.ox = wrapCoord(p.ox, posJogador.x, areaXZ, meiaAreaXZ);
             p.oz = wrapCoord(p.oz, posJogador.z, areaXZ, meiaAreaXZ);
