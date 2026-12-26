@@ -123,6 +123,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
         preset: 'diaSuave',      // 'diaSuave' | 'porDoSol' | 'floresta'
         nevoaAtiva: true,        // Técnica 1: Céu multi-camadas + Névoa direcional
         nevoaForca: 0.45,        // 0..1
+        densidadeManual: null,   // Quando ajustado pelo slider Névoa em Lente UE5 (0..0.05)
         gradingAtivo: true,      // Técnica 2: Color Grading cinematográfico + véu solar
         gradingForca: 0.35,      // 0..1
         poeiraAtiva: true,       // Técnica 3: Partículas de poeira/pólen no ar
@@ -287,10 +288,14 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
                     Color3.LerpToRef(cDouradoSuave, cDouradoIntenso, (t - 0.72) / 0.28, cFogAtual);
                 }
                 scene.fogColor.copyFrom(cFogAtual);
-                scene.fogDensity = estado.nevoaForca * 0.0115;
+                scene.fogDensity = estado.densidadeManual !== null
+                    ? estado.densidadeManual
+                    : estado.nevoaForca * 0.018;
             } else {
                 scene.fogColor.copyFrom(fogPadraoDia.color);
-                scene.fogDensity = estado.ativo ? 0 : fogPadraoDia.density;
+                scene.fogDensity = estado.densidadeManual !== null
+                    ? estado.densidadeManual
+                    : (estado.ativo ? 0 : fogPadraoDia.density);
             }
         }
 

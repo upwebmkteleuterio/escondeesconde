@@ -2558,7 +2558,11 @@ function matte(hex){
             toggleAtmoGradeBtn.addEventListener("click", () => { atmosfera.estado.gradingAtivo = !atmosfera.estado.gradingAtivo; atualizarUIAtmosfera(); });
             toggleAtmoDustBtn.addEventListener("click", () => { atmosfera.estado.poeiraAtiva = !atmosfera.estado.poeiraAtiva; atualizarUIAtmosfera(); });
             toggleWindBtn.addEventListener("click", () => { vento.estado.ativo = !vento.estado.ativo; atualizarUIAtmosfera(); });
-            atmoFogSlider.addEventListener("input", () => { atmosfera.estado.nevoaForca = atmoFogSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            atmoFogSlider.addEventListener("input", () => {
+                atmosfera.estado.densidadeManual = null;
+                atmosfera.estado.nevoaForca = atmoFogSlider.valueAsNumber / 100;
+                atualizarUIAtmosfera();
+            });
             atmoGradeSlider.addEventListener("input", () => { atmosfera.estado.gradingForca = atmoGradeSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             atmoDustSlider.addEventListener("input", () => { atmosfera.estado.poeiraForca = atmoDustSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             windStrengthSlider.addEventListener("input", () => { vento.estado.forca = windStrengthSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
@@ -2566,6 +2570,7 @@ function matte(hex){
             atmoPresetBtns.forEach((b) => {
                 b.addEventListener("click", () => {
                     atmosfera.estado.ativo = true;
+                    atmosfera.estado.densidadeManual = null;
                     atmosfera.aplicarPreset(b.dataset.atmoPreset);
                     atualizarUIAtmosfera();
                 });
@@ -3104,16 +3109,23 @@ function matte(hex){
                 const slider = document.getElementById(id);
                 const readout = document.getElementById(label);
                 const initial = target[property];
-                const apply = () => {
-                    target[property] = Number(slider.value);
+                const apply = (fromUser = false) => {
+                    const val = Number(slider.value);
+                    target[property] = val;
                     readout.value = slider.value;
+                    if (id === "fogDensity" && fromUser) {
+                        atmosfera.estado.densidadeManual = val;
+                        const pct = Math.min(100, Math.round((val / 0.018) * 100));
+                        atmoFogSlider.value = pct;
+                        atmoFogLabel.textContent = `${pct}%`;
+                    }
                 };
                 slider.value = initial;
                 slider.addEventListener("input", () => {
-                    apply();
+                    apply(true);
                     saveSettingsToCache();
                 });
-                apply();
+                apply(false);
                 return { slider, apply };
             });
 
