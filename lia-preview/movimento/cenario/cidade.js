@@ -59,6 +59,17 @@ function criarSuperficieAndavel(quadras, superficiesExtras = []) {
         }
         return y;
     };
+    // Retorna 'grama' apenas ~1.5 a 2 passos para dentro do gramado (1.6m de calçada + 1.05m dentro da grama)
+    // e ignora quando o personagem está em cima de banco ou cerca viva.
+    floor.surfaceType = (x, z) => {
+        for (let i = 0; i < superficiesExtras.length; i++) {
+            if (inset(superficiesExtras[i], x, z) >= 0.02) return 'concreto';
+        }
+        for (let i = 0; i < quadras.length; i++) {
+            if (inset(quadras[i], x, z) >= 2.65) return 'grama';
+        }
+        return 'concreto';
+    };
     return floor;
 }
 

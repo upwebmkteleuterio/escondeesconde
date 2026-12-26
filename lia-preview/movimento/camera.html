@@ -754,6 +754,7 @@
         import { alturaSegundoPuloPadrao, criarSalto } from './fisica/salto.js';
         import { criarAnticolisao } from './camera/anticolisao.js';
         import { criarImpulso } from './efeitos/impulso.js';
+        import { criarParticulasSolo } from './efeitos/particulasSolo.js';
         import { criarTesteMultiplayer } from './testes/multiplayer.js';
         import { animacaoHumana } from './personagens/animacao.js';
 
@@ -1674,6 +1675,7 @@ function matte(hex){
             });
 
             const salto = criarSalto(playerState, playerRoot.position, floorHeight, criarImpulso(scene));
+            const particulasSolo = criarParticulasSolo(scene);
             const triggerJump = salto.jump;
             const alturaPuloSlider = document.getElementById("alturaPuloSlider");
             function aplicarAlturaDoPulo() {
@@ -2264,6 +2266,19 @@ function matte(hex){
                 atmosfera.atualizar(dt, playerRoot.position, ehNoite);
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
                 atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded, floorHeight);
+                const tipoPisoJogador = floorHeight.surfaceType ? floorHeight.surfaceType(playerRoot.position.x, playerRoot.position.z) : 'concreto';
+                particulasSolo.atualizarPersonagem(
+                    'player',
+                    dt,
+                    playerRoot.position,
+                    playerState.velocityX,
+                    playerState.velocityZ,
+                    playerState.isGrounded,
+                    playerState.isRunningMode,
+                    salto.roll !== null,
+                    tipoPisoJogador
+                );
+                particulasSolo.atualizar(dt);
                 if (npcEnabled) updateNpc(dt, nowSec);
                 multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite);
                 sombras.atualizar(playerRoot.position);

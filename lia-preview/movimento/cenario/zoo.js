@@ -253,6 +253,11 @@ export function criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombr
         }
         return y;
     };
+    floorHeight.surfaceType = (x, z) => {
+        // Canteiro de grama das árvores no Asset Zoo (margem interna ~1.0m para dentro da grama)
+        const d = Math.min(16.0 - Math.abs(x - (-2.0)), 2.4 - Math.abs(z - (-10.5)));
+        return d >= 1.0 ? 'grama' : 'concreto';
+    };
 
     return {
         asfalto: [chao],
