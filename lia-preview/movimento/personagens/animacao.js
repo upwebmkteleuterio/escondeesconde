@@ -16,9 +16,9 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
     let matFolhaMao = null;
     let corFolhaAtual = '';
     if (scene && handL) {
-        folhaMao = BABYLON.MeshBuilder.CreatePolyhedron('folha_mao_contextual', { type: 1, size: 0.068 }, scene);
+        folhaMao = BABYLON.MeshBuilder.CreatePolyhedron('folha_mao_contextual', { type: 1, size: 0.048 }, scene);
         folhaMao.parent = handL;
-        folhaMao.position.set(0.015, -0.055, 0.035);
+        folhaMao.position.set(0.012, -0.048, 0.028);
         folhaMao.rotation.set(0.45, 0.25, -0.35);
         folhaMao.scaling.set(0, 0, 0);
         folhaMao.isPickable = false;
@@ -34,6 +34,8 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
     let state = 'idle';
     let elapsed = 0;
     let wasGrounded = true;
+    let wasContextual = false;
+    let saindoContextual = 0;
     let pulosAnteriores = 0;
     const previous = root.position.clone();
 
@@ -62,6 +64,14 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             next = contextualClip;
         }
         const ehContextual = next === contextualClip && Boolean(contextualClip);
+        if (wasContextual && !ehContextual && next === 'idle') {
+            saindoContextual = 0.55;
+        } else if (next !== 'idle') {
+            saindoContextual = 0;
+        } else if (saindoContextual > 0) {
+            saindoContextual = Math.max(0, saindoContextual - dt);
+        }
+        wasContextual = ehContextual;
         wasGrounded = grounded;
         elapsed = next === state && !novoPulo ? elapsed + dt : 0;
         state = next;
@@ -88,7 +98,9 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             const duration = { takeoff:.17, air:.47, land:.23 }[state];
             progress = Math.min(1, elapsed/duration);
         }
-        const blendRate = ehContextual ? (elapsed < .28 ? 11 : 36) : (elapsed < .12 ? 20 : 58);
+        const blendRate = ehContextual
+            ? (elapsed < .35 ? 9 : 30)
+            : (saindoContextual > 0 ? 5.5 : (elapsed < .12 ? 20 : 58));
         const blend = 1 - Math.exp(-dt * blendRate);
         const pose = sample(state, progress, blend, mistura);
         for (const [name, rotation] of pose) {

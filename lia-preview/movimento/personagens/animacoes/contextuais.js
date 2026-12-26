@@ -198,13 +198,13 @@ export function criarAnimacoesContextuais(paredes) {
                     arvoreConcluida = true; // Nao repete em loop infinito ate o jogador se mexer
                     return null;
                 }
-                // Folha aparece na mao esquerda no instante da pegada (p=0.42) e some suavemente no fim (0.90..0.99)
+                // Folha aparece na mao esquerda no instante da pegada (p=0.42) e some suavemente antes da mao abaixar (0.82..0.89)
                 let escalaFolha = 0;
-                if (progresso >= 0.42 && progresso < 0.99) {
+                if (progresso >= 0.42 && progresso < 0.89) {
                     if (progresso < 0.49) {
                         escalaFolha = (progresso - 0.42) / 0.07;
-                    } else if (progresso > 0.90) {
-                        escalaFolha = Math.max(0, (0.99 - progresso) / 0.09);
+                    } else if (progresso > 0.82) {
+                        escalaFolha = Math.max(0, (0.89 - progresso) / 0.07);
                     } else {
                         escalaFolha = 1;
                     }
