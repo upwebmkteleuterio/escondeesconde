@@ -55,7 +55,7 @@ export function criarParticulasSolo(scene) {
     }
     let idxFumaca = 0;
 
-    // === POOL 2: FILETINHOS DE GRAMA (correndo ou deslizando dentro da grama) ===
+    // === POOL 2: FILETINHOS FINOS DE GRAMA + LEVE TERRA MARROM (correndo ou deslizando na grama) ===
     const matGramaClara = new StandardMaterial('mat_filete_grama_clara', scene);
     matGramaClara.diffuseColor = Color3.FromHexString('#88b346').scale(0.68);
     matGramaClara.specularColor = Color3.Black();
@@ -66,10 +66,19 @@ export function criarParticulasSolo(scene) {
     matGramaMedia.specularColor = Color3.Black();
     matGramaMedia.freeze();
 
+    const matTerra = new StandardMaterial('mat_terra_grama', scene);
+    matTerra.diffuseColor = Color3.FromHexString('#6e5239').scale(0.62);
+    matTerra.specularColor = Color3.Black();
+    matTerra.freeze();
+
     const poolGrama = [];
-    for (let i = 0; i < 28; i++) {
-        const m = MeshBuilder.CreateBox(`solo_grama_${i}`, { width: 0.022, height: 0.125, depth: 0.012 }, scene);
-        m.material = i % 2 === 0 ? matGramaClara : matGramaMedia;
+    for (let i = 0; i < 44; i++) {
+        // ~25% grãozinhos sutis de terra marrom, ~75% filetinhos finos de grama em 2 tons de verde
+        const ehTerra = i % 4 === 3;
+        const m = ehTerra
+            ? MeshBuilder.CreateBox(`solo_terra_${i}`, { width: 0.022, height: 0.020, depth: 0.020 }, scene)
+            : MeshBuilder.CreateBox(`solo_grama_${i}`, { width: 0.011, height: 0.072, depth: 0.007 }, scene);
+        m.material = ehTerra ? matTerra : (i % 2 === 0 ? matGramaClara : matGramaMedia);
         m.isPickable = false;
         m.receiveShadows = false;
         m.alwaysSelectAsActiveMesh = true;
@@ -78,7 +87,7 @@ export function criarParticulasSolo(scene) {
             mesh: m,
             ativa: false,
             idade: 0,
-            vida: 0.46,
+            vida: 0.44,
             baseY: 0,
             vx: 0, vy: 0, vz: 0,
             rx: 0, ry: 0, rz: 0,
@@ -102,45 +111,45 @@ export function criarParticulasSolo(scene) {
             p.ativa = true;
             p.idade = 0;
             p.vida = 0.36 + rand() * 0.14;
-            p.escalaIni = 0.48 + rand() * 0.20;
-            p.escalaFim = 1.30 + rand() * 0.45;
+            p.escalaIni = 0.46 + rand() * 0.18;
+            p.escalaFim = 1.25 + rand() * 0.40;
             p.vx = -dirX * (0.35 + rand() * 0.35) + (-dirZ) * lat * 1.4;
-            p.vy = 0.26 + rand() * 0.24;
+            p.vy = 0.24 + rand() * 0.22;
             p.vz = -dirZ * (0.35 + rand() * 0.35) + dirX * lat * 1.4;
             p.mesh.position.set(
                 pos.x - dirX * tras + (-dirZ) * lat,
-                pos.y + 0.07 + rand() * 0.05,
+                pos.y + 0.06 + rand() * 0.04,
                 pos.z - dirZ * tras + dirX * lat
             );
             p.mesh.scaling.set(p.escalaIni, p.escalaIni, p.escalaIni);
-            p.mesh.visibility = 0.85;
+            p.mesh.visibility = 0.80;
             p.mesh.setEnabled(true);
         }
     }
 
-    function emitirGrama(pos, dirX, dirZ, qtd = 3, forca = 1.0) {
+    function emitirGrama(pos, dirX, dirZ, qtd = 4, forca = 1.0) {
         for (let i = 0; i < qtd; i++) {
             const p = poolGrama[idxGrama];
             idxGrama = (idxGrama + 1) % poolGrama.length;
-            const lat = (rand() - 0.5) * 0.28;
-            const tras = 0.06 + rand() * 0.14;
+            const lat = (rand() - 0.5) * 0.30;
+            const tras = 0.05 + rand() * 0.15;
             p.ativa = true;
             p.idade = 0;
-            p.vida = 0.36 + rand() * 0.18;
+            p.vida = 0.34 + rand() * 0.18;
             p.baseY = pos.y;
-            p.vx = -dirX * (0.65 + rand() * 0.65) * forca + (-dirZ) * (rand() - 0.5) * 0.75;
-            p.vy = (0.85 + rand() * 0.65) * forca;
-            p.vz = -dirZ * (0.65 + rand() * 0.65) * forca + dirX * (rand() - 0.5) * 0.75;
-            p.rx = (rand() - 0.5) * 14;
-            p.ry = (rand() - 0.5) * 10;
-            p.rz = (rand() - 0.5) * 14;
+            p.vx = -dirX * (0.65 + rand() * 0.70) * forca + (-dirZ) * (rand() - 0.5) * 0.80;
+            p.vy = (0.78 + rand() * 0.65) * forca;
+            p.vz = -dirZ * (0.65 + rand() * 0.70) * forca + dirX * (rand() - 0.5) * 0.80;
+            p.rx = (rand() - 0.5) * 16;
+            p.ry = (rand() - 0.5) * 12;
+            p.rz = (rand() - 0.5) * 16;
             p.mesh.position.set(
                 pos.x - dirX * tras + (-dirZ) * lat,
-                pos.y + 0.05 + rand() * 0.04,
+                pos.y + 0.04 + rand() * 0.04,
                 pos.z - dirZ * tras + dirX * lat
             );
             p.mesh.rotation.set(rand() * 3.14, rand() * 3.14, rand() * 3.14);
-            const esc = 0.75 + rand() * 0.55;
+            const esc = 0.72 + rand() * 0.50;
             p.mesh.scaling.set(esc, esc, esc);
             p.mesh.setEnabled(true);
         }
@@ -152,7 +161,7 @@ export function criarParticulasSolo(scene) {
     function obterEstado(id) {
         let st = estados.get(id);
         if (!st) {
-            st = { estavaNoChao: true, tempoDeslize: 0, timerPasso: 0, timerFumaca: 0 };
+            st = { estavaNoChao: true, estavaRolando: false, tempoDeslize: 0, timerPasso: 0, timerFumaca: 0 };
             estados.set(id, st);
         }
         return st;
@@ -160,15 +169,8 @@ export function criarParticulasSolo(scene) {
 
     /**
      * Atualiza emissão de partículas de solo para qualquer personagem.
-     * @param {string} id Identificador único do personagem (ex: 'player', 'npc', 'remote_1')
-     * @param {number} dt Delta time em segundos
-     * @param {{x:number, y:number, z:number}} pos Posição dos pés do personagem
-     * @param {number} velX Velocidade horizontal X
-     * @param {number} velZ Velocidade horizontal Z
-     * @param {boolean} noChao Se está pisando no solo
-     * @param {boolean} correndo Se está em modo corrida (não andando!)
-     * @param {boolean} rolando Se está no rolamento do 2º pulo
-     * @param {'concreto'|'grama'} tipoPiso Tipo de superfície sob os pés (com margem interna já aplicada na grama)
+     * - Em 1 pulo: dispara na leve patinada/escorregada em pé logo após aterrissar andando/correndo.
+     * - Em 2 pulos (cambalhota): NÃO solta fumaça durante o giro; dispara na escorregada em pé logo ao levantar da cambalhota!
      */
     function atualizarPersonagem(id, dt, pos, velX, velZ, noChao, correndo, rolando, tipoPiso = 'concreto') {
         const st = obterEstado(id);
@@ -176,46 +178,48 @@ export function criarParticulasSolo(scene) {
         const dirX = velHoriz > 0.05 ? velX / velHoriz : 0;
         const dirZ = velHoriz > 0.05 ? velZ / velHoriz : 0;
 
-        // Detecta aterrissagem após 1 ou 2 pulos mantendo movimento para frente -> inicia janela de deslize
-        if (!st.estavaNoChao && noChao && velHoriz > 0.65) {
-            st.tempoDeslize = rolando ? 0.34 : 0.22;
+        // Gatilho 1: aterrissou em pé de 1 pulo mantendo movimento para frente (patinada de pouso)
+        const pousoEmPe = !st.estavaNoChao && noChao && !rolando && velHoriz > 0.65;
+        // Gatilho 2: terminou a cambalhota do 2º pulo e levantou deslizando para frente
+        const levantouDoGiro = st.estavaRolando && !rolando && noChao && velHoriz > 0.65;
+
+        if (pousoEmPe || levantouDoGiro) {
+            st.tempoDeslize = 0.24;
             st.timerFumaca = 0;
-            // Disparo inicial bem leve no toque do tênis
             if (tipoPiso === 'grama') {
-                emitirGrama(pos, dirX, dirZ, rolando ? 5 : 3, 1.05);
+                emitirGrama(pos, dirX, dirZ, 6, 1.0);
             } else {
                 emitirFumaca(pos, dirX, dirZ, 2);
             }
         }
         st.estavaNoChao = noChao;
+        st.estavaRolando = rolando;
 
-        if (!noChao) {
+        if (!noChao || rolando) {
             st.tempoDeslize = 0;
             return;
         }
 
-        // 1. Durante o leve deslize pós-pulo (ou fim do rolamento em movimento)
+        // 1. Durante a leve patinada/escorregada em pé
         if (st.tempoDeslize > 0) {
             st.tempoDeslize = Math.max(0, st.tempoDeslize - dt);
             st.timerFumaca -= dt;
             if (st.timerFumaca <= 0 && velHoriz > 0.55) {
-                st.timerFumaca = 0.09;
+                st.timerFumaca = 0.08;
                 if (tipoPiso === 'grama') {
-                    // Na grama: sai filetinhos de grama, nunca fumaça!
-                    emitirGrama(pos, dirX, dirZ, 2, 0.9);
+                    emitirGrama(pos, dirX, dirZ, 3, 0.9);
                 } else {
-                    // No concreto/calçada: sai fumacinha bem leve do tênis
                     emitirFumaca(pos, dirX, dirZ, 1);
                 }
             }
         }
 
-        // 2. Correndo dentro da grama (nunca andando!) -> filetinhos sutis de grama no ritmo dos passos
-        if (tipoPiso === 'grama' && correndo && velHoriz > 2.35 && !rolando) {
+        // 2. Correndo dentro da grama (nunca andando!) -> filetinhos finos de grama + terra no ritmo dos passos
+        if (tipoPiso === 'grama' && correndo && velHoriz > 2.35) {
             st.timerPasso -= dt;
             if (st.timerPasso <= 0) {
-                st.timerPasso = 0.145;
-                emitirGrama(pos, dirX, dirZ, 2, 0.85);
+                st.timerPasso = 0.135;
+                emitirGrama(pos, dirX, dirZ, 4, 0.88);
             }
         } else {
             st.timerPasso = Math.min(st.timerPasso, 0.05);
