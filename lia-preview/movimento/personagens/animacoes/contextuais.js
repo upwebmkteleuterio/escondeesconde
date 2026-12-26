@@ -22,6 +22,40 @@ const VELOCIDADE_ENTRAR = 0.14;  // Personagem precisa estar parado/encostado
 const VELOCIDADE_SAIR = 0.24;
 const TEMPO_PARADO_MIN = 0.18;   // Pequeno respiro ao parar para nao disparar no meio de uma curva
 
+// Configuracao da interacao de pegar folhinha na arvore
+const DIST_ARVORE_ENTRAR = 1.65; // Raio a partir do centro do tronco para interagir com a arvore
+const TEMPO_PARADO_ARVORE = 3.0; // 3 segundos parado perto da arvore
+const DURACAO_PEGAR_FOLHA = 4.6; // Duracao total do clipe pegarFolha (segundos)
+
+/**
+ * Encontra a arvore mais proxima dentro do raio de interacao.
+ */
+function detectarArvoreProxima(pos, paredes) {
+    if (!paredes || !Array.isArray(paredes)) return null;
+    let melhor = null;
+    let menorDistSq = DIST_ARVORE_ENTRAR * DIST_ARVORE_ENTRAR;
+
+    for (let i = 0; i < paredes.length; i++) {
+        const w = paredes[i];
+        if (!w || w.tipo !== 'arvore') continue;
+        // Garante que o personagem esta no mesmo nivel aproximado da base da arvore
+        if (Math.abs((pos.y || 0) - (w.baseY || 0)) > 1.2) continue;
+
+        const dx = w.x - pos.x;
+        const dz = w.z - pos.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < menorDistSq) {
+            menorDistSq = distSq;
+            melhor = {
+                arvore: w,
+                headingAlvo: Math.atan2(dx, dz),
+                corFolha: w.corFolha || '#5da246',
+            };
+        }
+    }
+    return melhor;
+}
+
 /**
  * Avalia se o personagem esta encostado em uma face de predio perto de uma quina,
  * com parede solida atras das duas maos, e determina:
@@ -121,11 +155,14 @@ function detectarEspiarQuina(pos, paredes, jaAtivo) {
 
 /**
  * Cria o controlador de animacoes contextuais para um personagem.
- * @param {Array} paredes - Lista de predios/obstaculos (buildingData)
+ * @param {Array} paredes - Lista de predios/obstaculos/arvores (buildingData)
  */
 export function criarAnimacoesContextuais(paredes) {
     let ativo = null;
     let tempoParado = 0;
+    let tempoParadoArvore = 0;
+    let tempoAcao = 0;
+    let arvoreConcluida = false;
 
     return {
         /**
@@ -134,7 +171,7 @@ export function criarAnimacoesContextuais(paredes) {
          * @param {{x:number, y:number, z:number}} pos - Posicao atual do personagem
          * @param {number} speed - Velocidade horizontal atual
          * @param {boolean} grounded - Se esta no chao
-         * @param {boolean} emAcao - Se esta pulando, rolando, etc.
+         * @param {boolean} emAcao - Se esta pulando, rolando, movendo, etc.
          * @returns {object|null} Descricao da animacao contextual ativa ou null
          */
         atualizar(dt, pos, speed, grounded, emAcao = false) {
@@ -142,18 +179,76 @@ export function criarAnimacoesContextuais(paredes) {
             if (!grounded || emAcao || speed > limiteVel) {
                 ativo = null;
                 tempoParado = 0;
+                tempoParadoArvore = 0;
+                tempoAcao = 0;
+                arvoreConcluida = false;
                 return null;
             }
 
             tempoParado += dt;
+
+            // 1. Se ja esta executando o one-shot de pegar folha, avanca ate o fim
+            if (ativo?.tipo === 'pegarFolha') {
+                tempoAcao += dt;
+                const progresso = tempoAcao / DURACAO_PEGAR_FOLHA;
+                if (progresso >= 1.0) {
+                    ativo = null;
+                    tempoAcao = 0;
+                    tempoParadoArvore = 0;
+                    arvoreConcluida = true; // Nao repete em loop infinito ate o jogador se mexer
+                    return null;
+                }
+                // Folha aparece na mao esquerda no instante da pegada (p=0.42) e some suavemente no fim (0.90..0.99)
+                let escalaFolha = 0;
+                if (progresso >= 0.42 && progresso < 0.99) {
+                    if (progresso < 0.49) {
+                        escalaFolha = (progresso - 0.42) / 0.07;
+                    } else if (progresso > 0.90) {
+                        escalaFolha = Math.max(0, (0.99 - progresso) / 0.09);
+                    } else {
+                        escalaFolha = 1;
+                    }
+                }
+                ativo.progresso = progresso;
+                ativo.folhaVisivel = escalaFolha > 0.01;
+                ativo.escalaFolha = escalaFolha;
+                return ativo;
+            }
+
             if (!ativo && tempoParado < TEMPO_PARADO_MIN) {
                 return null;
             }
 
+            // 2. Prioridade: espiar na quina de um predio
             const espiar = detectarEspiarQuina(pos, paredes, ativo?.tipo === 'espiarParede');
             if (espiar) {
                 ativo = espiar;
+                tempoParadoArvore = 0;
                 return ativo;
+            }
+
+            // 3. Interacao com arvore: parado por 3 segundos perto de uma arvore -> pega folhinha
+            if (!arvoreConcluida) {
+                const arvore = detectarArvoreProxima(pos, paredes);
+                if (arvore) {
+                    tempoParadoArvore += dt;
+                    if (tempoParadoArvore >= TEMPO_PARADO_ARVORE) {
+                        tempoAcao = 0;
+                        ativo = {
+                            tipo: 'pegarFolha',
+                            clip: 'pegarFolha',
+                            oneShot: true,
+                            progresso: 0,
+                            headingAlvo: arvore.headingAlvo,
+                            corFolha: arvore.corFolha,
+                            folhaVisivel: false,
+                            escalaFolha: 0,
+                        };
+                        return ativo;
+                    }
+                } else {
+                    tempoParadoArvore = 0;
+                }
             }
 
             ativo = null;
@@ -163,6 +258,9 @@ export function criarAnimacoesContextuais(paredes) {
         resetar() {
             ativo = null;
             tempoParado = 0;
+            tempoParadoArvore = 0;
+            tempoAcao = 0;
+            arvoreConcluida = false;
         },
     };
 }

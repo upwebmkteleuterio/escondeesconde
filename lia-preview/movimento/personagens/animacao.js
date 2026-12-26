@@ -10,6 +10,26 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
     const balanco = criarBalanco(joints, root);
     const resolve = criarContatos(joints, root, floor, wall);
     const hips = joints.get('Hips');
+    const handL = joints.get('HandL') || joints.get('ForearmL');
+    const scene = root.getScene?.();
+    let folhaMao = null;
+    let matFolhaMao = null;
+    let corFolhaAtual = '';
+    if (scene && handL) {
+        folhaMao = BABYLON.MeshBuilder.CreatePolyhedron('folha_mao_contextual', { type: 1, size: 0.068 }, scene);
+        folhaMao.parent = handL;
+        folhaMao.position.set(0.015, -0.055, 0.035);
+        folhaMao.rotation.set(0.45, 0.25, -0.35);
+        folhaMao.scaling.set(0, 0, 0);
+        folhaMao.isPickable = false;
+        folhaMao.isVisible = false;
+        matFolhaMao = new BABYLON.StandardMaterial('mat_folha_mao_contextual', scene);
+        matFolhaMao.diffuseColor = BABYLON.Color3.FromHexString('#5da246');
+        matFolhaMao.specularColor = BABYLON.Color3.Black();
+        matFolhaMao.backFaceCulling = false;
+        folhaMao.material = matFolhaMao;
+    }
+
     let phase = 0;
     let state = 'idle';
     let elapsed = 0;
@@ -28,7 +48,8 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         const marcha = running ? 'run' : 'walk';
         const novoPulo = !grounded && numeroPulos > pulosAnteriores;
         pulosAnteriores = numeroPulos;
-        const contextualClip = detalhes?.contextual?.clip;
+        const contextual = detalhes?.contextual;
+        const contextualClip = contextual?.clip;
         let next = marcha;
         if (speed < (state === 'idle' ? .17 : .09)) next = 'idle';
         if (roll !== null) {
@@ -46,6 +67,9 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         state = next;
         const clip = data.clips[state];
         let progress = elapsed / clip.seconds % 1;
+        if (ehContextual && contextual?.oneShot) {
+            progress = Math.min(1, Math.max(0, contextual.progresso ?? (elapsed / clip.seconds)));
+        }
         const saindoEmMovimento = state === 'roll' && !braking && speed > .12 && roll > .72;
         let mistura;
         if (saindoEmMovimento || state === 'walk' || state === 'run') {
@@ -89,5 +113,22 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
                 state === 'walk' && !stairs ? Math.min(1,speed/1.2,elapsed*8) : 0);
         }
         if (usarBalanco && !ehContextual) balanco(dt,speed,grounded,phase,state === 'roll');
+
+        // Folhinha 3D na mao durante a animacao de pegar folha (some imediatamente se interrompida)
+        if (folhaMao) {
+            const mostrarFolha = ehContextual && contextual?.folhaVisivel && (contextual?.escalaFolha > 0.01);
+            if (mostrarFolha) {
+                if (contextual.corFolha && contextual.corFolha !== corFolhaAtual) {
+                    corFolhaAtual = contextual.corFolha;
+                    matFolhaMao.diffuseColor.copyFrom(BABYLON.Color3.FromHexString(corFolhaAtual));
+                }
+                const s = contextual.escalaFolha;
+                folhaMao.isVisible = true;
+                folhaMao.scaling.set(1.15 * s, 0.36 * s, 1.6 * s);
+            } else if (folhaMao.isVisible) {
+                folhaMao.isVisible = false;
+                folhaMao.scaling.set(0, 0, 0);
+            }
+        }
     };
 }

@@ -592,7 +592,8 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             raioCopa = 1.35 * esc;
             minY = baseY + 1.25 * esc;
             maxY = alturaPivoCopa + 1.40 * esc;
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.44 * esc, d: 0.44 * esc, baseY, height: alturaCentral });
+            const corFolha = (PALETAS_COPA[cor] || PALETAS_COPA.verdeEscuro).medio;
+            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.44 * esc, d: 0.44 * esc, baseY, height: alturaCentral, tipo: 'arvore', corFolha });
         } else {
             const alturaTronco = 1.65 * esc;
             const tronco = MeshBuilder.CreateCylinder(`${prefixo}_tr_${i}`, {
@@ -608,7 +609,8 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             raioCopa = 1.18 * esc;
             minY = baseY + 1.35 * esc;
             maxY = alturaPivoCopa + 1.55 * esc;
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.42 * esc, d: 0.42 * esc, baseY, height: alturaTronco });
+            const corFolha = (PALETAS_COPA[cor] || PALETAS_COPA.verdeEscuro).medio;
+            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.42 * esc, d: 0.42 * esc, baseY, height: alturaTronco, tipo: 'arvore', corFolha });
         }
 
         // Instância leve de copa com rotação independente para balançar ao ser tocada no ar

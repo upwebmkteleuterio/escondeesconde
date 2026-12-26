@@ -9,6 +9,7 @@
 
 export const PACOTES_ANIMACOES = [
     'espiar-parede.json',
+    'pegar-folha.json',
 ];
 
 /**
