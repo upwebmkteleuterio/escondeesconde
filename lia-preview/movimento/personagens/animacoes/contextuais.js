@@ -273,7 +273,22 @@ export function criarAnimacoesContextuais(paredes) {
                     }
                 }
 
+                // Passo para tras sincronizado (p=0.52..0.82) para sair debaixo da copa e mostrar a folha na mao!
+                const DIST_RECUO_FOLHA = 0.65;
+                let recuoPasso = 0;
+                if (progressoClipe > 0.52 && progressoClipe <= 0.82) {
+                    const u = (progressoClipe - 0.52) / 0.30;
+                    const sAtual = u * u * (3 - 2 * u);
+                    const sAnterior = ativo._sRecuo || 0;
+                    recuoPasso = Math.max(0, (sAtual - sAnterior) * DIST_RECUO_FOLHA);
+                    ativo._sRecuo = sAtual;
+                } else if (progressoClipe > 0.82 && (ativo._sRecuo || 0) < 1) {
+                    recuoPasso = Math.max(0, (1 - (ativo._sRecuo || 0)) * DIST_RECUO_FOLHA);
+                    ativo._sRecuo = 1;
+                }
+
                 ativo.progresso = progressoClipe;
+                ativo.recuoPasso = recuoPasso;
                 ativo.folhaVisivel = escalaFolha > 0.01;
                 ativo.escalaFolha = escalaFolha;
                 return ativo;

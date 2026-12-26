@@ -2300,6 +2300,23 @@ function matte(hex){
                             velAnimacao = passoMax / dt;
                             freandoAnimacao = false;
                         }
+                    } else if (contextualAtivo.tipo === 'pegarFolha' && contextualAtivo.recuoPasso > 0.0005) {
+                        const candX = playerRoot.position.x - Math.sin(contextualAtivo.headingAlvo) * contextualAtivo.recuoPasso;
+                        const candZ = playerRoot.position.z - Math.cos(contextualAtivo.headingAlvo) * contextualAtivo.recuoPasso;
+                        let bloqueado = false;
+                        for (let i = 0; i < buildingData.length; i++) {
+                            const b = buildingData[i];
+                            const topoObstaculo = (b.baseY || 0) + b.height;
+                            if (playerRoot.position.y >= topoObstaculo - 0.12) continue;
+                            if (Math.abs(candX - b.x) < b.w * 0.5 + playerRadius && Math.abs(candZ - b.z) < b.d * 0.5 + playerRadius) {
+                                bloqueado = true;
+                                break;
+                            }
+                        }
+                        if (!bloqueado) {
+                            playerRoot.position.x = candX;
+                            playerRoot.position.z = candZ;
+                        }
                     } else if (contextualAtivo.distFace > 0.39) {
                         const passoEncosto = (contextualAtivo.distFace - 0.38) * (1 - Math.exp(-dt * 7.0));
                         playerRoot.position.x -= contextualAtivo.normalX * passoEncosto;
