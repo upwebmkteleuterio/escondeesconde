@@ -23,9 +23,14 @@ const VELOCIDADE_SAIR = 0.24;
 const TEMPO_PARADO_MIN = 0.18;   // Pequeno respiro ao parar para nao disparar no meio de uma curva
 
 // Configuracao da interacao de pegar folhinha na arvore
-const DIST_ARVORE_ENTRAR = 1.65; // Raio a partir do centro do tronco para interagir com a arvore
-const TEMPO_PARADO_ARVORE = 3.0; // 3 segundos parado perto da arvore
-const DURACAO_PEGAR_FOLHA = 4.6; // Duracao total do clipe pegarFolha (segundos)
+const DIST_ARVORE_ENTRAR = 1.90;  // Raio maximo onde ficar 3s parado dispara a interacao
+const DIST_ARVORE_ALVO = 0.78;    // Distancia ideal do tronco para a mao alcancar a copa (sem pegar no ar!)
+const DIST_ARVORE_CHEGOU = 0.84;  // Margem de chegada para parar de andar e iniciar a pegada
+const VEL_APROXIMAR_ARVORE = 1.25;// Velocidade calma de caminhada ate a arvore (m/s)
+const TEMPO_MAX_APROXIMAR = 2.2;  // Seguranca caso haja algum obstaculo no caminho
+const TEMPO_PARADO_ARVORE = 3.0;  // 3 segundos parado perto da arvore
+const DURACAO_PEGAR_FOLHA = 4.6;  // Duracao do clipe pegarFolha (segundos)
+const DURACAO_SEGURAR_FOLHA = 1.0;// 1 segundo com a folha na mao abaixada antes de sumir
 
 /**
  * Encontra a arvore mais proxima dentro do raio de interacao.
@@ -48,6 +53,7 @@ function detectarArvoreProxima(pos, paredes) {
             menorDistSq = distSq;
             melhor = {
                 arvore: w,
+                dist: Math.sqrt(distSq),
                 headingAlvo: Math.atan2(dx, dz),
                 corFolha: w.corFolha || '#5da246',
             };
@@ -162,7 +168,24 @@ export function criarAnimacoesContextuais(paredes) {
     let tempoParado = 0;
     let tempoParadoArvore = 0;
     let tempoAcao = 0;
+    let tempoAproximacao = 0;
+    let arvoreAlvo = null;
     let arvoreConcluida = false;
+
+    function iniciarPegarFolha(arvoreInfo) {
+        tempoAcao = 0;
+        ativo = {
+            tipo: 'pegarFolha',
+            clip: 'pegarFolha',
+            oneShot: true,
+            progresso: 0,
+            headingAlvo: arvoreInfo.headingAlvo,
+            corFolha: arvoreInfo.corFolha,
+            folhaVisivel: false,
+            escalaFolha: 0,
+        };
+        return ativo;
+    }
 
     return {
         /**
@@ -171,45 +194,86 @@ export function criarAnimacoesContextuais(paredes) {
          * @param {{x:number, y:number, z:number}} pos - Posicao atual do personagem
          * @param {number} speed - Velocidade horizontal atual
          * @param {boolean} grounded - Se esta no chao
-         * @param {boolean} emAcao - Se esta pulando, rolando, movendo, etc.
+         * @param {boolean} emAcao - Se o jogador esta movendo, pulando, rolando, etc.
          * @returns {object|null} Descricao da animacao contextual ativa ou null
          */
         atualizar(dt, pos, speed, grounded, emAcao = false) {
+            const caminhandoAteArvore = ativo?.tipo === 'aproximandoArvore';
             const limiteVel = ativo ? VELOCIDADE_SAIR : VELOCIDADE_ENTRAR;
-            if (!grounded || emAcao || speed > limiteVel) {
+
+            // Qualquer comando do jogador ou sair do chao interrompe imediatamente (e some a folha)
+            if (!grounded || emAcao || (!caminhandoAteArvore && speed > limiteVel)) {
                 ativo = null;
                 tempoParado = 0;
                 tempoParadoArvore = 0;
                 tempoAcao = 0;
+                tempoAproximacao = 0;
+                arvoreAlvo = null;
                 arvoreConcluida = false;
                 return null;
             }
 
             tempoParado += dt;
 
-            // 1. Se ja esta executando o one-shot de pegar folha, avanca ate o fim
+            // 1a. Fase de aproximacao procedural: anda naturalmente ate ficar debaixo da copa da arvore
+            if (caminhandoAteArvore && arvoreAlvo) {
+                tempoAproximacao += dt;
+                const dx = arvoreAlvo.arvore.x - pos.x;
+                const dz = arvoreAlvo.arvore.z - pos.z;
+                const dist = Math.hypot(dx, dz);
+                const headingAlvo = Math.atan2(dx, dz);
+
+                if (dist <= DIST_ARVORE_CHEGOU) {
+                    arvoreAlvo.headingAlvo = headingAlvo;
+                    tempoAproximacao = 0;
+                    return iniciarPegarFolha(arvoreAlvo);
+                }
+
+                if (tempoAproximacao > TEMPO_MAX_APROXIMAR) {
+                    ativo = null;
+                    arvoreAlvo = null;
+                    tempoAproximacao = 0;
+                    arvoreConcluida = true;
+                    return null;
+                }
+
+                ativo.headingAlvo = headingAlvo;
+                ativo.distAlvo = Math.max(0, dist - DIST_ARVORE_ALVO);
+                ativo.velocidadeCaminhada = VEL_APROXIMAR_ARVORE;
+                return ativo;
+            }
+
+            // 1b. Execucao do one-shot de pegar folha + 1 segundo segurando com a mao abaixada
             if (ativo?.tipo === 'pegarFolha') {
                 tempoAcao += dt;
-                const progresso = tempoAcao / DURACAO_PEGAR_FOLHA;
-                if (progresso >= 1.0) {
+                const duracaoTotal = DURACAO_PEGAR_FOLHA + DURACAO_SEGURAR_FOLHA;
+                if (tempoAcao >= duracaoTotal) {
                     ativo = null;
                     tempoAcao = 0;
                     tempoParadoArvore = 0;
+                    arvoreAlvo = null;
                     arvoreConcluida = true; // Nao repete em loop infinito ate o jogador se mexer
                     return null;
                 }
-                // Folha aparece na mao esquerda no instante da pegada (p=0.42) e some suavemente antes da mao abaixar (0.82..0.89)
+
+                // Clipe roda de 0..1 nos 4.6s e segura o ultimo frame (mao abaixada) durante o 1.0s extra
+                const progressoClipe = Math.min(1.0, tempoAcao / DURACAO_PEGAR_FOLHA);
+
+                // Folha aparece na pegada (p=0.42), permanece na mao enquanto ela abaixa e fica 1s inteiro,
+                // desaparecendo suavemente apenas nos ultimos 0.14s antes de encerrar e voltar ao idle
                 let escalaFolha = 0;
-                if (progresso >= 0.42 && progresso < 0.89) {
-                    if (progresso < 0.49) {
-                        escalaFolha = (progresso - 0.42) / 0.07;
-                    } else if (progresso > 0.82) {
-                        escalaFolha = Math.max(0, (0.89 - progresso) / 0.07);
+                const tempoInicioFade = duracaoTotal - 0.14;
+                if (progressoClipe >= 0.42) {
+                    if (progressoClipe < 0.49) {
+                        escalaFolha = (progressoClipe - 0.42) / 0.07;
+                    } else if (tempoAcao > tempoInicioFade) {
+                        escalaFolha = Math.max(0, (duracaoTotal - tempoAcao) / 0.14);
                     } else {
                         escalaFolha = 1;
                     }
                 }
-                ativo.progresso = progresso;
+
+                ativo.progresso = progressoClipe;
                 ativo.folhaVisivel = escalaFolha > 0.01;
                 ativo.escalaFolha = escalaFolha;
                 return ativo;
@@ -227,24 +291,26 @@ export function criarAnimacoesContextuais(paredes) {
                 return ativo;
             }
 
-            // 3. Interacao com arvore: parado por 3 segundos perto de uma arvore -> pega folhinha
+            // 3. Interacao com arvore: parado por 3 segundos perto de uma arvore -> caminha ate debaixo da copa e pega folhinha
             if (!arvoreConcluida) {
                 const arvore = detectarArvoreProxima(pos, paredes);
                 if (arvore) {
                     tempoParadoArvore += dt;
                     if (tempoParadoArvore >= TEMPO_PARADO_ARVORE) {
-                        tempoAcao = 0;
-                        ativo = {
-                            tipo: 'pegarFolha',
-                            clip: 'pegarFolha',
-                            oneShot: true,
-                            progresso: 0,
-                            headingAlvo: arvore.headingAlvo,
-                            corFolha: arvore.corFolha,
-                            folhaVisivel: false,
-                            escalaFolha: 0,
-                        };
-                        return ativo;
+                        arvoreAlvo = arvore;
+                        if (arvore.dist > DIST_ARVORE_CHEGOU) {
+                            tempoAproximacao = 0;
+                            ativo = {
+                                tipo: 'aproximandoArvore',
+                                clip: null, // Usa a animacao real de caminhada (walk) sincronizada com os passos
+                                headingAlvo: arvore.headingAlvo,
+                                distAlvo: Math.max(0, arvore.dist - DIST_ARVORE_ALVO),
+                                velocidadeCaminhada: VEL_APROXIMAR_ARVORE,
+                                corFolha: arvore.corFolha,
+                            };
+                            return ativo;
+                        }
+                        return iniciarPegarFolha(arvore);
                     }
                 } else {
                     tempoParadoArvore = 0;
@@ -260,6 +326,8 @@ export function criarAnimacoesContextuais(paredes) {
             tempoParado = 0;
             tempoParadoArvore = 0;
             tempoAcao = 0;
+            tempoAproximacao = 0;
+            arvoreAlvo = null;
             arvoreConcluida = false;
         },
     };

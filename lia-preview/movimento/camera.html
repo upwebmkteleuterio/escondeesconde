@@ -2274,10 +2274,33 @@ function matte(hex){
                     playerState.isGrounded,
                     salto.roll !== null || movendo
                 );
+                let velAnimacao = actualSpeed;
+                let freandoAnimacao = !movendo || actualSpeed < .02;
                 if (contextualAtivo && !movendo) {
                     const diffHeading = shortestAngleDiff(playerState.heading, contextualAtivo.headingAlvo);
                     playerState.heading += diffHeading * (1 - Math.exp(-dt * 9.5));
-                    if (contextualAtivo.distFace > 0.39) {
+                    if (contextualAtivo.tipo === 'aproximandoArvore' && contextualAtivo.distAlvo > 0.01) {
+                        const passoMax = Math.min(contextualAtivo.distAlvo, contextualAtivo.velocidadeCaminhada * dt);
+                        const candX = playerRoot.position.x + Math.sin(contextualAtivo.headingAlvo) * passoMax;
+                        const candZ = playerRoot.position.z + Math.cos(contextualAtivo.headingAlvo) * passoMax;
+                        // Verifica colisao para nao entrar em bancos/cercas/troncos ao caminhar ate a arvore
+                        let bloqueado = false;
+                        for (let i = 0; i < buildingData.length; i++) {
+                            const b = buildingData[i];
+                            const topoObstaculo = (b.baseY || 0) + b.height;
+                            if (playerRoot.position.y >= topoObstaculo - 0.12) continue;
+                            if (Math.abs(candX - b.x) < b.w * 0.5 + playerRadius && Math.abs(candZ - b.z) < b.d * 0.5 + playerRadius) {
+                                bloqueado = true;
+                                break;
+                            }
+                        }
+                        if (!bloqueado && dt > 0) {
+                            playerRoot.position.x = candX;
+                            playerRoot.position.z = candZ;
+                            velAnimacao = passoMax / dt;
+                            freandoAnimacao = false;
+                        }
+                    } else if (contextualAtivo.distFace > 0.39) {
                         const passoEncosto = (contextualAtivo.distFace - 0.38) * (1 - Math.exp(-dt * 7.0));
                         playerRoot.position.x -= contextualAtivo.normalX * passoEncosto;
                         playerRoot.position.z -= contextualAtivo.normalZ * passoEncosto;
@@ -2293,7 +2316,7 @@ function matte(hex){
                         playerState.velocityY = 0;
                     } else if (surface - playerRoot.position.y <= 0.22) {
                         // Só acompanha suavemente degraus baixos (calçada/escada), nunca "tenta subir" sozinho em banco/cerca andando
-                        const moving = BABYLON.Scalar.Clamp(actualSpeed / .65, 0, 1);
+                        const moving = BABYLON.Scalar.Clamp(velAnimacao / .65, 0, 1);
                         const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(playerRoot.position.x, playerRoot.position.z), moving);
                         playerRoot.position.y = BABYLON.Scalar.Lerp(playerRoot.position.y, guide, 1 - Math.exp(-dt * 20));
                     }
@@ -2301,8 +2324,8 @@ function matte(hex){
                 salto.update(dt);
 
                 // Animação procedural dos braços, pernas e inclinação na curva (+ animações contextuais)
-                const speedRatio = actualSpeed / playerState.moveSpeed;
-                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02, salto.numeroPulos, { contextual: contextualAtivo });
+                const speedRatio = velAnimacao / playerState.moveSpeed;
+                poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo });
 
                 const ehNoite = clima.modo === 'noite';
                 const estadoVento = vento.atualizar(dt);
