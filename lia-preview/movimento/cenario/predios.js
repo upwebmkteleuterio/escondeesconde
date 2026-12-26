@@ -84,9 +84,10 @@ function criarConjuntoTexturas(scene, tema, tipo) {
 
     const albedoTex = new BABYLON.DynamicTexture(`fachada_${tema}_${tipo}_albedo`, { width: W, height: H }, scene, true);
     const bumpTex = new BABYLON.DynamicTexture(`fachada_${tema}_${tipo}_bump`, { width: W, height: H }, scene, true);
+    const specTex = new BABYLON.DynamicTexture(`fachada_${tema}_${tipo}_spec`, { width: W, height: H }, scene, true);
 
     const maxAniso = Math.min(4, scene.getEngine().getCaps().maxAnisotropy || 1);
-    for (const tex of [albedoTex, bumpTex]) {
+    for (const tex of [albedoTex, bumpTex, specTex]) {
         tex.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
         tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
         tex.anisotropicFilteringLevel = maxAniso;
@@ -96,6 +97,9 @@ function criarConjuntoTexturas(scene, tema, tipo) {
     altura.fill(0.82);
 
     const ctxA = albedoTex.getContext();
+    const ctxS = specTex.getContext();
+    ctxS.fillStyle = '#000000';
+    ctxS.fillRect(0, 0, W, H);
 
     // Superfície limpa e uniforme (estilo minimalista do print)
     ctxA.fillStyle = p.parede;
@@ -143,6 +147,14 @@ function criarConjuntoTexturas(scene, tema, tipo) {
         grad.addColorStop(1, p.vidroBase);
         ctxA.fillStyle = grad;
         ctxA.fillRect(x, y, w, h);
+
+        // Máscara especular/reflexo exclusiva dos vidros (parede de concreto fica 0 = fosca)
+        const sGrad = ctxS.createLinearGradient(x, y, x, y + h);
+        sGrad.addColorStop(0.0, '#ffffff');
+        sGrad.addColorStop(0.65, '#d6d6d6');
+        sGrad.addColorStop(1.0, '#787878');
+        ctxS.fillStyle = sGrad;
+        ctxS.fillRect(x, y, w, h);
 
         marcarRebaixo(x - 1, y - 1, w + 2, h + 2, 0.25);
     }
@@ -206,26 +218,29 @@ function criarConjuntoTexturas(scene, tema, tipo) {
 
     albedoTex.update(true);
     bumpTex.update(true);
+    specTex.update(true);
 
-    return { albedoTex, bumpTex };
+    return { albedoTex, bumpTex, specTex };
 }
 
 /**
- * Materiais ultra-leves (sem POM e sem specularTexture):
- * - perto (0-30m): Albedo + Normal Map sutil + specular difuso baixo
+ * Materiais ultra-leves (sem POM):
+ * - perto (0-30m): Albedo + Normal Map sutil + máscara especular/reflexo exclusiva dos vidros
  * - longe (>30m): Apenas Albedo (zero bump, zero specular)
  * Ambos congelados via material.freeze() após criação.
  */
 function criarMateriaisAndar(scene, tema, tipo) {
-    const { albedoTex, bumpTex } = criarConjuntoTexturas(scene, tema, tipo);
+    const { albedoTex, bumpTex, specTex } = criarConjuntoTexturas(scene, tema, tipo);
     const { StandardMaterial, Color3 } = BABYLON;
 
     const perto = new StandardMaterial(`mat_predio_${tema}_${tipo}_perto`, scene);
     perto.diffuseTexture = albedoTex;
     perto.bumpTexture = bumpTex;
     perto.bumpTexture.level = 0.65;
-    perto.specularColor = new Color3(0.08, 0.09, 0.11);
-    perto.specularPower = 24;
+    perto.specularTexture = specTex;
+    perto.emissiveTexture = specTex;
+    perto.specularColor = new Color3(0.18, 0.20, 0.24);
+    perto.specularPower = 22;
     perto.emissiveColor = Color3.Black();
     perto.freeze();
 
@@ -236,6 +251,38 @@ function criarMateriaisAndar(scene, tema, tipo) {
     longe.freeze();
 
     return { perto, longe };
+}
+
+/**
+ * Atualiza o reflexo quente do pôr do sol exclusivamente nos vidros dos prédios
+ * (descongela -> atualiza -> recongela apenas quando o controle muda, custo ~0 FPS).
+ */
+export function atualizarReflexoVidrosPredios(scene, intensidade = 0, corHex = '#ff9838') {
+    if (!scene || !scene.materials) return;
+    const { Color3 } = BABYLON;
+    const f = Math.max(0, Math.min(1, intensidade));
+    const corSol = Color3.FromHexString(corHex);
+
+    for (let i = 0; i < scene.materials.length; i++) {
+        const mat = scene.materials[i];
+        if (!mat || !mat.name || !mat.name.startsWith('mat_predio_') || !mat.name.endsWith('_perto')) continue;
+        const estavaCongelado = mat.isFrozen;
+        if (estavaCongelado) mat.unfreeze();
+
+        mat.specularColor.set(
+            0.18 + (corSol.r * 1.15 - 0.18) * f,
+            0.20 + (corSol.g * 1.05 - 0.20) * f,
+            0.24 + (corSol.b * 0.90 - 0.24) * f
+        );
+        mat.specularPower = 22 - f * 8;
+        mat.emissiveColor.set(
+            corSol.r * 0.28 * f,
+            corSol.g * 0.22 * f,
+            corSol.b * 0.14 * f
+        );
+
+        if (estavaCongelado) mat.freeze();
+    }
 }
 
 function criarMateriaisCobertura(scene, tema, glowMat) {

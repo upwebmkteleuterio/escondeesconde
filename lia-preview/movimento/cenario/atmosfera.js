@@ -3,6 +3,8 @@
 // 2. Dados de Color Grading Cinematográfico (sombras frias + luzes douradas + véu solar) para o pós-processamento existente (custo ~0)
 // 3. Partículas leves de Poeira / Pólen flutuando no ar ao redor do jogador (1 único draw call com InstancedMesh)
 
+import { atualizarReflexoVidrosPredios } from './predios.js';
+
 export const PRESETS_ATMOSFERA = Object.freeze({
     diaSuave: {
         nome: 'Dia Suave',
@@ -19,10 +21,15 @@ export const PRESETS_ATMOSFERA = Object.freeze({
         nevoaForca: 0.45,
         gradingForca: 0.35,
         poeiraForca: 0.55,
+        // 3 camadas leves de Luz Dourada na cidade (Sol, Vidros, Rua)
+        solQuenteForca: 0.25,
+        reflexoVidroForca: 0.35,
+        brilhoRuaForca: 0.20,
+        corLuzSol: '#ffca85',
     },
     porDoSol: {
         nome: 'Dourado',
-        // Referência 1: Pôr do sol dourado quente
+        // Referência 1: Pôr do sol dourado quente (cidade banhada em luz alaranjada)
         azulTopo: '#3c5d99',
         azulHorizonte: '#7a87b8',
         douradoSuave: '#f2b166',
@@ -33,6 +40,10 @@ export const PRESETS_ATMOSFERA = Object.freeze({
         nevoaForca: 0.62,
         gradingForca: 0.60,
         poeiraForca: 0.72,
+        solQuenteForca: 0.85,
+        reflexoVidroForca: 0.90,
+        brilhoRuaForca: 0.75,
+        corLuzSol: '#ff963c',
     },
     floresta: {
         nome: 'Azul/Laranja',
@@ -47,6 +58,10 @@ export const PRESETS_ATMOSFERA = Object.freeze({
         nevoaForca: 0.68,
         gradingForca: 0.65,
         poeiraForca: 0.75,
+        solQuenteForca: 0.65,
+        reflexoVidroForca: 0.75,
+        brilhoRuaForca: 0.55,
+        corLuzSol: '#ff8b38',
     },
 });
 
@@ -113,13 +128,13 @@ function criarTexturaPoeira(scene) {
     return tex;
 }
 
-export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
+export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camera }) {
     const { MeshBuilder, ShaderMaterial, StandardMaterial, Color3, Vector3, Mesh } = BABYLON;
 
     registrarShaderCeuAtmosferico();
 
     const estado = {
-        ativo: true,             // Toggle geral (liga/desliga as 3 técnicas juntas p/ comparação)
+        ativo: true,             // Toggle geral (liga/desliga as técnicas juntas p/ comparação)
         preset: 'diaSuave',      // 'diaSuave' | 'porDoSol' | 'floresta'
         nevoaAtiva: true,        // Técnica 1: Céu multi-camadas + Névoa direcional
         nevoaForca: 0.45,        // 0..1
@@ -128,11 +143,23 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
         gradingForca: 0.35,      // 0..1
         poeiraAtiva: true,       // Técnica 3: Partículas de poeira/pólen no ar
         poeiraForca: 0.55,       // 0..1
+        // 3 Técnicas Leves de Luz Dourada (Pôr do Sol na cidade 3D)
+        luzDouradaAtiva: true,   // Toggle das 3 técnicas de iluminação quente
+        solQuenteForca: 0.25,    // 1. Temperatura de cor do Sol + sombras azuladas
+        reflexoVidroForca: 0.35, // 2. Reflexo laranja nos vidros dos prédios
+        brilhoRuaForca: 0.20,    // 3. Brilho quente rasante no asfalto
     };
 
     const fogPadraoDia = {
         color: scene.fogColor.clone(),
         density: scene.fogDensity,
+    };
+
+    const luzPadraoDia = {
+        dirDiffuse: dirLight.diffuse ? dirLight.diffuse.clone() : new Color3(1, 0.98, 0.94),
+        dirSpecular: dirLight.specular ? dirLight.specular.clone() : new Color3(1, 0.98, 0.94),
+        hemiDiffuse: hemiLight?.diffuse ? hemiLight.diffuse.clone() : new Color3(0.85, 0.91, 1.0),
+        hemiGround: hemiLight?.groundColor ? hemiLight.groundColor.clone() : new Color3(0.28, 0.30, 0.34),
     };
 
     // Direção visível do Sol (mesmo azimute da luz solar + elevação ~25°, alinhado com clima.js)
@@ -229,6 +256,60 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
 
     let tempo = 0;
     let alinhamentoSolAtual = 0.5;
+    let ultimaChaveLuz = '';
+    const cSolAlvo = new Color3();
+    const cHemiCeuAlvo = new Color3(0.62, 0.78, 1.0);
+    const cHemiChaoAlvo = new Color3(0.46, 0.30, 0.18);
+
+    function aplicarLuzDourada(ehNoite = false, forcar = false) {
+        const ativoLuz = estado.ativo && estado.luzDouradaAtiva && !ehNoite;
+        const fSol = ativoLuz ? estado.solQuenteForca : 0;
+        const fVidro = ativoLuz ? estado.reflexoVidroForca : 0;
+        const fRua = ativoLuz ? estado.brilhoRuaForca : 0;
+        const p = PRESETS_ATMOSFERA[estado.preset] || PRESETS_ATMOSFERA.diaSuave;
+        const corHex = p.corLuzSol || '#ff963c';
+
+        const chave = `${ehNoite ? 1 : 0}|${fSol.toFixed(2)}|${fVidro.toFixed(2)}|${fRua.toFixed(2)}|${corHex}`;
+        if (!forcar && chave === ultimaChaveLuz) return;
+        ultimaChaveLuz = chave;
+
+        // 1. Temperatura de cor nas luzes globais (apenas de Dia; Noite fica sob controle do clima.js)
+        if (!ehNoite) {
+            cSolAlvo.copyFrom(Color3.FromHexString(corHex));
+            Color3.LerpToRef(luzPadraoDia.dirDiffuse, cSolAlvo, fSol * 0.92, dirLight.diffuse);
+            Color3.LerpToRef(luzPadraoDia.dirSpecular, cSolAlvo, Math.min(1, fSol * 0.85 + fVidro * 0.45), dirLight.specular);
+            if (hemiLight) {
+                Color3.LerpToRef(luzPadraoDia.hemiDiffuse, cHemiCeuAlvo, fSol * 0.75, hemiLight.diffuse);
+                Color3.LerpToRef(luzPadraoDia.hemiGround, cHemiChaoAlvo, fSol * 0.85, hemiLight.groundColor);
+            }
+        }
+
+        // 2. Reflexo laranja exclusivo nos vidros dos prédios (descongela -> atualiza -> recongela)
+        atualizarReflexoVidrosPredios(scene, fVidro, corHex);
+
+        // 3. Brilho quente rasante no asfalto das ruas
+        if (scene.materials) {
+            for (let i = 0; i < scene.materials.length; i++) {
+                const mat = scene.materials[i];
+                if (!mat || !mat.name || !mat.name.includes('asfalto')) continue;
+                const estavaCongelado = mat.isFrozen;
+                if (estavaCongelado) mat.unfreeze();
+                if (fRua > 0.01) {
+                    const c = Color3.FromHexString(corHex);
+                    mat.specularColor.set(
+                        0.018 + c.r * 0.52 * fRua,
+                        0.018 + c.g * 0.34 * fRua,
+                        0.018 + c.b * 0.18 * fRua
+                    );
+                    mat.specularPower = 16 - fRua * 6;
+                } else {
+                    mat.specularColor.set(0.018, 0.018, 0.018);
+                    mat.specularPower = 16;
+                }
+                if (estavaCongelado) mat.freeze();
+            }
+        }
+    }
 
     function sincronizarPaleta() {
         const p = PRESETS_ATMOSFERA[estado.preset] || PRESETS_ATMOSFERA.diaSuave;
@@ -244,6 +325,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
         skyMat.setColor3('douradoIntenso', cDouradoIntenso);
 
         poeiraMat.emissiveColor.copyFrom(Color3.FromHexString(p.poeiraCor));
+        ultimaChaveLuz = '';
     }
 
     function aplicarPreset(nomePreset) {
@@ -253,6 +335,9 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
         estado.nevoaForca = p.nevoaForca;
         estado.gradingForca = p.gradingForca;
         estado.poeiraForca = p.poeiraForca;
+        estado.solQuenteForca = p.solQuenteForca;
+        estado.reflexoVidroForca = p.reflexoVidroForca;
+        estado.brilhoRuaForca = p.brilhoRuaForca;
         sincronizarPaleta();
     }
 
@@ -267,6 +352,9 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
 
     function atualizar(dt, posJogador, ehNoite, vento) {
         tempo += dt;
+
+        // Aplica as 3 técnicas de Luz Dourada apenas quando algum parâmetro ou Dia/Noite mudar (0 custo por frame)
+        aplicarLuzDourada(ehNoite);
 
         // Calcula alinhamento da câmera com o Sol (0 = oposto ao Sol, 1 = olhando para o Sol)
         camera.getDirectionToRef(Vector3.Forward(), camForward);
@@ -358,6 +446,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
         estado,
         aplicarPreset,
         sincronizarPaleta,
+        aplicarLuzDourada,
         atualizar,
         obterPosProcesso,
     };
