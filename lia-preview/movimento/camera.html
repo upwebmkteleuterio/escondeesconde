@@ -778,6 +778,8 @@
         import { criarParticulasSolo } from './efeitos/particulasSolo.js';
         import { criarTesteMultiplayer } from './testes/multiplayer.js';
         import { animacaoHumana } from './personagens/animacao.js';
+        import { carregarAnimacoesExtras } from './personagens/animacoes/catalogo.js';
+        import { criarAnimacoesContextuais } from './personagens/animacoes/contextuais.js';
 
         if (window.parent !== window) document.querySelector('#previewLinks a').hidden = true;
         window.onload = async function () {
@@ -946,6 +948,7 @@ function matte(hex){
                 const response = await fetch("personagens/lia-ual.json");
                 if (!response.ok) throw new Error("Clipes da Lia indisponíveis");
                 clipesLia = await response.json();
+                await carregarAnimacoesExtras(clipesLia);
                 poseLia = animacaoHumana(lia.skeletons[0], playerRoot, clipesLia, floorHeight, buildingData);
             } catch (error) {
                 const notice = document.createElement("p");
@@ -956,6 +959,7 @@ function matte(hex){
                 return;
             }
 
+            const animacoesContextuais = criarAnimacoesContextuais(buildingData);
             const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras, buildingData, escuridao);
             const toggleBotsBtn = document.getElementById("toggleBotsBtn");
             toggleBotsBtn.addEventListener("click", async () => {
@@ -2262,9 +2266,26 @@ function matte(hex){
                 const actualSpeed = Math.hypot(playerState.velocityX, playerState.velocityZ);
                 playerRoot.position.x = nextX;
                 playerRoot.position.z = nextZ;
+
+                const contextualAtivo = animacoesContextuais.atualizar(
+                    dt,
+                    playerRoot.position,
+                    actualSpeed,
+                    playerState.isGrounded,
+                    salto.roll !== null || movendo
+                );
+                if (contextualAtivo && !movendo) {
+                    const diffHeading = shortestAngleDiff(playerState.heading, contextualAtivo.headingAlvo);
+                    playerState.heading += diffHeading * (1 - Math.exp(-dt * 9.5));
+                    if (contextualAtivo.distFace > 0.39) {
+                        const passoEncosto = (contextualAtivo.distFace - 0.38) * (1 - Math.exp(-dt * 7.0));
+                        playerRoot.position.x -= contextualAtivo.normalX * passoEncosto;
+                        playerRoot.position.z -= contextualAtivo.normalZ * passoEncosto;
+                    }
+                }
                 playerRoot.rotation.y = playerState.heading;
 
-                const surface = floorHeight(nextX, nextZ);
+                const surface = floorHeight(playerRoot.position.x, playerRoot.position.z);
                 if (playerState.isGrounded) {
                     if (playerRoot.position.y - surface > 0.22) {
                         // Desce naturalmente com gravidade ao sair andando de cima de um banco ou cerca viva
@@ -2273,15 +2294,15 @@ function matte(hex){
                     } else if (surface - playerRoot.position.y <= 0.22) {
                         // Só acompanha suavemente degraus baixos (calçada/escada), nunca "tenta subir" sozinho em banco/cerca andando
                         const moving = BABYLON.Scalar.Clamp(actualSpeed / .65, 0, 1);
-                        const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(nextX, nextZ), moving);
+                        const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(playerRoot.position.x, playerRoot.position.z), moving);
                         playerRoot.position.y = BABYLON.Scalar.Lerp(playerRoot.position.y, guide, 1 - Math.exp(-dt * 20));
                     }
                 }
                 salto.update(dt);
 
-                // Animação procedural dos braços, pernas e inclinação na curva
+                // Animação procedural dos braços, pernas e inclinação na curva (+ animações contextuais)
                 const speedRatio = actualSpeed / playerState.moveSpeed;
-                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02, salto.numeroPulos);
+                poseLia(dt, actualSpeed, playerState.isGrounded, BABYLON.Scalar.Clamp((actualSpeed - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, !movendo || actualSpeed < .02, salto.numeroPulos, { contextual: contextualAtivo });
 
                 const ehNoite = clima.modo === 'noite';
                 const estadoVento = vento.atualizar(dt);

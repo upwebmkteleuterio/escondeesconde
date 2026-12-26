@@ -28,6 +28,7 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         const marcha = running ? 'run' : 'walk';
         const novoPulo = !grounded && numeroPulos > pulosAnteriores;
         pulosAnteriores = numeroPulos;
+        const contextualClip = detalhes?.contextual?.clip;
         let next = marcha;
         if (speed < (state === 'idle' ? .17 : .09)) next = 'idle';
         if (roll !== null) {
@@ -36,7 +37,10 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             next = novoPulo || wasGrounded || (state === 'takeoff' && elapsed < .17) ? 'takeoff' : 'air';
         } else if (!wasGrounded || (state === 'land' && elapsed < .23)) {
             next = 'land';
+        } else if (contextualClip && data.clips[contextualClip]) {
+            next = contextualClip;
         }
+        const ehContextual = next === contextualClip && Boolean(contextualClip);
         wasGrounded = grounded;
         elapsed = next === state && !novoPulo ? elapsed + dt : 0;
         state = next;
@@ -60,7 +64,8 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             const duration = { takeoff:.17, air:.47, land:.23 }[state];
             progress = Math.min(1, elapsed/duration);
         }
-        const blend = 1 - Math.exp(-dt * (elapsed < .12 ? 20 : 58));
+        const blendRate = ehContextual ? (elapsed < .28 ? 11 : 36) : (elapsed < .12 ? 20 : 58);
+        const blend = 1 - Math.exp(-dt * blendRate);
         const pose = sample(state, progress, blend, mistura);
         for (const [name, rotation] of pose) {
             joints.get(name).rotationQuaternion = rotation.clone();
@@ -70,7 +75,7 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         const from = Math.floor(index);
         const a = clip.offsets[from], b = clip.offsets[Math.ceil(index)];
         hips.position.x = BABYLON.Scalar.Lerp(hips.position.x, BABYLON.Scalar.Lerp(a[0],b[0],index-from), blend);
-        hips.position.y = BABYLON.Scalar.Lerp(a[1],b[1],index-from);
+        hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, BABYLON.Scalar.Lerp(a[1],b[1],index-from), ehContextual ? blend : 1);
         if (state === 'roll') {
             apoiarRolamento(joints, root, floor);
             if (mistura) {
@@ -79,10 +84,10 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
                 const altura = BABYLON.Scalar.Lerp(offsets[Math.floor(i)][1], offsets[Math.ceil(i)][1], i % 1);
                 hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, altura, mistura.peso);
             }
-        } else if (usarIk) {
+        } else if (usarIk && !ehContextual) {
             resolve(dt, grounded, phase, speed, braking,
                 state === 'walk' && !stairs ? Math.min(1,speed/1.2,elapsed*8) : 0);
         }
-        if (usarBalanco) balanco(dt,speed,grounded,phase,state === 'roll');
+        if (usarBalanco && !ehContextual) balanco(dt,speed,grounded,phase,state === 'roll');
     };
 }
