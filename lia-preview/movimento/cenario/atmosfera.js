@@ -264,7 +264,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
         return centro + d;
     }
 
-    function atualizar(dt, posJogador, ehNoite) {
+    function atualizar(dt, posJogador, ehNoite, vento) {
         tempo += dt;
 
         // Calcula alinhamento da câmera com o Sol (0 = oposto ao Sol, 1 = olhando para o Sol)
@@ -294,9 +294,11 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
             }
         }
 
-        // Atualiza partículas leves de poeira/pólen ao redor do jogador
+        // Atualiza partículas leves de poeira/pólen ao redor do jogador (acompanham levemente o vento!)
         const mostrarPoeira = estado.ativo && estado.poeiraAtiva && estado.poeiraForca > 0.01;
         poeiraMat.alpha = (ehNoite ? 0.24 : 0.62) * estado.poeiraForca;
+        const ventoPoeiraX = vento?.ativo ? vento.dirX * vento.forcaAtual * 0.85 : 0;
+        const ventoPoeiraZ = vento?.ativo ? vento.dirZ * vento.forcaAtual * 0.85 : 0;
 
         for (let i = 0; i < particulas.length; i++) {
             const p = particulas[i];
@@ -306,8 +308,8 @@ export function criarSistemaAtmosfera(scene, { dirLight, camera }) {
             }
             if (!p.mesh.isEnabled()) p.mesh.setEnabled(true);
 
-            p.ox += (p.velX + Math.sin(tempo * 0.85 + p.fase) * 0.14) * dt;
-            p.oz += (p.velZ + Math.cos(tempo * 0.75 + p.fase) * 0.14) * dt;
+            p.ox += (p.velX + ventoPoeiraX + Math.sin(tempo * 0.85 + p.fase) * 0.14) * dt;
+            p.oz += (p.velZ + ventoPoeiraZ + Math.cos(tempo * 0.75 + p.fase) * 0.14) * dt;
             p.oy += p.velY * dt;
             if (p.oy > alturaMax) p.oy = 0.25;
 

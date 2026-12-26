@@ -200,24 +200,28 @@ function criarSistemaFolhas(scene, copasMat) {
         pool.push({
             mesh: folha,
             ativa: false,
-            estado: 'caindo', // 'caindo' -> 'pousada' (5s) -> 'sumindo' (1.2s)
+            estado: 'caindo', // 'caindo' -> 'pousada' (5s, pode girar com rajada!) -> 'sumindo' (1.2s)
             idade: 0,
             tempoChao: 0,
             vx: 0, vy: 0, vz: 0,
             fase: 0,
             padrao: 0,
             spinX: 0, spinY: 0, spinZ: 0,
+            emArrasto: false,
+            tempoArrasto: 0,
+            cooldownArrasto: 0,
+            podeArrastar: i % 3 !== 1, // ~66% das folhas no chão podem ser arrastadas/giradas por rajadas fortes
         });
     }
 
     let proximoIdx = 0;
     let contadorPadrao = 0;
 
-    function soltar(cx, cy, cz, dirX, dirZ, cor) {
+    function soltar(cx, cy, cz, dirX, dirZ, cor, qtdCustom = 14) {
         const mat = copasMat[cor] || copasMat.verdeEscuro;
         const padrao = contadorPadrao % 2; // Alterna entre 2 efeitos padrão (0 = arco aberto, 1 = espiral)
         contadorPadrao++;
-        const qtd = 14; // Dobro de folhas por impacto
+        const qtd = qtdCustom;
 
         for (let i = 0; i < qtd; i++) {
             const p = pool[proximoIdx];
@@ -229,6 +233,9 @@ function criarSistemaFolhas(scene, copasMat) {
             p.estado = 'caindo';
             p.idade = 0;
             p.tempoChao = 0;
+            p.emArrasto = false;
+            p.tempoArrasto = 0;
+            p.cooldownArrasto = 0;
             p.padrao = padrao;
             p.fase = ang;
             p.mesh.material = mat;
@@ -242,12 +249,10 @@ function criarSistemaFolhas(scene, copasMat) {
             p.mesh.setEnabled(true);
 
             if (padrao === 0) {
-                // Padrão 1: folhas espalham em arco aberto na direção do movimento da Lia
                 p.vx = dirX * (0.95 + (i % 4) * 0.22) + Math.cos(ang) * 0.55;
                 p.vy = 0.28 - (i % 3) * 0.16;
                 p.vz = dirZ * (0.95 + (i % 4) * 0.22) + Math.sin(ang) * 0.55;
             } else {
-                // Padrão 2: cascata em espiral mais fechada descendo ao redor da copa
                 p.vx = dirX * 0.55 + Math.cos(ang) * 0.34;
                 p.vy = -0.10 - (i % 3) * 0.15;
                 p.vz = dirZ * 0.55 + Math.sin(ang) * 0.34;
@@ -261,7 +266,12 @@ function criarSistemaFolhas(scene, copasMat) {
     const TEMPO_NO_CHAO = 5.0;
     const TEMPO_FADE = 1.25;
 
-    function atualizar(dt, alturaChao) {
+    function atualizar(dt, alturaChao, vento) {
+        const temVento = !!(vento && vento.ativo && vento.forcaAtual > 0.01);
+        const ventoPushX = temVento ? vento.dirX * vento.forcaAtual * 1.55 : 0;
+        const ventoPushZ = temVento ? vento.dirZ * vento.forcaAtual * 1.55 : 0;
+        const rajadaForte = temVento && vento.rajada > 0.52;
+
         for (let i = 0; i < pool.length; i++) {
             const p = pool[i];
             if (!p.ativa) continue;
@@ -275,9 +285,10 @@ function criarSistemaFolhas(scene, copasMat) {
                 p.vx *= Math.exp(-1.1 * dt);
                 p.vz *= Math.exp(-1.1 * dt);
 
-                p.mesh.position.x += (p.vx + oscX) * dt;
+                // Vento empurra levemente na diagonal todas as folhas no ar (derrubadas pelo vento ou pela Lia!)
+                p.mesh.position.x += (p.vx + oscX + ventoPushX) * dt;
                 p.mesh.position.y += p.vy * dt;
-                p.mesh.position.z += (p.vz + oscZ) * dt;
+                p.mesh.position.z += (p.vz + oscZ + ventoPushZ) * dt;
                 p.mesh.rotation.x += p.spinX * dt;
                 p.mesh.rotation.y += p.spinY * dt;
                 p.mesh.rotation.z += p.spinZ * dt;
@@ -293,9 +304,43 @@ function criarSistemaFolhas(scene, copasMat) {
                 }
             } else if (p.estado === 'pousada') {
                 p.tempoChao += dt;
+                if (p.cooldownArrasto > 0) p.cooldownArrasto -= dt;
+
+                // Rajada forte de vento: descola e gira algumas folhas pousadas no chão, depois trava de novo!
+                if (!p.emArrasto && rajadaForte && p.podeArrastar && p.cooldownArrasto <= 0 && p.tempoChao > 0.35 && p.tempoChao < TEMPO_NO_CHAO - 0.8) {
+                    p.emArrasto = true;
+                    p.tempoArrasto = 0.42 + (i % 3) * 0.14;
+                    p.cooldownArrasto = 2.4;
+                    p.vx = vento.dirX * (1.2 + vento.forcaAtual * 1.4);
+                    p.vz = vento.dirZ * (1.2 + vento.forcaAtual * 1.4);
+                    p.vy = 0.24 + (i % 2) * 0.12;
+                }
+
+                if (p.emArrasto) {
+                    p.tempoArrasto -= dt;
+                    p.vy -= 1.8 * dt;
+                    p.vx *= Math.exp(-2.2 * dt);
+                    p.vz *= Math.exp(-2.2 * dt);
+                    p.mesh.position.x += p.vx * dt;
+                    p.mesh.position.z += p.vz * dt;
+                    const ySolo = alturaChao ? alturaChao(p.mesh.position.x, p.mesh.position.z) : 0;
+                    const yPouso = ySolo + 0.024;
+                    p.mesh.position.y = Math.max(yPouso, p.mesh.position.y + p.vy * dt);
+                    p.mesh.rotation.y += (5.8 + (i % 3) * 1.6) * dt;
+                    p.mesh.rotation.x += 3.2 * dt;
+
+                    if (p.tempoArrasto <= 0 && p.mesh.position.y <= yPouso + 0.01) {
+                        p.mesh.position.y = yPouso;
+                        p.mesh.rotation.x = 0;
+                        p.mesh.rotation.z = 0;
+                        p.emArrasto = false;
+                    }
+                }
+
                 if (p.tempoChao >= TEMPO_NO_CHAO) {
                     p.estado = 'sumindo';
                     p.tempoChao = 0;
+                    p.emArrasto = false;
                 }
             } else {
                 p.tempoChao += dt;
@@ -349,13 +394,19 @@ export function criarCacheArvores(scene) {
 
     const folhas = criarSistemaFolhas(scene, copas);
     const copasInterativas = [];
+    let tempoVento = 0;
+    let contadorRajadaArvore = 0;
 
     /**
-     * Atualiza o balanço suave das copas tocadas no ar em movimento e a queda das folhinhas.
+     * Atualiza o balanço elástico assimétrico pelo vento (apenas árvores próximas < 26m, mantendo as
+     * distantes 100% congeladas!), o impacto da Lia no ar em movimento e as folhinhas.
      */
-    function atualizarInteracao(dt, pos, velX, velZ, noAr, alturaChao) {
-        folhas.atualizar(dt, alturaChao);
+    function atualizarInteracao(dt, pos, velX, velZ, noAr, alturaChao, vento) {
+        tempoVento += dt;
+        folhas.atualizar(dt, alturaChao, vento);
 
+        const temVento = !!(vento && vento.ativo && vento.forcaAtual > 0.01);
+        const raioVentoSq = 26 * 26;
         const velHoriz = Math.hypot(velX, velZ);
         const podeBater = noAr && velHoriz > 0.35;
         const dirX = podeBater ? velX / velHoriz : 0;
@@ -363,17 +414,25 @@ export function criarCacheArvores(scene) {
         const cabecaY = pos.y + 1.48;
         const peitoY = pos.y + 0.72;
 
+        // Se entrou pico de rajada forte, seleciona 1 ou 2 árvores próximas para soltar folhinhas no vento!
+        const candidatasRajada = (temVento && vento.picoRajada) ? [] : null;
+
         for (let i = 0; i < copasInterativas.length; i++) {
             const c = copasInterativas[i];
             if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
 
-            // Detecta passagem da Lia no ar em movimento através das folhas desta árvore
-            if (podeBater && c.cooldown <= 0 && c.mesh.isEnabled()) {
-                const dx = pos.x - c.x;
-                const dz = pos.z - c.z;
-                if (dx * dx + dz * dz < c.raioSq && cabecaY >= c.minY && peitoY <= c.maxY) {
-                    // Empurra levemente a copa na mesma direção em que a Lia está se movendo!
-                    // Em Babylon (Y-up): inclinar para +Z = rotX positivo; inclinar para +X = rotZ negativo.
+            const ativaNaCena = c.mesh.isEnabled();
+            const dx = pos.x - c.x;
+            const dz = pos.z - c.z;
+            const distSq = dx * dx + dz * dz;
+
+            if (candidatasRajada && ativaNaCena && distSq < 22 * 22) {
+                candidatasRajada.push(c);
+            }
+
+            // 1. Detecta passagem da Lia no ar em movimento através das folhas desta árvore
+            if (podeBater && c.cooldown <= 0 && ativaNaCena) {
+                if (distSq < c.raioSq && cabecaY >= c.minY && peitoY <= c.maxY) {
                     const impulso = Math.min(1.0, velHoriz / 3.8);
                     c.velRotX += dirZ * (1.45 * impulso);
                     c.velRotZ -= dirX * (1.45 * impulso);
@@ -382,22 +441,41 @@ export function criarCacheArvores(scene) {
                         c.balancando = true;
                         c.mesh.unfreezeWorldMatrix();
                     }
-                    folhas.soltar(c.x, c.y + 0.45, c.z, dirX, dirZ, c.cor);
+                    folhas.soltar(c.x, c.y + 0.45, c.z, dirX, dirZ, c.cor, 14);
                 }
             }
 
-            // Mola amortecida: só descongela a matriz durante o balanço (~1.5s) e recongela ao parar!
+            // 2. Balanço elástico assimétrico pelo vento (só para árvores próximas < 26m!)
+            const receberVento = temVento && ativaNaCena && distSq < raioVentoSq;
+            if (receberVento && !c.balancando) {
+                c.balancando = true;
+                c.mesh.unfreezeWorldMatrix();
+            }
+
             if (c.balancando) {
-                const rigidez = 34;
-                const amortecimento = 5.4;
-                c.velRotX += (-rigidez * c.rotX - amortecimento * c.velRotX) * dt;
-                c.velRotZ += (-rigidez * c.rotZ - amortecimento * c.velRotZ) * dt;
-                c.rotX = Math.max(-0.26, Math.min(0.26, c.rotX + c.velRotX * dt));
-                c.rotZ = Math.max(-0.26, Math.min(0.26, c.rotZ + c.velRotZ * dt));
+                let alvoRotX = 0;
+                let alvoRotZ = 0;
+
+                if (receberVento) {
+                    // Pulso assimétrico: inclina mais forte no sentido do vento e ricocheteia levemente para trás!
+                    const onda = Math.sin(tempoVento * 2.05 + c.faseVento);
+                    const pulsoFrente = Math.pow(Math.max(0, onda), 1.6);
+                    const empuxo = vento.forcaAtual * (0.032 + 0.072 * pulsoFrente + vento.rajada * 0.068);
+                    alvoRotX = vento.dirZ * empuxo;
+                    alvoRotZ = -vento.dirX * empuxo;
+                }
+
+                // Mola elástica com amortecimento moderado para gerar o leve ricochete natural ao voltar
+                const rigidez = receberVento ? 24 : 32;
+                const amortecimento = receberVento ? 4.2 : 5.4;
+                c.velRotX += (-rigidez * (c.rotX - alvoRotX) - amortecimento * c.velRotX) * dt;
+                c.velRotZ += (-rigidez * (c.rotZ - alvoRotZ) - amortecimento * c.velRotZ) * dt;
+                c.rotX = Math.max(-0.28, Math.min(0.28, c.rotX + c.velRotX * dt));
+                c.rotZ = Math.max(-0.28, Math.min(0.28, c.rotZ + c.velRotZ * dt));
                 c.mesh.rotation.x = c.rotX;
                 c.mesh.rotation.z = c.rotZ;
 
-                if (Math.abs(c.rotX) < 0.0006 && Math.abs(c.rotZ) < 0.0006 && Math.abs(c.velRotX) < 0.001 && Math.abs(c.velRotZ) < 0.001) {
+                if (!receberVento && Math.abs(c.rotX) < 0.0006 && Math.abs(c.rotZ) < 0.0006 && Math.abs(c.velRotX) < 0.001 && Math.abs(c.velRotZ) < 0.001) {
                     c.rotX = 0;
                     c.rotZ = 0;
                     c.velRotX = 0;
@@ -408,6 +486,19 @@ export function criarCacheArvores(scene) {
                     c.mesh.freezeWorldMatrix();
                 }
             }
+        }
+
+        // Dispara folhinhas de 1 ou 2 árvores próximas quando bate uma rajada mais forte
+        if (candidatasRajada && candidatasRajada.length > 0) {
+            const qtdArvores = Math.min(2, candidatasRajada.length);
+            for (let k = 0; k < qtdArvores; k++) {
+                const idx = (contadorRajadaArvore + k * 3) % candidatasRajada.length;
+                const c = candidatasRajada[idx];
+                c.velRotX += vento.dirZ * (0.55 * vento.forcaAtual);
+                c.velRotZ -= vento.dirX * (0.55 * vento.forcaAtual);
+                folhas.soltar(c.x, c.y + 0.45, c.z, vento.dirX, vento.dirZ, c.cor, 6);
+            }
+            contadorRajadaArvore++;
         }
     }
 
@@ -525,6 +616,7 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             velRotZ: 0,
             cooldown: 0,
             balancando: false,
+            faseVento: (s.x * 0.37 + s.z * 0.53) % (Math.PI * 2),
         });
     }
 
