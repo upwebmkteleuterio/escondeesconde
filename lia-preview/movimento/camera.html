@@ -2471,10 +2471,24 @@ function matte(hex){
             const skySettingsPanel = document.getElementById("skySettingsPanel");
             const atmoSettingsPanel = document.getElementById("atmoSettingsPanel");
 
+            const TODOS_PAINEIS = [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel, atmoSettingsPanel];
+
+            function ajustarAlturaPainel(panel) {
+                if (!panel || panel.classList.contains("hidden")) return;
+                const topo = panel.getBoundingClientRect().top;
+                const alturaDisp = Math.max(120, Math.floor(window.innerHeight - topo - 12));
+                panel.style.maxHeight = `${alturaDisp}px`;
+            }
+
+            function ajustarAlturaPaineisAbertos() {
+                TODOS_PAINEIS.forEach(ajustarAlturaPainel);
+            }
+
             function closeAllPanelsExcept(keepPanel) {
-                [runSettingsPanel, camSettingsPanel, filterSettingsPanel, npcSettingsPanel, hearingSettingsPanel, skySettingsPanel, atmoSettingsPanel].forEach((p) => {
+                TODOS_PAINEIS.forEach((p) => {
                     if (p && p !== keepPanel) p.classList.add("hidden");
                 });
+                if (keepPanel) requestAnimationFrame(() => ajustarAlturaPainel(keepPanel));
             }
 
             // Controles do Painel de Atmosfera (Céu/Névoa Direcional 4-camadas, Color Grading e Poeira no Ar)
@@ -2814,20 +2828,13 @@ function matte(hex){
             tentarTelaCheiaAutomatica();
             window.addEventListener("pointerdown", tentarTelaCheiaAutomatica, { once: true });
 
-            function ajustarAlturaPainelCamera() {
-                if (camSettingsPanel.classList.contains("hidden")) return;
-                const topo = camSettingsPanel.getBoundingClientRect().top;
-                camSettingsPanel.style.maxHeight = `${Math.max(0,window.innerHeight - topo - 12)}px`;
-            }
             document.getElementById("toggleCamPanelBtn").addEventListener("click", () => {
                 const willOpen = camSettingsPanel.classList.contains("hidden");
                 camSettingsPanel.classList.toggle("hidden");
-                if (willOpen) {
-                    closeAllPanelsExcept(camSettingsPanel);
-                    ajustarAlturaPainelCamera();
-                }
+                if (willOpen) closeAllPanelsExcept(camSettingsPanel);
             });
-            window.addEventListener("resize", ajustarAlturaPainelCamera);
+            window.addEventListener("resize", ajustarAlturaPaineisAbertos);
+            window.addEventListener("orientationchange", () => setTimeout(ajustarAlturaPaineisAbertos, 120));
 
             document.getElementById("toggleFilterPanelBtn").addEventListener("click", () => {
                 const willOpen = filterSettingsPanel.classList.contains("hidden");
@@ -3398,11 +3405,13 @@ function matte(hex){
                     atualizarUIClima();
                     atualizarUIAtmosfera();
                 } catch (err) {
-                    // Ignora se o cache estiver vazio ou inválido
+                    console.warn("Falha ao restaurar cache de configurações:", err);
                 } finally {
                     carregandoCache = false;
                 }
             }
+            window.addEventListener("pagehide", saveSettingsToCache);
+            window.addEventListener("beforeunload", saveSettingsToCache);
 
             // Salva automaticamente no cache sempre que qualquer controle ou botão de configuração for alterado
             [

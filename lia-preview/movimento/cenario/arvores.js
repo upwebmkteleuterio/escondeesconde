@@ -392,14 +392,34 @@ export function criarCacheArvores(scene) {
         }
     }
 
+    // Peso e flexibilidade natural por modelo de árvore:
+    // - pontuda (alta e fina): dobra mais com o vento e ricocheteia mais solta
+    // - tripla (galhos abertos): flexibilidade intermediária
+    // - redonda (copa cheia e firme): inclina menos e volta mais rígida
+    const PESO_VENTO_MODELO = {
+        pontuda: { flex: 1.55, rigidez: 17, amortecimento: 2.9 },
+        tripla:  { flex: 1.05, rigidez: 23, amortecimento: 3.8 },
+        redonda: { flex: 0.60, rigidez: 33, amortecimento: 4.8 },
+    };
+
+    // Converte uma direção no MUNDO (wx, wz) para inclinação local da copa (descontando inst.rotation.y!)
+    // Sem isso, cada árvore girada em Y inclinava para um lado diferente mesmo com o vento na mesma direção!
+    function mundoParaLocalInclinacao(wx, wz, rotY) {
+        const cy = Math.cos(rotY);
+        const sy = Math.sin(rotY);
+        const lx = wx * cy - wz * sy;
+        const lz = wx * sy + wz * cy;
+        return { rx: lz, rz: -lx };
+    }
+
     const folhas = criarSistemaFolhas(scene, copas);
     const copasInterativas = [];
     let tempoVento = 0;
     let contadorRajadaArvore = 0;
 
     /**
-     * Atualiza o balanço elástico assimétrico pelo vento (apenas árvores próximas < 26m, mantendo as
-     * distantes 100% congeladas!), o impacto da Lia no ar em movimento e as folhinhas.
+     * Atualiza o balanço elástico assimétrico pelo vento (alinhado na direção real do vento no mundo,
+     * com peso próprio para cada modelo de árvore, apenas < 26m p/ manter distantes congeladas!).
      */
     function atualizarInteracao(dt, pos, velX, velZ, noAr, alturaChao, vento) {
         tempoVento += dt;
@@ -434,8 +454,9 @@ export function criarCacheArvores(scene) {
             if (podeBater && c.cooldown <= 0 && ativaNaCena) {
                 if (distSq < c.raioSq && cabecaY >= c.minY && peitoY <= c.maxY) {
                     const impulso = Math.min(1.0, velHoriz / 3.8);
-                    c.velRotX += dirZ * (1.45 * impulso);
-                    c.velRotZ -= dirX * (1.45 * impulso);
+                    const localImp = mundoParaLocalInclinacao(dirX, dirZ, c.rotY);
+                    c.velRotX += localImp.rx * (1.45 * impulso);
+                    c.velRotZ += localImp.rz * (1.45 * impulso);
                     c.cooldown = 0.42;
                     if (!c.balancando) {
                         c.balancando = true;
@@ -445,7 +466,7 @@ export function criarCacheArvores(scene) {
                 }
             }
 
-            // 2. Balanço elástico assimétrico pelo vento (só para árvores próximas < 26m!)
+            // 2. Balanço elástico assimétrico pelo vento (todas na MESMA direção do mundo, peso por modelo!)
             const receberVento = temVento && ativaNaCena && distSq < raioVentoSq;
             if (receberVento && !c.balancando) {
                 c.balancando = true;
@@ -453,25 +474,27 @@ export function criarCacheArvores(scene) {
             }
 
             if (c.balancando) {
+                const peso = PESO_VENTO_MODELO[c.modelo] || PESO_VENTO_MODELO.redonda;
                 let alvoRotX = 0;
                 let alvoRotZ = 0;
 
                 if (receberVento) {
-                    // Pulso assimétrico: inclina mais forte no sentido do vento e ricocheteia levemente para trás!
-                    const onda = Math.sin(tempoVento * 2.05 + c.faseVento);
-                    const pulsoFrente = Math.pow(Math.max(0, onda), 1.6);
-                    const empuxo = vento.forcaAtual * (0.032 + 0.072 * pulsoFrente + vento.rajada * 0.068);
-                    alvoRotX = vento.dirZ * empuxo;
-                    alvoRotZ = -vento.dirX * empuxo;
+                    // Pulso assimétrico na direção exata do vento: empurra firme a favor do vento e
+                    // ao aliviar a onda a mola elástica faz um leve ricochete natural para trás!
+                    const onda = Math.sin(tempoVento * 2.15 + c.faseVento);
+                    const pulsoFrente = Math.pow(Math.max(0, onda), 1.7);
+                    const empuxo = vento.forcaAtual * peso.flex * (0.042 + 0.088 * pulsoFrente + vento.rajada * 0.082);
+                    const localVento = mundoParaLocalInclinacao(vento.dirX, vento.dirZ, c.rotY);
+                    alvoRotX = localVento.rx * empuxo;
+                    alvoRotZ = localVento.rz * empuxo;
                 }
 
-                // Mola elástica com amortecimento moderado para gerar o leve ricochete natural ao voltar
-                const rigidez = receberVento ? 24 : 32;
-                const amortecimento = receberVento ? 4.2 : 5.4;
+                const rigidez = receberVento ? peso.rigidez : 32;
+                const amortecimento = receberVento ? peso.amortecimento : 5.4;
                 c.velRotX += (-rigidez * (c.rotX - alvoRotX) - amortecimento * c.velRotX) * dt;
                 c.velRotZ += (-rigidez * (c.rotZ - alvoRotZ) - amortecimento * c.velRotZ) * dt;
-                c.rotX = Math.max(-0.28, Math.min(0.28, c.rotX + c.velRotX * dt));
-                c.rotZ = Math.max(-0.28, Math.min(0.28, c.rotZ + c.velRotZ * dt));
+                c.rotX = Math.max(-0.34, Math.min(0.34, c.rotX + c.velRotX * dt));
+                c.rotZ = Math.max(-0.34, Math.min(0.34, c.rotZ + c.velRotZ * dt));
                 c.mesh.rotation.x = c.rotX;
                 c.mesh.rotation.z = c.rotZ;
 
@@ -494,8 +517,10 @@ export function criarCacheArvores(scene) {
             for (let k = 0; k < qtdArvores; k++) {
                 const idx = (contadorRajadaArvore + k * 3) % candidatasRajada.length;
                 const c = candidatasRajada[idx];
-                c.velRotX += vento.dirZ * (0.55 * vento.forcaAtual);
-                c.velRotZ -= vento.dirX * (0.55 * vento.forcaAtual);
+                const peso = PESO_VENTO_MODELO[c.modelo] || PESO_VENTO_MODELO.redonda;
+                const localRaj = mundoParaLocalInclinacao(vento.dirX, vento.dirZ, c.rotY);
+                c.velRotX += localRaj.rx * (0.65 * vento.forcaAtual * peso.flex);
+                c.velRotZ += localRaj.rz * (0.65 * vento.forcaAtual * peso.flex);
                 folhas.soltar(c.x, c.y + 0.45, c.z, vento.dirX, vento.dirZ, c.cor, 6);
             }
             contadorRajadaArvore++;
@@ -616,7 +641,9 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             velRotZ: 0,
             cooldown: 0,
             balancando: false,
-            faseVento: (s.x * 0.37 + s.z * 0.53) % (Math.PI * 2),
+            rotY: rot,
+            modelo,
+            faseVento: (s.x * 0.19 + s.z * 0.27) % (Math.PI * 2),
         });
     }
 
