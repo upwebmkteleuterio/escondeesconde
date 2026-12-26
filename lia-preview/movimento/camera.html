@@ -2392,12 +2392,31 @@ function matte(hex){
                 const breathY = Math.sin(camConfig.breathTimer) * 0.018 * fatorResp;
 
                 camera.position.x = camConfig.smoothTarget.x + offsetDir.x * camConfig.currentDistance;
-                camera.position.y = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY);
+                let camY = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY);
                 camera.position.z = camConfig.smoothTarget.z + offsetDir.z * camConfig.currentDistance;
 
-                // Preserve a valid look direction when no room remains on the arm.
-                if (camConfig.currentDistance < .06) {
-                    camConfig.smoothTarget.subtractToRef(offsetDir, deslocamentoAlvo);
+                // Desliza suavemente POR CIMA da cabeça do personagem quando um prédio/parede aperta a câmera muito perto
+                // (fora desse raio de 0.85m, o comportamento normal da câmera fica 100% intocado!)
+                const distHorizCabeca = Math.hypot(camera.position.x - playerRoot.position.x, camera.position.z - playerRoot.position.z);
+                const alturaTopoCabeca = playerRoot.position.y + 2.08;
+                let fatorSobreCabeca = 0;
+                if (distHorizCabeca < 0.85 && camY < alturaTopoCabeca) {
+                    const f = BABYLON.Scalar.Clamp((0.85 - distHorizCabeca) / 0.72, 0, 1);
+                    fatorSobreCabeca = f * f * (3 - 2 * f);
+                    camY = BABYLON.Scalar.Lerp(camY, alturaTopoCabeca, fatorSobreCabeca);
+                }
+                camera.position.y = camY;
+
+                // Mantém a direção de olhar suave sem virar bruscamente para baixo ao passar por cima da cabeça
+                if (camConfig.currentDistance < .18 || fatorSobreCabeca > 0.45) {
+                    deslocamentoAlvo.set(
+                        camera.position.x - offsetDir.x * 2.0,
+                        camera.position.y - offsetDir.y * 2.0,
+                        camera.position.z - offsetDir.z * 2.0
+                    );
+                    if (fatorSobreCabeca > 0 && camConfig.currentDistance >= .18) {
+                        BABYLON.Vector3.LerpToRef(camConfig.smoothTarget, deslocamentoAlvo, fatorSobreCabeca, deslocamentoAlvo);
+                    }
                     camera.setTarget(deslocamentoAlvo);
                 } else {
                     camera.setTarget(camConfig.smoothTarget);
