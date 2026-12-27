@@ -469,6 +469,42 @@
                     </div>
                 </div>
 
+                <!-- 3c. Raios de Sol Volumétricos (God Rays atravessando árvores, postes e prédios) -->
+                <div class="border-t border-white/10 pt-2 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] text-slate-200">☀️ Raios de Sol (God Rays)</span>
+                        <button id="toggleGodRaysBtn" type="button" aria-pressed="true" class="px-2 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold">
+                            ATIVO
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1 text-[10px]">
+                        <button type="button" data-godrays-qual="leve" class="godrays-qual-btn py-1 rounded-lg bg-slate-800/70 border border-white/10 text-slate-300 font-medium">Leve</button>
+                        <button type="button" data-godrays-qual="medio" class="godrays-qual-btn py-1 rounded-lg bg-amber-500/30 border border-amber-400/60 text-white font-semibold">Médio</button>
+                        <button type="button" data-godrays-qual="alto" class="godrays-qual-btn py-1 rounded-lg bg-slate-800/70 border border-white/10 text-slate-300 font-medium">Alto</button>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-300">Força / Brilho</span>
+                            <span id="atmoGodRaysPowerLabel" class="font-mono text-amber-300">35%</span>
+                        </div>
+                        <input id="atmoGodRaysPowerSlider" type="range" min="0" max="100" step="5" value="35">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-300">Alcance dos Feixes</span>
+                            <span id="atmoGodRaysDecayLabel" class="font-mono text-orange-300">62%</span>
+                        </div>
+                        <input id="atmoGodRaysDecaySlider" type="range" min="0" max="100" step="5" value="62">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-300">Densidade dos Raios</span>
+                            <span id="atmoGodRaysDensityLabel" class="font-mono text-amber-200">68%</span>
+                        </div>
+                        <input id="atmoGodRaysDensitySlider" type="range" min="0" max="100" step="5" value="68">
+                    </div>
+                </div>
+
                 <!-- 4. Sistema de Vento Global (Balanço elástico das árvores + deriva/arrasto das folhas) -->
                 <div class="border-t border-white/10 pt-2 space-y-1.5">
                     <div class="flex items-center justify-between">
@@ -2626,6 +2662,14 @@ function matte(hex){
             const atmoGlassColorInput = document.getElementById("atmoGlassColorInput");
             const atmoRoadSlider = document.getElementById("atmoRoadSlider");
             const atmoRoadLabel = document.getElementById("atmoRoadLabel");
+            const toggleGodRaysBtn = document.getElementById("toggleGodRaysBtn");
+            const atmoGodRaysPowerSlider = document.getElementById("atmoGodRaysPowerSlider");
+            const atmoGodRaysPowerLabel = document.getElementById("atmoGodRaysPowerLabel");
+            const atmoGodRaysDecaySlider = document.getElementById("atmoGodRaysDecaySlider");
+            const atmoGodRaysDecayLabel = document.getElementById("atmoGodRaysDecayLabel");
+            const atmoGodRaysDensitySlider = document.getElementById("atmoGodRaysDensitySlider");
+            const atmoGodRaysDensityLabel = document.getElementById("atmoGodRaysDensityLabel");
+            const godRaysQualBtns = Array.from(document.querySelectorAll(".godrays-qual-btn"));
             const toggleWindBtn = document.getElementById("toggleWindBtn");
             const windStrengthSlider = document.getElementById("windStrengthSlider");
             const windStrengthLabel = document.getElementById("windStrengthLabel");
@@ -2660,7 +2704,15 @@ function matte(hex){
                 estilizarToggleAtmo(toggleAtmoGradeBtn, e.gradingAtivo);
                 estilizarToggleAtmo(toggleAtmoDustBtn, e.poeiraAtiva);
                 estilizarToggleAtmo(toggleAtmoSunBtn, e.luzDouradaAtiva);
+                estilizarToggleAtmo(toggleGodRaysBtn, e.godRaysAtivo);
                 estilizarToggleAtmo(toggleWindBtn, vento.estado.ativo);
+
+                godRaysQualBtns.forEach((b) => {
+                    const ativo = b.dataset.godraysQual === e.godRaysQualidade;
+                    b.className = ativo
+                        ? "godrays-qual-btn py-1 rounded-lg bg-amber-500/30 border border-amber-400/60 text-white font-semibold"
+                        : "godrays-qual-btn py-1 rounded-lg bg-slate-800/70 border border-white/10 text-slate-300 font-medium";
+                });
 
                 atmoFogSlider.value = Math.round(e.nevoaForca * 100);
                 atmoFogLabel.textContent = `${Math.round(e.nevoaForca * 100)}%`;
@@ -2675,6 +2727,12 @@ function matte(hex){
                 if (atmoGlassColorInput && e.corReflexoVidro) atmoGlassColorInput.value = e.corReflexoVidro;
                 atmoRoadSlider.value = Math.round(e.brilhoRuaForca * 100);
                 atmoRoadLabel.textContent = `${Math.round(e.brilhoRuaForca * 100)}%`;
+                atmoGodRaysPowerSlider.value = Math.round(e.godRaysForca * 100);
+                atmoGodRaysPowerLabel.textContent = `${Math.round(e.godRaysForca * 100)}%`;
+                atmoGodRaysDecaySlider.value = Math.round(e.godRaysAlcance * 100);
+                atmoGodRaysDecayLabel.textContent = `${Math.round(e.godRaysAlcance * 100)}%`;
+                atmoGodRaysDensitySlider.value = Math.round(e.godRaysDensidade * 100);
+                atmoGodRaysDensityLabel.textContent = `${Math.round(e.godRaysDensidade * 100)}%`;
                 windStrengthSlider.value = Math.round(vento.estado.forca * 100);
                 windStrengthLabel.textContent = `${Math.round(vento.estado.forca * 100)}%`;
 
@@ -2691,7 +2749,14 @@ function matte(hex){
             toggleAtmoGradeBtn.addEventListener("click", () => { atmosfera.estado.gradingAtivo = !atmosfera.estado.gradingAtivo; atualizarUIAtmosfera(); });
             toggleAtmoDustBtn.addEventListener("click", () => { atmosfera.estado.poeiraAtiva = !atmosfera.estado.poeiraAtiva; atualizarUIAtmosfera(); });
             toggleAtmoSunBtn.addEventListener("click", () => { atmosfera.estado.luzDouradaAtiva = !atmosfera.estado.luzDouradaAtiva; atualizarUIAtmosfera(); });
+            toggleGodRaysBtn.addEventListener("click", () => { atmosfera.estado.godRaysAtivo = !atmosfera.estado.godRaysAtivo; atualizarUIAtmosfera(); });
             toggleWindBtn.addEventListener("click", () => { vento.estado.ativo = !vento.estado.ativo; atualizarUIAtmosfera(); });
+            godRaysQualBtns.forEach((b) => {
+                b.addEventListener("click", () => {
+                    atmosfera.estado.godRaysQualidade = b.dataset.godraysQual;
+                    atualizarUIAtmosfera();
+                });
+            });
             atmoFogSlider.addEventListener("input", () => {
                 atmosfera.estado.densidadeManual = null;
                 atmosfera.estado.nevoaForca = atmoFogSlider.valueAsNumber / 100;
@@ -2705,6 +2770,9 @@ function matte(hex){
                 atmoGlassColorInput.addEventListener("input", () => { atmosfera.estado.corReflexoVidro = atmoGlassColorInput.value; atualizarUIAtmosfera(); });
             }
             atmoRoadSlider.addEventListener("input", () => { atmosfera.estado.brilhoRuaForca = atmoRoadSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            atmoGodRaysPowerSlider.addEventListener("input", () => { atmosfera.estado.godRaysForca = atmoGodRaysPowerSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            atmoGodRaysDecaySlider.addEventListener("input", () => { atmosfera.estado.godRaysAlcance = atmoGodRaysDecaySlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            atmoGodRaysDensitySlider.addEventListener("input", () => { atmosfera.estado.godRaysDensidade = atmoGodRaysDensitySlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             windStrengthSlider.addEventListener("input", () => { vento.estado.forca = windStrengthSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             triggerGustBtn.addEventListener("click", () => { vento.dispararRajada(1.0); atualizarUIAtmosfera(); });
             atmoPresetBtns.forEach((b) => {
@@ -3394,6 +3462,11 @@ function matte(hex){
                         atmoReflexoVidroForca: atmosfera.estado.reflexoVidroForca,
                         atmoCorReflexoVidro: atmosfera.estado.corReflexoVidro,
                         atmoBrilhoRuaForca: atmosfera.estado.brilhoRuaForca,
+                        atmoGodRaysAtivo: atmosfera.estado.godRaysAtivo,
+                        atmoGodRaysForca: atmosfera.estado.godRaysForca,
+                        atmoGodRaysAlcance: atmosfera.estado.godRaysAlcance,
+                        atmoGodRaysDensidade: atmosfera.estado.godRaysDensidade,
+                        atmoGodRaysQualidade: atmosfera.estado.godRaysQualidade,
                         ventoAtivo: vento.estado.ativo,
                         ventoForca: vento.estado.forca
                     };
@@ -3562,6 +3635,11 @@ function matte(hex){
                     if (Number.isFinite(d.atmoReflexoVidroForca)) atmosfera.estado.reflexoVidroForca = d.atmoReflexoVidroForca;
                     if (typeof d.atmoCorReflexoVidro === "string") atmosfera.estado.corReflexoVidro = d.atmoCorReflexoVidro;
                     if (Number.isFinite(d.atmoBrilhoRuaForca)) atmosfera.estado.brilhoRuaForca = d.atmoBrilhoRuaForca;
+                    if (typeof d.atmoGodRaysAtivo === "boolean") atmosfera.estado.godRaysAtivo = d.atmoGodRaysAtivo;
+                    if (Number.isFinite(d.atmoGodRaysForca)) atmosfera.estado.godRaysForca = d.atmoGodRaysForca;
+                    if (Number.isFinite(d.atmoGodRaysAlcance)) atmosfera.estado.godRaysAlcance = d.atmoGodRaysAlcance;
+                    if (Number.isFinite(d.atmoGodRaysDensidade)) atmosfera.estado.godRaysDensidade = d.atmoGodRaysDensidade;
+                    if (typeof d.atmoGodRaysQualidade === "string") atmosfera.estado.godRaysQualidade = d.atmoGodRaysQualidade;
                     if (typeof d.ventoAtivo === "boolean") vento.estado.ativo = d.ventoAtivo;
                     if (Number.isFinite(d.ventoForca)) vento.estado.forca = d.ventoForca;
                     atualizarUIClima();
@@ -3581,7 +3659,8 @@ function matte(hex){
                 camCurveSlider, camDistSlider, camLensSlider, camTiltSlider, npcRangeSlider, npcFovSlider,
                 npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider,
                 nightIntensitySlider, nightDesatSlider, alleyStrengthSlider, alleyRangeSlider,
-                atmoFogSlider, atmoGradeSlider, atmoDustSlider, atmoSunSlider, atmoGlassSlider, atmoGlassColorInput, atmoRoadSlider, windStrengthSlider
+                atmoFogSlider, atmoGradeSlider, atmoDustSlider, atmoSunSlider, atmoGlassSlider, atmoGlassColorInput, atmoRoadSlider,
+                atmoGodRaysPowerSlider, atmoGodRaysDecaySlider, atmoGodRaysDensitySlider, windStrengthSlider
             ].forEach((slider) => {
                 if (slider) {
                     slider.addEventListener("input", saveSettingsToCache);
@@ -3592,8 +3671,8 @@ function matte(hex){
             [
                 toggleQualityBtn, toggleDayShadowsBtn, toggleMotionBlurBtn, toggleSpringRayBtn, toggleConeVisBtn, toggleWallShadowBtn,
                 skyModeDayBtn, skyModeNightBtn, toggleLensFlareBtn, toggleAlleyDarkBtn,
-                toggleAtmoMasterBtn, toggleAtmoFogBtn, toggleAtmoGradeBtn, toggleAtmoDustBtn, toggleAtmoSunBtn, toggleWindBtn,
-                ...atmoPresetBtns, ...filterButtons, ...gaitBtns
+                toggleAtmoMasterBtn, toggleAtmoFogBtn, toggleAtmoGradeBtn, toggleAtmoDustBtn, toggleAtmoSunBtn, toggleGodRaysBtn, toggleWindBtn,
+                ...godRaysQualBtns, ...atmoPresetBtns, ...filterButtons, ...gaitBtns
             ].forEach((btn) => {
                 if (btn) btn.addEventListener("click", saveSettingsToCache);
             });

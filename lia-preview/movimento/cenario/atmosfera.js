@@ -26,6 +26,9 @@ export const PRESETS_ATMOSFERA = Object.freeze({
         reflexoVidroForca: 0.35,
         brilhoRuaForca: 0.20,
         corLuzSol: '#ffca85',
+        godRaysForca: 0.35,
+        godRaysAlcance: 0.62,
+        godRaysDensidade: 0.68,
     },
     porDoSol: {
         nome: 'Dourado',
@@ -44,6 +47,9 @@ export const PRESETS_ATMOSFERA = Object.freeze({
         reflexoVidroForca: 0.90,
         brilhoRuaForca: 0.75,
         corLuzSol: '#ff963c',
+        godRaysForca: 0.60,
+        godRaysAlcance: 0.78,
+        godRaysDensidade: 0.80,
     },
     floresta: {
         nome: 'Azul/Laranja',
@@ -62,6 +68,9 @@ export const PRESETS_ATMOSFERA = Object.freeze({
         reflexoVidroForca: 0.75,
         brilhoRuaForca: 0.55,
         corLuzSol: '#ff8b38',
+        godRaysForca: 0.52,
+        godRaysAlcance: 0.72,
+        godRaysDensidade: 0.75,
     },
 });
 
@@ -149,6 +158,12 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         reflexoVidroForca: 0.35, // 2. Reflexo laranja nos vidros dos prédios
         corReflexoVidro: '#ff8a2b', // Cor configurável do reflexo nos vidros
         brilhoRuaForca: 0.20,    // 3. Brilho quente rasante no asfalto
+        // 4. Raios de Sol Volumétricos (God Rays atravessando árvores, postes e prédios)
+        godRaysAtivo: true,      // Toggle dos God Rays (0 custo de GPU quando desligado ou à noite)
+        godRaysForca: 0.35,      // 0..1 -> exposição/brilho dos feixes
+        godRaysAlcance: 0.62,    // 0..1 -> decay (comprimento dos feixes atravessando árvores)
+        godRaysDensidade: 0.68,  // 0..1 -> densidade/suavidade dos raios
+        godRaysQualidade: 'medio', // 'leve' (24) | 'medio' (40) | 'alto' (60)
     };
 
     const fogPadraoDia = {
@@ -313,6 +328,126 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         }
     }
 
+    // === 4. RAIOS DE SOL VOLUMÉTRICOS (GOD RAYS — Screen-Space Volumetric Light Scattering) ===
+    const GOD_RAYS_QUALIDADES = Object.freeze({
+        leve:  { passRatio: 0.22, samples: 24 },
+        medio: { passRatio: 0.30, samples: 40 },
+        alto:  { passRatio: 0.40, samples: 60 },
+    });
+
+    const godRaysTex = new BABYLON.DynamicTexture('atmo_godrays_tex', 128, scene, true);
+    {
+        const ctx = godRaysTex.getContext();
+        ctx.clearRect(0, 0, 128, 128);
+        const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+        g.addColorStop(0.0, 'rgba(255, 252, 232, 1.0)');
+        g.addColorStop(0.28, 'rgba(255, 215, 138, 0.85)');
+        g.addColorStop(0.62, 'rgba(255, 165, 78, 0.28)');
+        g.addColorStop(1.0, 'rgba(255, 140, 48, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+        godRaysTex.hasAlpha = true;
+        godRaysTex.update(true);
+    }
+
+    const godRaysMat = new StandardMaterial('mat_atmo_godrays_sol', scene);
+    godRaysMat.diffuseTexture = godRaysTex;
+    godRaysMat.emissiveTexture = godRaysTex;
+    godRaysMat.useAlphaFromDiffuseTexture = true;
+    godRaysMat.emissiveColor = Color3.FromHexString('#ffbd6e');
+    godRaysMat.specularColor = Color3.Black();
+    godRaysMat.disableLighting = true;
+    godRaysMat.fogEnabled = false;
+    godRaysMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
+
+    const godRaysMesh = MeshBuilder.CreatePlane('AtmoGodRaysSol', { size: 22 }, scene);
+    godRaysMesh.material = godRaysMat;
+    godRaysMesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    godRaysMesh.isPickable = false;
+    godRaysMesh.receiveShadows = false;
+    godRaysMesh.renderingGroupId = 0;
+    godRaysMesh.setEnabled(false);
+
+    let vls = null;
+    let vlsQualidadeAtual = '';
+    let vlsUltimoTotalMalhas = -1;
+
+    function deveExcluirDosGodRays(m) {
+        if (!m || m === godRaysMesh) return false;
+        const nome = m.name || '';
+        return (
+            m === skyDome
+            || nome === 'AbobadaAtmosfera'
+            || nome === 'SolVisivel'
+            || nome === 'SolHalo'
+            || nome === 'LuaVisivel'
+            || nome === 'LuaHalo'
+            || nome === 'CampoEstrelas'
+            || nome === 'AtmoPoeiraMestre'
+            || nome.startsWith('atmo_p_')
+            || nome.startsWith('folha_part_')
+            || nome.startsWith('cone_')
+            || nome.startsWith('halo_')
+            || nome.includes('Cone')
+            || nome.includes('Halo')
+        );
+    }
+
+    function sincronizarExclusoesGodRays() {
+        if (!vls || !scene.meshes) return;
+        if (scene.meshes.length === vlsUltimoTotalMalhas) return;
+        vlsUltimoTotalMalhas = scene.meshes.length;
+        const excluidas = [];
+        for (let i = 0; i < scene.meshes.length; i++) {
+            const m = scene.meshes[i];
+            if (deveExcluirDosGodRays(m)) excluidas.push(m);
+        }
+        vls.excludedMeshes = excluidas;
+    }
+
+    function destruirGodRays() {
+        if (vls) {
+            try { vls.dispose(camera); } catch {}
+            vls = null;
+        }
+        vlsQualidadeAtual = '';
+        vlsUltimoTotalMalhas = -1;
+        godRaysMesh.setEnabled(false);
+    }
+
+    function garantirGodRays(ativo) {
+        if (!ativo) {
+            if (vls) destruirGodRays();
+            return;
+        }
+        const qNome = GOD_RAYS_QUALIDADES[estado.godRaysQualidade] ? estado.godRaysQualidade : 'medio';
+        if (vls && vlsQualidadeAtual === qNome) return;
+
+        destruirGodRays();
+        const cfg = GOD_RAYS_QUALIDADES[qNome];
+        try {
+            vls = new BABYLON.VolumetricLightScatteringPostProcess(
+                'atmoGodRaysVLS',
+                { passRatio: cfg.passRatio, postProcessRatio: 1.0 },
+                camera,
+                godRaysMesh,
+                cfg.samples,
+                BABYLON.Texture.BILINEAR_SAMPLINGMODE,
+                scene.getEngine(),
+                false
+            );
+            vls.useCustomMeshPosition = true;
+            vls.weight = 0.58;
+            vlsQualidadeAtual = qNome;
+            godRaysMesh.setEnabled(true);
+            sincronizarExclusoesGodRays();
+        } catch (err) {
+            console.warn('[Atmosfera] God Rays indisponível neste dispositivo:', err);
+            vls = null;
+            godRaysMesh.setEnabled(false);
+        }
+    }
+
     function sincronizarPaleta() {
         const p = PRESETS_ATMOSFERA[estado.preset] || PRESETS_ATMOSFERA.diaSuave;
         cAzulTopo.copyFrom(Color3.FromHexString(p.azulTopo));
@@ -327,6 +462,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         skyMat.setColor3('douradoIntenso', cDouradoIntenso);
 
         poeiraMat.emissiveColor.copyFrom(Color3.FromHexString(p.poeiraCor));
+        godRaysMat.emissiveColor.copyFrom(Color3.FromHexString(p.douradoIntenso || '#ffbd6e'));
         ultimaChaveLuz = '';
     }
 
@@ -340,6 +476,9 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         estado.solQuenteForca = p.solQuenteForca;
         estado.reflexoVidroForca = p.reflexoVidroForca;
         estado.brilhoRuaForca = p.brilhoRuaForca;
+        estado.godRaysForca = p.godRaysForca;
+        estado.godRaysAlcance = p.godRaysAlcance;
+        estado.godRaysDensidade = p.godRaysDensidade;
         sincronizarPaleta();
     }
 
@@ -362,6 +501,26 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         camera.getDirectionToRef(Vector3.Forward(), camForward);
         const dotSol = Vector3.Dot(camForward, sunDir);
         alinhamentoSolAtual = Math.max(0, Math.min(1, dotSol * 0.5 + 0.5));
+
+        // Atualiza God Rays Volumétricos (0 custo quando desligado, à noite ou força = 0)
+        const usarGodRays = estado.ativo && estado.godRaysAtivo && !ehNoite && estado.godRaysForca > 0.01;
+        garantirGodRays(usarGodRays);
+        if (vls) {
+            sincronizarExclusoesGodRays();
+            const distSolVls = 104;
+            const gx = camera.position.x + sunDir.x * distSolVls;
+            const gy = camera.position.y + sunDir.y * distSolVls;
+            const gz = camera.position.z + sunDir.z * distSolVls;
+            godRaysMesh.position.set(gx, gy, gz);
+            vls.customMeshPosition.set(gx, gy, gz);
+
+            // Suaviza exposição conforme o olhar aponta para o Sol (evita estouro quando olha de costas)
+            const tOlhar = Math.max(0, Math.min(1, (dotSol - 0.02) / 0.42));
+            const mascaraOlhar = tOlhar * tOlhar * (3 - 2 * tOlhar);
+            vls.exposure = estado.godRaysForca * 0.62 * mascaraOlhar;
+            vls.decay = 0.90 + estado.godRaysAlcance * 0.082;
+            vls.density = 0.45 + estado.godRaysDensidade * 0.60;
+        }
 
         const ceuAtivo = estado.ativo && estado.nevoaAtiva && !ehNoite;
         skyDome.setEnabled(ceuAtivo);
