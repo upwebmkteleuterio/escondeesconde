@@ -232,7 +232,7 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             resolve(dt, grounded, phase, speed, braking,
                 state === 'walk' && !stairs ? Math.min(1,speed/1.2,elapsed*8) : 0);
         }
-        if (usarBalanco && !ehContextual) balanco(dt,speed,grounded,phase,state === 'roll');
+        if (usarBalanco && !ehContextual) balanco(dt,speed,grounded,phase,state === 'roll', { velocityY: detalhes?.velocityY || 0, vento: detalhes?.vento || null });
 
         // Folhinha 3D na mao durante a animacao de pegar folha (some imediatamente se interrompida)
         if (folhaMao) {

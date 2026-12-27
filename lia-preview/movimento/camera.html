@@ -2430,12 +2430,12 @@ function matte(hex){
                 }
                 salto.update(dt);
 
-                // Animação procedural dos braços, pernas e inclinação na curva (+ animações contextuais e locomoção avançada)
-                const speedRatio = velAnimacao / playerState.moveSpeed;
-                poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo, locomocao: contextualAtivo ? null : estadoLoco, velocityY: playerState.velocityY });
-
                 const ehNoite = clima.modo === 'noite';
                 const estadoVento = vento.atualizar(dt);
+
+                // Animação procedural dos braços, pernas, inclinação e cabelo em camadas (+ animações contextuais e vento)
+                const speedRatio = velAnimacao / playerState.moveSpeed;
+                poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo, locomocao: contextualAtivo ? null : estadoLoco, velocityY: playerState.velocityY, vento: estadoVento });
                 postes.atualizar(playerRoot.position, ehNoite);
                 atmosfera.atualizar(dt, playerRoot.position, ehNoite, estadoVento);
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
