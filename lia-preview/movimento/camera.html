@@ -2223,6 +2223,8 @@ function matte(hex){
                     targetHeading,
                     targetSpeed,
                     camYaw: camYawAtual,
+                    cameraMovendoManual: Boolean(lookInput.active),
+                    runPhase: poseLia?.obterFase ? poseLia.obterFase() : 0,
                     temContextual: false,
                 });
 

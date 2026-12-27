@@ -39,7 +39,7 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
     let pulosAnteriores = 0;
     const previous = root.position.clone();
 
-    return function update(dt, speed, grounded, sprint, roll = null, braking = speed < .09, numeroPulos = 0, detalhes = null) {
+    function update(dt, speed, grounded, sprint, roll = null, braking = speed < .09, numeroPulos = 0, detalhes = null) {
         if (dt <= 0) return;
         const usarIk = detalhes?.ik !== false;
         const usarBalanco = detalhes?.balanco !== false;
@@ -179,5 +179,8 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
                 folhaMao.scaling.set(0, 0, 0);
             }
         }
-    };
+    }
+
+    update.obterFase = () => phase;
+    return update;
 }
