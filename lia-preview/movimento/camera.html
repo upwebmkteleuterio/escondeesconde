@@ -997,6 +997,7 @@ function matte(hex){
             const animacoesContextuais = criarAnimacoesContextuais(buildingData);
             const locomocaoAvancada = criarLocomocaoAvancada();
             const camForwardLoco = new BABYLON.Vector3();
+            let ultimoContextualAtivo = false;
             const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras, buildingData, escuridao);
             const toggleBotsBtn = document.getElementById("toggleBotsBtn");
             toggleBotsBtn.addEventListener("click", async () => {
@@ -2226,7 +2227,7 @@ function matte(hex){
                     onSteps,
                     camYaw: camYawAtual,
                     cameraMovendoManual: Boolean(lookInput.active),
-                    temContextual: false,
+                    temContextual: ultimoContextualAtivo,
                 });
 
                 if (salto.roll !== null) {
@@ -2308,6 +2309,12 @@ function matte(hex){
                     else playerState.velocityX = (nextX - playerRoot.position.x) / dt;
                     if (bloqueouZ) playerState.velocityZ = 0;
                     else playerState.velocityZ = (nextZ - playerRoot.position.z) / dt;
+                    // Ao soltar o controle encostando em uma parede, aplica atrito de parede para nao deslizar longe da quina
+                    if ((bloqueouX || bloqueouZ) && !movendo && playerState.isGrounded) {
+                        const atritoParede = Math.exp(-dt * 24);
+                        playerState.velocityX *= atritoParede;
+                        playerState.velocityZ *= atritoParede;
+                    }
                 }
                 const actualSpeed = Math.hypot(playerState.velocityX, playerState.velocityZ);
                 playerRoot.position.x = nextX;
@@ -2320,6 +2327,7 @@ function matte(hex){
                     playerState.isGrounded,
                     salto.roll !== null || movendo
                 );
+                ultimoContextualAtivo = Boolean(contextualAtivo);
                 let velAnimacao = actualSpeed;
                 let freandoAnimacao = !movendo || actualSpeed < .02;
                 if (contextualAtivo && !movendo) {
@@ -2388,7 +2396,7 @@ function matte(hex){
 
                 // Animação procedural dos braços, pernas e inclinação na curva (+ animações contextuais e locomoção avançada)
                 const speedRatio = velAnimacao / playerState.moveSpeed;
-                poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo, locomocao: contextualAtivo ? null : estadoLoco });
+                poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo, locomocao: contextualAtivo ? null : estadoLoco, velocityY: playerState.velocityY });
 
                 const ehNoite = clima.modo === 'noite';
                 const estadoVento = vento.atualizar(dt);

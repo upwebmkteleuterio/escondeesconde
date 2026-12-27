@@ -15,12 +15,12 @@ const DIST_FACE_ENTRAR = 0.72;   // Distancia maxima da face do predio para enco
 const DIST_FACE_SAIR = 0.90;     // Histerese para nao piscar
 const MARGEM_MAOS_ENTRAR = 0.45; // Garante parede solida atras das DUAS maos (~0.32m cada lado + folga)
 const MARGEM_MAOS_SAIR = 0.36;
-const DIST_QUINA_ENTRAR = 1.15;  // Zona justa na ponta da quina (0,45m a 1,15m da borda)
-const DIST_QUINA_SAIR = 1.35;    // Histerese leve ao sair
-const FRACAO_MAX_FACE = 0.32;    // Nunca dispara perto do meio mesmo em paredes mais estreitas
-const VELOCIDADE_ENTRAR = 0.14;  // Personagem precisa estar parado/encostado
-const VELOCIDADE_SAIR = 0.24;
-const TEMPO_PARADO_MIN = 0.18;   // Pequeno respiro ao parar para nao disparar no meio de uma curva
+const DIST_QUINA_ENTRAR = 1.35;  // Zona justa na ponta da quina (0,45m a 1,35m da borda)
+const DIST_QUINA_SAIR = 1.55;    // Histerese leve ao sair
+const FRACAO_MAX_FACE = 0.34;    // Nunca dispara perto do meio mesmo em paredes mais estreitas
+const VELOCIDADE_ENTRAR = 0.25;  // Permite engatar assim que desacelera contra a parede
+const VELOCIDADE_SAIR = 0.32;
+const TEMPO_PARADO_MIN = 0.14;   // Pequeno respiro ao parar para nao disparar no meio de uma curva
 
 // Configuracao da interacao de pegar folhinha na arvore
 const DIST_ARVORE_ENTRAR = 1.90;  // Raio maximo onde ficar 3s parado dispara a interacao

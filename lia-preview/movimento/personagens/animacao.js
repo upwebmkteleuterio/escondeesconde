@@ -37,6 +37,12 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
     let wasContextual = false;
     let saindoContextual = 0;
     let pulosAnteriores = 0;
+    let velQuedaPico = 0;
+    let tempoAterrissagem = 10;
+    let forcaAterrissagem = 0;
+    let strideWarp = 1;
+    const Q_IDENTIDADE = BABYLON.Quaternion.Identity();
+    const PERNA_WARP = ['ThighL', 'ShinL', 'ThighR', 'ShinR'];
     const previous = root.position.clone();
 
     function update(dt, speed, grounded, sprint, roll = null, braking = speed < .09, numeroPulos = 0, detalhes = null) {
@@ -50,6 +56,25 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         const marcha = running ? 'run' : 'walk';
         const novoPulo = !grounded && numeroPulos > pulosAnteriores;
         pulosAnteriores = numeroPulos;
+
+        // 1. Landing Squash: registra velocidade de queda no ar e dispara absorcao proporcional ao tocar o chao
+        if (!grounded) {
+            const vy = detalhes?.velocityY || 0;
+            if (vy < 0) velQuedaPico = Math.max(velQuedaPico, -vy);
+            tempoAterrissagem = 10;
+            forcaAterrissagem = 0;
+        } else {
+            if (!wasGrounded && roll === null) {
+                forcaAterrissagem = Math.min(1, Math.max(0.15, (velQuedaPico - 1.8) / 5.5));
+                tempoAterrissagem = 0;
+            }
+            velQuedaPico = 0;
+            if (tempoAterrissagem < 0.45) tempoAterrissagem += dt;
+        }
+        const pulsoAterrissagem = (grounded && tempoAterrissagem < 0.42 && forcaAterrissagem > 0.01)
+            ? forcaAterrissagem * Math.min(1, tempoAterrissagem / 0.055) * Math.exp(-Math.max(0, tempoAterrissagem - 0.055) * 11.5)
+            : 0;
+
         const contextual = detalhes?.contextual;
         const contextualClip = contextual?.clip;
         const loco = detalhes?.locomocao;
@@ -80,7 +105,7 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         const ehEspecial = ehContextual || ehOlharTras;
 
         if (wasContextual && !ehEspecial && next === 'idle') {
-            saindoContextual = 0.50;
+            saindoContextual = 0.65;
         } else if (next !== 'idle') {
             saindoContextual = 0;
         } else if (saindoContextual > 0) {
@@ -119,7 +144,7 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             ? 8.5
             : ehContextual
                 ? (elapsed < .35 ? 9 : 30)
-                : (saindoContextual > 0 ? 5.5 : (elapsed < .12 ? 20 : 58));
+                : (saindoContextual > 0 ? 4.5 : (elapsed < .12 ? 20 : 58));
         const blend = 1 - Math.exp(-dt * blendRate);
         const pose = sample(state, progress, blend, mistura);
         for (const [name, rotation] of pose) {
@@ -127,12 +152,28 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         }
         if (state === 'run' && !stairs) ajustarCorrida(joints, Math.min(1,elapsed/.12));
 
-        // Lean & Banking procedural estilo Unreal Engine (aceleracao, curva, freada e reversao 180°)
-        if (locoInercia && !ehEspecial && state !== 'roll' && grounded) {
-            const lp = locoInercia.leanPitch || 0;
-            const lr = -(locoInercia.leanRoll || 0); // Inclina para dentro da curva no espaco glTF
+        // 3. Stride Warping: adapta abertura da passada a velocidade real (transicoes walk/run e desaceleracao organicas)
+        const emMarcha = (state === 'walk' || state === 'run') && !stairs && grounded;
+        const velNominal = state === 'run' ? 4.4 : 1.75;
+        const alvoWarp = emMarcha ? Math.max(0.40, Math.min(1.0, speed / velNominal)) : 1.0;
+        strideWarp += (alvoWarp - strideWarp) * (1 - Math.exp(-dt * 12));
+        if (emMarcha && strideWarp < 0.96) {
+            const reducao = (1 - strideWarp) * 0.62;
+            for (let i = 0; i < PERNA_WARP.length; i++) {
+                const j = joints.get(PERNA_WARP[i]);
+                if (j?.rotationQuaternion) {
+                    BABYLON.Quaternion.SlerpToRef(j.rotationQuaternion, Q_IDENTIDADE, reducao, j.rotationQuaternion);
+                }
+            }
+        }
+
+        // Lean & Banking procedural estilo Unreal Engine + absorcao de tronco do Landing Squash
+        const spineJoint = joints.get('Spine');
+        const headJoint = joints.get('Head');
+        if (!ehEspecial && state !== 'roll' && grounded) {
+            const lp = (locoInercia?.leanPitch || 0) + pulsoAterrissagem * 0.16;
+            const lr = -(locoInercia?.leanRoll || 0); // Inclina para dentro da curva no espaco glTF
             if (Math.abs(lp) > 0.002 || Math.abs(lr) > 0.002) {
-                const spineJoint = joints.get('Spine');
                 if (hips) {
                     const qHips = BABYLON.Quaternion.RotationYawPitchRoll(0, lp * 0.45, lr * 0.45);
                     hips.rotationQuaternion = qHips.multiply(hips.rotationQuaternion);
@@ -142,10 +183,14 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
                     spineJoint.rotationQuaternion = qSpine.multiply(spineJoint.rotationQuaternion);
                 }
             }
+            // Estabilizacao sutil da cabeca durante o impacto da aterrissagem
+            if (headJoint && pulsoAterrissagem > 0.02) {
+                const qEstab = BABYLON.Quaternion.RotationYawPitchRoll(0, -pulsoAterrissagem * 0.08, 0);
+                headJoint.rotationQuaternion = qEstab.multiply(headJoint.rotationQuaternion);
+            }
         }
 
         // Giro horizontal natural da cabeca seguindo a camera (apenas parado, nivelado nos olhos)
-        const headJoint = joints.get('Head');
         if (headJoint && locoOlhar && !ehEspecial && state !== 'roll' && Math.abs(locoOlhar.cabecaYaw) > 0.01) {
             const gltfYaw = -locoOlhar.cabecaYaw;
             const gltfRoll = locoOlhar.cabecaYaw * 0.10;
@@ -156,9 +201,10 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         const index = progress * (clip.offsets.length - 1);
         const from = Math.floor(index);
         const a = clip.offsets[from], b = clip.offsets[Math.ceil(index)];
-        const dropY = (locoInercia && !ehEspecial && state !== 'roll' && grounded) ? (locoInercia.hipDropY || 0) : 0;
+        const dropInercia = (locoInercia && !ehEspecial && state !== 'roll' && grounded) ? (locoInercia.hipDropY || 0) : 0;
+        const dropAterrissagem = (!ehEspecial && state !== 'roll' && grounded) ? (-pulsoAterrissagem * 0.068) : 0;
         hips.position.x = BABYLON.Scalar.Lerp(hips.position.x, BABYLON.Scalar.Lerp(a[0],b[0],index-from), blend);
-        hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, BABYLON.Scalar.Lerp(a[1],b[1],index-from) + dropY, ehEspecial ? blend : 1);
+        hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, BABYLON.Scalar.Lerp(a[1],b[1],index-from) + dropInercia + dropAterrissagem, ehEspecial ? blend : 1);
         if (state === 'roll') {
             apoiarRolamento(joints, root, floor);
             if (mistura) {
