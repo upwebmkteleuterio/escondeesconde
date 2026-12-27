@@ -180,7 +180,7 @@ function criarMestreCopa(scene, modelo, cor, material) {
 function criarSistemaFolhas(scene, copasMat) {
     const { MeshBuilder } = BABYLON;
     const pool = [];
-    const totalPool = 64; // Suporta ~30% das árvores próximas soltando folhas numa rajada + pulos da Lia
+    const totalPool = 96; // Folga confortável para múltiplas batidas na árvore + rajadas de vento sem roubar folhas esmaecendo
 
     for (let i = 0; i < totalPool; i++) {
         // Folha 3D low-poly (8 triângulos, formato losango encorpado — visível de qualquer ângulo!)
@@ -217,6 +217,17 @@ function criarSistemaFolhas(scene, copasMat) {
     let proximoIdx = 0;
     let contadorPadrao = 0;
 
+    function obterSlotLivre() {
+        for (let k = 0; k < pool.length; k++) {
+            const idx = (proximoIdx + k) % pool.length;
+            if (!pool[idx].ativa) {
+                proximoIdx = (idx + 1) % pool.length;
+                return pool[idx];
+            }
+        }
+        return null; // Nunca rouba folhas ativas ou esmaecendo no chão!
+    }
+
     function soltar(cx, cy, cz, dirX, dirZ, cor, qtdCustom = 14) {
         const mat = copasMat[cor] || copasMat.verdeEscuro;
         const padrao = contadorPadrao % 2; // Alterna entre 2 efeitos padrão (0 = arco aberto, 1 = espiral)
@@ -224,8 +235,8 @@ function criarSistemaFolhas(scene, copasMat) {
         const qtd = qtdCustom;
 
         for (let i = 0; i < qtd; i++) {
-            const p = pool[proximoIdx];
-            proximoIdx = (proximoIdx + 1) % pool.length;
+            const p = obterSlotLivre();
+            if (!p) break;
             const ang = (i / qtd) * Math.PI * 2 + padrao * 0.55;
             const raio = (padrao === 0 ? 0.52 : 0.34) + (i % 3) * 0.16;
 
