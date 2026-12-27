@@ -21,15 +21,16 @@ function mola(frequencia, amortecimento) {
 const clampRange = (value, lo, hi) => max(lo, min(hi, value));
 
 // Each character can supply a different set of joints and amplitudes.
-// Multi-bone layered hair chains (base -> tip) with slight frequency & phase
-// variation so overlapping locks visibly glide over each other without extra draw calls.
+// Internal soft-rig chains directly on the original hair mesh (bangs, sides, 3 back zones)
+// with built-in distance LOD ('alto' | 'medio' | 'off') for lightweight multiplayer scaling.
 const lia = {
     cabelo: [
-        { name:'HairL',     tip:'HairL_Tip',     side: 1,  zona:'lado',   freq:3.05, damp:.54, tipFreq:2.35, tipDamp:.46, fase: 0.55, amp:1.00 },
-        { name:'HairR',     tip:'HairR_Tip',     side:-1,  zona:'lado',   freq:3.22, damp:.56, tipFreq:2.48, tipDamp:.48, fase:-0.65, amp:1.00 },
-        { name:'HairBackL', tip:'HairBackL_Tip', side: 0.7, zona:'costas', freq:3.12, damp:.52, tipFreq:2.30, tipDamp:.44, fase: 1.15, amp:1.18 },
-        { name:'HairBackC', tip:'HairBackC_Tip', side: 0,  zona:'costas', freq:2.82, damp:.49, tipFreq:2.12, tipDamp:.42, fase: 0.00, amp:1.28 },
-        { name:'HairBackR', tip:'HairBackR_Tip', side:-0.7, zona:'costas', freq:3.28, damp:.53, tipFreq:2.42, tipDamp:.45, fase:-1.25, amp:1.18 },
+        { name:'HairBangs', tip:null,            side: 0,   zona:'franja', freq:3.65, damp:.56, fase: 0.30, amp:0.85 },
+        { name:'HairL',     tip:'HairL_Tip',     side: 1,   zona:'lado',   freq:3.05, damp:.54, tipFreq:2.35, tipDamp:.46, fase: 0.55, amp:1.00 },
+        { name:'HairR',     tip:'HairR_Tip',     side:-1,   zona:'lado',   freq:3.22, damp:.56, tipFreq:2.48, tipDamp:.48, fase:-0.65, amp:1.00 },
+        { name:'HairBackL', tip:'HairBackL_Tip', side: 0.7, zona:'costas', freq:3.12, damp:.52, tipFreq:2.30, tipDamp:.44, fase: 1.15, amp:1.12 },
+        { name:'HairBackC', tip:'HairBackC_Tip', side: 0,   zona:'costas', freq:2.82, damp:.49, tipFreq:2.12, tipDamp:.42, fase: 0.00, amp:1.20 },
+        { name:'HairBackR', tip:'HairBackR_Tip', side:-0.7, zona:'costas', freq:3.28, damp:.53, tipFreq:2.42, tipDamp:.45, fase:-1.25, amp:1.12 },
     ],
     barra: [{ name:'HemL', thigh:'ThighL', side:1 }, { name:'HemR', thigh:'ThighR', side:-1 }]
 };
@@ -75,15 +76,19 @@ export function criarBalanco(joints, root, config = lia) {
     const previous = root.position.clone();
     let speedAnterior = 0, yawAnterior = root.rotation.y, tempo = 0;
     let acel = 0, curva = 0;
+    let cabeloZerado = false;
 
     return function atualizar(dt, speed, grounded, phase, rolar, extras = null) {
         tempo += dt;
+        const qualidade = extras?.qualidade ?? 'alto';
         const yaw = root.rotation.y;
         const angle = yaw-yawAnterior;
         const saltoDePosicao = BABYLON.Vector3.DistanceSquared(root.position,previous)>1;
         const alpha = 1-exp(-dt*17);
-        acel += ((saltoDePosicao ? 0 : clamp((speed-speedAnterior)/dt,14))-acel)*alpha;
-        curva += ((saltoDePosicao ? 0 : clamp(atan2(sin(angle),cos(angle))/dt,7))-curva)*alpha;
+        const acelBruta = (saltoDePosicao ? 0 : clamp((speed-speedAnterior)/dt,14)) + (extras?.impulsoFrente || 0);
+        const curvaBruta = (saltoDePosicao ? 0 : clamp(atan2(sin(angle),cos(angle))/dt,7)) + (extras?.impulsoCurva || 0);
+        acel += (acelBruta - acel)*alpha;
+        curva += (curvaBruta - curva)*alpha;
         speedAnterior = speed;
         yawAnterior = yaw;
         previous.copyFrom(root.position);
@@ -92,82 +97,127 @@ export function criarBalanco(joints, root, config = lia) {
         const passada = grounded ? intensidade : 0;
         const respirar = sin(tempo*3.3)*(1-intensidade);
         const vy = extras?.velocityY || 0;
-        // Queda levanta as mechas suavemente para tras/fora; subida puxa levemente para baixo
+        // Queda levanta o cabelo suavemente; subida puxa levemente para baixo
         const arLift = !grounded ? clampRange(-vy * 0.032, -0.05, 0.22) : 0;
 
-        // Projeta o vento do mundo no espaco local da personagem (frente=+Z local, esquerda=+X local)
-        let ventoFrente = 0, ventoLado = 0, ventoForca = 0;
-        const vento = extras?.vento;
-        if (vento && vento.habilitado && vento.intensidadeEfetiva > 0.01) {
-            ventoForca = vento.intensidadeEfetiva;
-            const wx = (vento.dirX || 0) * ventoForca;
-            const wz = (vento.dirZ || 0) * ventoForca;
-            const cy = cos(yaw), sy = sin(yaw);
-            // Forward do personagem no mundo = (sin(yaw), cos(yaw)), Left = (cos(yaw), -sin(yaw))
-            ventoFrente = wx * sy + wz * cy;
-            ventoLado = wx * cy - wz * sy;
-        }
+        // LOD de distancia para multiplayer/NPCs: longe = 0% CPU no cabelo (pose neutra)
+        if (qualidade === 'off') {
+            if (!cabeloZerado) {
+                for (const part of cabelo) {
+                    part.joint.rotationQuaternion.set(0, 0, 0, 1);
+                    if (part.tipJoint) part.tipJoint.rotationQuaternion.set(0, 0, 0, 1);
+                }
+                cabeloZerado = true;
+            }
+        } else {
+            cabeloZerado = false;
+            // Projeta o vento do mundo no espaco local da personagem (frente=+Z local, esquerda=+X local)
+            let ventoFrente = 0, ventoLado = 0, ventoForca = 0;
+            const vento = extras?.vento;
+            if (vento && vento.habilitado && vento.intensidadeEfetiva > 0.01) {
+                ventoForca = vento.intensidadeEfetiva;
+                const wx = (vento.dirX || 0) * ventoForca;
+                const wz = (vento.dirZ || 0) * ventoForca;
+                const cy = cos(yaw), sy = sin(yaw);
+                ventoFrente = wx * sy + wz * cy;
+                ventoLado = wx * cy - wz * sy;
+            }
 
-        for (const part of cabelo) {
-            const amp = part.amp ?? 1;
-            const fase = part.fase ?? (0.65 * part.side);
-            const ehCostas = part.zona === 'costas';
+            const modoMedio = qualidade === 'medio';
 
-            const oscillation = sin(phase * 4 * PI + fase);
-            const flutterVento = ventoForca > 0.02
-                ? sin(tempo * (5.2 + part.freq * 0.9) + fase * 1.7) * ventoForca * 0.055
-                : 0;
+            for (const part of cabelo) {
+                const ehFranja = part.zona === 'franja';
+                if (modoMedio && ehFranja) {
+                    part.joint.rotationQuaternion.set(0, 0, 0, 1);
+                    continue;
+                }
 
-            // Vento vindo de frente (-ventoFrente) empurra cabelo para tras (+pitch);
-            // rajadas sempre abrem levemente as mechas de costas para dar volume vivo
-            const ventoPitch = (-ventoFrente * 0.14 + ventoForca * (ehCostas ? 0.07 : 0.03) + flutterVento) * amp;
-            const ventoTilt = (ventoLado * 0.13 + flutterVento * 0.65 * (part.side || 1)) * amp;
+                const amp = part.amp ?? 1;
+                const fase = part.fase ?? (0.65 * part.side);
+                const ehCostas = part.zona === 'costas';
 
-            const targetPitch = (
-                (ehCostas ? 0.115 : 0.068) * intensidade
-                + 0.0095 * acel
-                + (ehCostas ? 0.095 : 0.072) * oscillation * passada
-                + 0.012 * respirar
-                + arLift * (ehCostas ? 1.15 : 0.85)
-                + ventoPitch
-            ) * amp;
+                const oscillation = sin(phase * 4 * PI + fase);
+                const flutterVento = ventoForca > 0.02
+                    ? sin(tempo * (5.2 + part.freq * 0.9) + fase * 1.7) * ventoForca * 0.045
+                    : 0;
 
-            const fanOut = (ehCostas ? (0.045 * intensidade + 0.05 * arLift) * part.side : 0);
-            const targetTilt = (
-                -0.026 * curva
-                + 0.058 * sin(phase * 2 * PI + fase * 0.5) * passada
-                + 0.015 * respirar * (part.side || 1)
-                + fanOut
-                + ventoTilt
-            ) * amp;
+                if (ehFranja) {
+                    // Franja: -pitch levanta/afasta suavemente da testa (nunca entra na testa/olhos!)
+                    const targetPitchF = -(
+                        0.032 * intensidade
+                        + 0.048 * abs(oscillation) * passada
+                        + max(0, arLift) * 0.48
+                        + max(0, -ventoFrente) * 0.08
+                        + ventoForca * 0.025
+                        + abs(flutterVento) * 0.65
+                        + max(0, -acel) * 0.005
+                    ) * amp - 0.008 * respirar;
+                    const targetTiltF = (
+                        -0.028 * curva
+                        + 0.036 * sin(phase * 2 * PI + 0.4) * passada
+                        + ventoLado * 0.11
+                        + flutterVento * 0.55
+                    ) * amp;
+                    const pF = clampRange(part.pitch(dt, targetPitchF), -0.14, 0.025);
+                    const tF = clampRange(part.tilt(dt, targetTiltF), -0.13, 0.13);
+                    Quaternion.RotationYawPitchRollToRef(0, pF, tF, part.joint.rotationQuaternion);
+                    continue;
+                }
 
-            const rawPitch = part.pitch(dt, targetPitch);
-            const rawTilt = part.tilt(dt, targetTilt);
+                // Vento vindo de frente (-ventoFrente) empurra cabelo para tras (+pitch)
+                const ventoPitch = (-ventoFrente * 0.12 + ventoForca * (ehCostas ? 0.06 : 0.025) + flutterVento) * amp;
+                const ventoTilt = (ventoLado * 0.12 + flutterVento * 0.55 * (part.side || 1)) * amp;
 
-            // Clearance contra o corpo: costas nunca entram no pescoco/blusa; laterais nunca entram nas bochechas
-            const pBase = ehCostas
-                ? clampRange(rawPitch, -0.035, 0.34)
-                : clampRange(rawPitch, -0.10, 0.24);
-            const tBase = ehCostas
-                ? clampRange(rawTilt, -0.22, 0.22)
-                : (part.side > 0 ? clampRange(rawTilt, -0.065, 0.26) : clampRange(rawTilt, -0.26, 0.065));
+                const targetPitch = (
+                    (ehCostas ? 0.105 : 0.062) * intensidade
+                    + 0.009 * acel
+                    + (ehCostas ? 0.085 : 0.065) * oscillation * passada
+                    + 0.011 * respirar
+                    + arLift * (ehCostas ? 1.10 : 0.80)
+                    + ventoPitch
+                ) * amp;
 
-            Quaternion.RotationYawPitchRollToRef(0, pBase, tBase, part.joint.rotationQuaternion);
+                const fanOut = (ehCostas ? (0.038 * intensidade + 0.045 * arLift) * part.side : 0);
+                const targetTilt = (
+                    -0.030 * curva
+                    + 0.055 * sin(phase * 2 * PI + fase * 0.5) * passada
+                    + 0.014 * respirar * (part.side || 1)
+                    + fanOut
+                    + ventoTilt
+                ) * amp;
 
-            // Segundo osso (Tip): Follow-Through atrasado que cria a curva em S e separa as camadas!
-            if (part.tipJoint && part.tipPitch && part.tipTilt) {
-                const tipOsc = sin(phase * 4 * PI + fase - 0.85);
-                const tipPitchTarget = pBase * 0.62 + (0.065 * tipOsc * passada + arLift * 0.45 + ventoPitch * 0.65);
-                const tipTiltTarget = tBase * 0.55 + (0.042 * sin(phase * 2 * PI + fase - 0.7) * passada + ventoTilt * 0.65);
-                const rawTipP = part.tipPitch(dt, tipPitchTarget);
-                const rawTipT = part.tipTilt(dt, tipTiltTarget);
-                const pTip = ehCostas
-                    ? clampRange(rawTipP, -0.06, 0.32)
-                    : clampRange(rawTipP, -0.10, 0.24);
-                const tTip = ehCostas
-                    ? clampRange(rawTipT, -0.22, 0.22)
-                    : (part.side > 0 ? clampRange(rawTipT, -0.08, 0.24) : clampRange(rawTipT, -0.24, 0.08));
-                Quaternion.RotationYawPitchRollToRef(0, pTip, tTip, part.tipJoint.rotationQuaternion);
+                const rawPitch = part.pitch(dt, targetPitch);
+                const rawTilt = part.tilt(dt, targetTilt);
+
+                // Clearance contra o corpo: costas nunca entram no pescoco/blusa; laterais nunca entram nas bochechas
+                const pBase = ehCostas
+                    ? clampRange(rawPitch, -0.028, 0.30)
+                    : clampRange(rawPitch, -0.09, 0.22);
+                const tBase = ehCostas
+                    ? clampRange(rawTilt, -0.20, 0.20)
+                    : (part.side > 0 ? clampRange(rawTilt, -0.055, 0.24) : clampRange(rawTilt, -0.24, 0.055));
+
+                Quaternion.RotationYawPitchRollToRef(0, pBase, tBase, part.joint.rotationQuaternion);
+
+                // Segundo osso (Tip): Follow-Through atrasado para curva macia no cabelo original (desligado no LOD medio)
+                if (part.tipJoint && part.tipPitch && part.tipTilt) {
+                    if (modoMedio) {
+                        part.tipJoint.rotationQuaternion.set(0, 0, 0, 1);
+                    } else {
+                        const tipOsc = sin(phase * 4 * PI + fase - 0.85);
+                        const tipPitchTarget = pBase * 0.58 + (0.058 * tipOsc * passada + arLift * 0.42 + ventoPitch * 0.60);
+                        const tipTiltTarget = tBase * 0.52 + (0.040 * sin(phase * 2 * PI + fase - 0.7) * passada + ventoTilt * 0.60);
+                        const rawTipP = part.tipPitch(dt, tipPitchTarget);
+                        const rawTipT = part.tipTilt(dt, tipTiltTarget);
+                        const pTip = ehCostas
+                            ? clampRange(rawTipP, -0.045, 0.28)
+                            : clampRange(rawTipP, -0.085, 0.22);
+                        const tTip = ehCostas
+                            ? clampRange(rawTipT, -0.20, 0.20)
+                            : (part.side > 0 ? clampRange(rawTipT, -0.065, 0.22) : clampRange(rawTipT, -0.22, 0.065));
+                        Quaternion.RotationYawPitchRollToRef(0, pTip, tTip, part.tipJoint.rotationQuaternion);
+                    }
+                }
             }
         }
 

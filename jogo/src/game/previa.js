@@ -60,8 +60,21 @@ export async function montarPrevia(canvas, signal) {
         const repouso = animacaoHumana(lia.skeletons[0], root, dados, chao);
         resize = new ResizeObserver(() => engine.resize());
         resize.observe(canvas);
+        let alphaAnterior = camera.alpha;
+        let betaAnterior = camera.beta;
+        const detalhesPrevia = { impulsoCurva: 0, impulsoFrente: 0 };
         engine.runRenderLoop(() => {
-            repouso(Math.min(engine.getDeltaTime() / 1000, .05), 0, true, 0);
+            const dt = Math.min(engine.getDeltaTime() / 1000, .05);
+            if (dt > 0.0001) {
+                const dAlpha = camera.alpha - alphaAnterior;
+                const dBeta = camera.beta - betaAnterior;
+                alphaAnterior = camera.alpha;
+                betaAnterior = camera.beta;
+                // Ao girar ou inclinar a Lia no visualizador, o cabelo e a franja respondem suavemente
+                detalhesPrevia.impulsoCurva = Math.max(-7, Math.min(7, (dAlpha / dt) * 1.45));
+                detalhesPrevia.impulsoFrente = Math.max(-10, Math.min(10, (dBeta / dt) * 2.4));
+            }
+            repouso(dt, 0, true, 0, null, true, 0, detalhesPrevia);
             scene.render();
         });
         signal.addEventListener('abort', dispose, { once: true });

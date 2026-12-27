@@ -118,7 +118,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
         root.rotation.y = Math.atan2(-Math.sin(angulo)*rota.raioX, Math.cos(angulo)*rota.raioZ);
     }
 
-    const detalhesBot = { ik: true, balanco: true };
+    const detalhesBot = { ik: true, balanco: true, qualidadeBalanco: 'alto' };
 
     function atualizar(dt, referencia = null, ehNoite = false) {
         for (const bot of bots) {
@@ -132,11 +132,13 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
             let detalhesCompletos = true;
             let deveProjetarSombra = true;
+            let qualidadeBalanco = 'alto';
             if (referencia) {
                 const dist = Math.hypot(bot.root.position.x - referencia.x, bot.root.position.z - referencia.z);
                 const ocluido = estaOcluido(referencia.x, referencia.z, bot.root.position.x, bot.root.position.z, obstaculos);
                 detalhesCompletos = dist <= DISTANCIA_DETALHE && !ocluido;
                 deveProjetarSombra = dist <= DISTANCIA_SOMBRA;
+                qualidadeBalanco = ocluido ? 'off' : (dist <= 12 ? 'alto' : (dist <= 22 ? 'medio' : 'off'));
             }
 
             if (sombras && bot.malhas && bot.projetaSombra !== deveProjetarSombra) {
@@ -146,7 +148,8 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
             }
 
             detalhesBot.ik = detalhesCompletos;
-            detalhesBot.balanco = detalhesCompletos;
+            detalhesBot.balanco = qualidadeBalanco !== 'off';
+            detalhesBot.qualidadeBalanco = qualidadeBalanco;
             bot.posar(dt, velocidade, true, corrida, null, false, 0, detalhesBot);
             bot.atualizarEscuridao?.(dt, bot.root.position, ehNoite);
         }
