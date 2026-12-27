@@ -2218,13 +2218,14 @@ function matte(hex){
                     grounded: playerState.isGrounded,
                     rolling: salto.roll !== null,
                     movendo,
-                    speed: playerState.currentSpeed,
+                    velX: playerState.velocityX,
+                    velZ: playerState.velocityZ,
                     heading: playerState.heading,
                     targetHeading,
                     targetSpeed,
+                    onSteps,
                     camYaw: camYawAtual,
                     cameraMovendoManual: Boolean(lookInput.active),
-                    runPhase: poseLia?.obterFase ? poseLia.obterFase() : 0,
                     temContextual: false,
                 });
 
@@ -2234,6 +2235,8 @@ function matte(hex){
                     if (salto.roll > .72 && movendo) {
                         playerState.heading += shortestAngleDiff(playerState.heading,targetHeading) * -Math.expm1(-dt * 7);
                     }
+                    playerState.velocityX = Math.sin(playerState.heading) * playerState.currentSpeed;
+                    playerState.velocityZ = Math.cos(playerState.heading) * playerState.currentSpeed;
                 } else if (!playerState.isGrounded) {
                     // Air control is an acceleration budget, independent of facing or key release.
                     if (movendo) {
@@ -2249,30 +2252,13 @@ function matte(hex){
                         const direction = Math.atan2(playerState.velocityX, playerState.velocityZ);
                         playerState.heading += shortestAngleDiff(playerState.heading, direction) * Math.min(1, dt * 10.5);
                     }
-                } else if (estadoLoco.acao) {
-                    // Giro 180 correndo ou parada com inercia/deslize
-                    playerState.turnRate = 0;
-                    playerState.heading = estadoLoco.acao.heading;
-                    playerState.velocityX = estadoLoco.acao.velX;
-                    playerState.velocityZ = estadoLoco.acao.velZ;
-                    playerState.currentSpeed = Math.hypot(estadoLoco.acao.velX, estadoLoco.acao.velZ);
-                } else if (movendo) {
-                    const angleDiff = shortestAngleDiff(playerState.heading, targetHeading);
-
-                    playerState.turnRate = angleDiff;
-                    playerState.heading += angleDiff * Math.min(1.0, dt * 10.5);
-                    playerState.currentSpeed = BABYLON.Scalar.Lerp(playerState.currentSpeed, targetSpeed, Math.min(1.0, dt * 8.0));
-
-                } else {
-                    playerState.turnRate = BABYLON.Scalar.Lerp(playerState.turnRate, 0, Math.min(1.0, dt * 10));
-                    playerState.currentSpeed = BABYLON.Scalar.Lerp(playerState.currentSpeed, 0, Math.min(1.0, dt * (playerState.isGrounded && floorHeight.nearSteps(playerRoot.position.x,playerRoot.position.z) ? 24 : 10)));
-                }
-
-                // Movimentação do personagem com colisão nos prédios
-                if (playerState.isGrounded && !estadoLoco.acao) {
-                    const speed = playerState.currentSpeed;
-                    playerState.velocityX = Math.sin(playerState.heading) * speed;
-                    playerState.velocityZ = Math.cos(playerState.heading) * speed;
+                } else if (estadoLoco.movimento) {
+                    // Locomocao organica com inercia 2D real (curvas, retorno 180° e desaceleracao natural ao parar)
+                    playerState.velocityX = estadoLoco.movimento.velX;
+                    playerState.velocityZ = estadoLoco.movimento.velZ;
+                    playerState.currentSpeed = estadoLoco.movimento.speed;
+                    playerState.heading = estadoLoco.movimento.heading;
+                    playerState.turnRate = estadoLoco.movimento.turnRate;
                 }
                 let nextX = playerRoot.position.x + playerState.velocityX * dt;
                 let nextZ = playerRoot.position.z + playerState.velocityZ * dt;
@@ -2332,7 +2318,7 @@ function matte(hex){
                     playerRoot.position,
                     actualSpeed,
                     playerState.isGrounded,
-                    salto.roll !== null || movendo || Boolean(estadoLoco.acao)
+                    salto.roll !== null || movendo
                 );
                 let velAnimacao = actualSpeed;
                 let freandoAnimacao = !movendo || actualSpeed < .02;
