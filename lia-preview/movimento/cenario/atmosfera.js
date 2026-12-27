@@ -369,8 +369,11 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
     godRaysMesh.setEnabled(false);
 
     let vls = null;
+    let vlsAnexado = false;
     let vlsQualidadeAtual = '';
     let vlsUltimoTotalMalhas = -1;
+    const solPosTemp = new Vector3();
+    const solTelaTemp = new Vector3();
 
     function deveExcluirDosGodRays(m) {
         if (!m || m === godRaysMesh) return false;
@@ -405,11 +408,35 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         vls.excludedMeshes = excluidas;
     }
 
+    function definirAnexoGodRays(anexar) {
+        if (!vls || vlsAnexado === anexar) return;
+        const rtt = vls._volumetricLightScatteringRTT;
+        if (anexar) {
+            if (rtt && scene.customRenderTargets && !scene.customRenderTargets.includes(rtt)) {
+                scene.customRenderTargets.push(rtt);
+            }
+            camera.attachPostProcess(vls);
+            godRaysMesh.setEnabled(true);
+            vlsAnexado = true;
+        } else {
+            camera.detachPostProcess(vls);
+            if (rtt && scene.customRenderTargets) {
+                const idx = scene.customRenderTargets.indexOf(rtt);
+                if (idx >= 0) scene.customRenderTargets.splice(idx, 1);
+            }
+            godRaysMesh.setEnabled(false);
+            vlsAnexado = false;
+        }
+    }
+
     function destruirGodRays() {
         if (vls) {
+            // Reanexa brevemente para o dispose limpar tudo corretamente
+            if (!vlsAnexado) definirAnexoGodRays(true);
             try { vls.dispose(camera); } catch {}
             vls = null;
         }
+        vlsAnexado = false;
         vlsQualidadeAtual = '';
         vlsUltimoTotalMalhas = -1;
         godRaysMesh.setEnabled(false);
@@ -438,12 +465,14 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
             );
             vls.useCustomMeshPosition = true;
             vls.weight = 0.58;
+            vlsAnexado = true;
             vlsQualidadeAtual = qNome;
             godRaysMesh.setEnabled(true);
             sincronizarExclusoesGodRays();
         } catch (err) {
             console.warn('[Atmosfera] God Rays indisponível neste dispositivo:', err);
             vls = null;
+            vlsAnexado = false;
             godRaysMesh.setEnabled(false);
         }
     }
@@ -502,24 +531,48 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         const dotSol = Vector3.Dot(camForward, sunDir);
         alinhamentoSolAtual = Math.max(0, Math.min(1, dotSol * 0.5 + 0.5));
 
-        // Atualiza God Rays Volumétricos (0 custo quando desligado, à noite ou força = 0)
+        // Atualiza God Rays Volumétricos com Auto-Suspensão inteligente:
+        // - Desligado, à noite ou força=0 -> destrói o passe (0 custo)
+        // - Ligado de dia, mas Sol fora do campo visual da câmera (de costas ou olhando para o chão) ->
+        //   desanexa instantaneamente o pós-processo e o RTT interno (recupera 100% dos FPS, sem travar ao religar!)
         const usarGodRays = estado.ativo && estado.godRaysAtivo && !ehNoite && estado.godRaysForca > 0.01;
         garantirGodRays(usarGodRays);
         if (vls) {
-            sincronizarExclusoesGodRays();
             const distSolVls = 104;
             const gx = camera.position.x + sunDir.x * distSolVls;
             const gy = camera.position.y + sunDir.y * distSolVls;
             const gz = camera.position.z + sunDir.z * distSolVls;
-            godRaysMesh.position.set(gx, gy, gz);
-            vls.customMeshPosition.set(gx, gy, gz);
 
-            // Suaviza exposição conforme o olhar aponta para o Sol (evita estouro quando olha de costas)
-            const tOlhar = Math.max(0, Math.min(1, (dotSol - 0.02) / 0.42));
-            const mascaraOlhar = tOlhar * tOlhar * (3 - 2 * tOlhar);
-            vls.exposure = estado.godRaysForca * 0.62 * mascaraOlhar;
-            vls.decay = 0.90 + estado.godRaysAlcance * 0.082;
-            vls.density = 0.45 + estado.godRaysDensidade * 0.60;
+            // Projeta o Sol para coordenadas normalizadas da tela (-1..+1 = dentro da tela)
+            let fatorTela = 0;
+            if (dotSol > 0.20) {
+                solPosTemp.set(gx, gy, gz);
+                Vector3.ProjectToRef(
+                    solPosTemp,
+                    BABYLON.Matrix.IdentityReadOnly,
+                    scene.getTransformMatrix(),
+                    { x: -1, y: -1, width: 2, height: 2 },
+                    solTelaTemp
+                );
+                // Distância do Sol até o retângulo visível da tela (com folga suave de 0.30 nas bordas)
+                const distBorda = Math.max(Math.abs(solTelaTemp.x), Math.abs(solTelaTemp.y));
+                if (solTelaTemp.z >= 0 && solTelaTemp.z <= 1 && distBorda < 1.30) {
+                    const tBorda = Math.max(0, Math.min(1, (1.30 - distBorda) / 0.38));
+                    fatorTela = tBorda * tBorda * (3 - 2 * tBorda);
+                }
+            }
+
+            if (fatorTela <= 0.005) {
+                definirAnexoGodRays(false);
+            } else {
+                definirAnexoGodRays(true);
+                sincronizarExclusoesGodRays();
+                godRaysMesh.position.set(gx, gy, gz);
+                vls.customMeshPosition.set(gx, gy, gz);
+                vls.exposure = estado.godRaysForca * 0.62 * fatorTela;
+                vls.decay = 0.90 + estado.godRaysAlcance * 0.082;
+                vls.density = 0.45 + estado.godRaysDensidade * 0.60;
+            }
         }
 
         const ceuAtivo = estado.ativo && estado.nevoaAtiva && !ehNoite;
