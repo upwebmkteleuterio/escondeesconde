@@ -52,6 +52,15 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         pulosAnteriores = numeroPulos;
         const contextual = detalhes?.contextual;
         const contextualClip = contextual?.clip;
+        const loco = detalhes?.locomocao;
+        const locoAcao = loco?.acao;
+        const locoOlhar = loco?.olhar;
+        const usarOlharTras = Boolean(
+            locoOlhar?.olharTrasClip
+            && locoOlhar.olharTrasProgresso > 0.02
+            && data.clips[locoOlhar.olharTrasClip]
+        );
+
         let next = marcha;
         if (speed < (state === 'idle' ? .17 : .09)) next = 'idle';
         if (roll !== null) {
@@ -60,24 +69,37 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             next = novoPulo || wasGrounded || (state === 'takeoff' && elapsed < .17) ? 'takeoff' : 'air';
         } else if (!wasGrounded || (state === 'land' && elapsed < .23)) {
             next = 'land';
+        } else if (locoAcao?.clip && data.clips[locoAcao.clip]) {
+            next = locoAcao.clip;
         } else if (contextualClip && data.clips[contextualClip]) {
             next = contextualClip;
+        } else if (next === 'idle' && usarOlharTras) {
+            next = locoOlhar.olharTrasClip;
         }
+
+        const ehLocoAcao = Boolean(locoAcao?.clip && next === locoAcao.clip);
+        const ehOlharTras = Boolean(usarOlharTras && next === locoOlhar.olharTrasClip);
         const ehContextual = next === contextualClip && Boolean(contextualClip);
-        if (wasContextual && !ehContextual && next === 'idle') {
-            saindoContextual = 0.55;
+        const ehEspecial = ehContextual || ehLocoAcao || ehOlharTras;
+
+        if (wasContextual && !ehEspecial && next === 'idle') {
+            saindoContextual = 0.50;
         } else if (next !== 'idle') {
             saindoContextual = 0;
         } else if (saindoContextual > 0) {
             saindoContextual = Math.max(0, saindoContextual - dt);
         }
-        wasContextual = ehContextual;
+        wasContextual = ehEspecial;
         wasGrounded = grounded;
         elapsed = next === state && !novoPulo ? elapsed + dt : 0;
         state = next;
         const clip = data.clips[state];
         let progress = elapsed / clip.seconds % 1;
-        if (ehContextual && contextual?.oneShot) {
+        if (ehLocoAcao) {
+            progress = Math.min(1, Math.max(0, locoAcao.progresso));
+        } else if (ehOlharTras) {
+            progress = Math.min(1, Math.max(0, locoOlhar.olharTrasProgresso));
+        } else if (ehContextual && contextual?.oneShot) {
             progress = Math.min(1, Math.max(0, contextual.progresso ?? (elapsed / clip.seconds)));
         }
         const saindoEmMovimento = state === 'roll' && !braking && speed > .12 && roll > .72;
@@ -98,20 +120,35 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             const duration = { takeoff:.17, air:.47, land:.23 }[state];
             progress = Math.min(1, elapsed/duration);
         }
-        const blendRate = ehContextual
-            ? (elapsed < .35 ? 9 : 30)
-            : (saindoContextual > 0 ? 5.5 : (elapsed < .12 ? 20 : 58));
+        const blendRate = ehOlharTras
+            ? 9.5
+            : ehLocoAcao
+                ? (elapsed < .14 ? 16 : 38)
+                : ehContextual
+                    ? (elapsed < .35 ? 9 : 30)
+                    : (saindoContextual > 0 ? 5.5 : (elapsed < .12 ? 20 : 58));
         const blend = 1 - Math.exp(-dt * blendRate);
         const pose = sample(state, progress, blend, mistura);
         for (const [name, rotation] of pose) {
             joints.get(name).rotationQuaternion = rotation.clone();
         }
         if (state === 'run' && !stairs) ajustarCorrida(joints, Math.min(1,elapsed/.12));
+
+        // Giro horizontal natural da cabeca seguindo a camera (ate o limite natural do pescoco, sem cima/baixo)
+        const headJoint = joints.get('Head');
+        if (headJoint && locoOlhar && !ehEspecial && state !== 'roll' && Math.abs(locoOlhar.cabecaYaw) > 0.01) {
+            // No espaco glTF (refletido em X no Babylon): -yaw gira a cabeca para a direita do personagem
+            const gltfYaw = -locoOlhar.cabecaYaw;
+            const gltfRoll = locoOlhar.cabecaYaw * 0.12; // Leve inclinacao natural humana ao olhar de lado
+            const qOlhar = BABYLON.Quaternion.RotationYawPitchRoll(gltfYaw, 0, gltfRoll);
+            headJoint.rotationQuaternion = qOlhar.multiply(headJoint.rotationQuaternion);
+        }
+
         const index = progress * (clip.offsets.length - 1);
         const from = Math.floor(index);
         const a = clip.offsets[from], b = clip.offsets[Math.ceil(index)];
         hips.position.x = BABYLON.Scalar.Lerp(hips.position.x, BABYLON.Scalar.Lerp(a[0],b[0],index-from), blend);
-        hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, BABYLON.Scalar.Lerp(a[1],b[1],index-from), ehContextual ? blend : 1);
+        hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, BABYLON.Scalar.Lerp(a[1],b[1],index-from), ehEspecial ? blend : 1);
         if (state === 'roll') {
             apoiarRolamento(joints, root, floor);
             if (mistura) {
@@ -120,11 +157,11 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
                 const altura = BABYLON.Scalar.Lerp(offsets[Math.floor(i)][1], offsets[Math.ceil(i)][1], i % 1);
                 hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, altura, mistura.peso);
             }
-        } else if (usarIk && !ehContextual) {
+        } else if (usarIk && !ehEspecial) {
             resolve(dt, grounded, phase, speed, braking,
                 state === 'walk' && !stairs ? Math.min(1,speed/1.2,elapsed*8) : 0);
         }
-        if (usarBalanco && !ehContextual) balanco(dt,speed,grounded,phase,state === 'roll');
+        if (usarBalanco && !ehEspecial) balanco(dt,speed,grounded,phase,state === 'roll');
 
         // Folhinha 3D na mao durante a animacao de pegar folha (some imediatamente se interrompida)
         if (folhaMao) {

@@ -147,6 +147,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         luzDouradaAtiva: true,   // Toggle das 3 técnicas de iluminação quente
         solQuenteForca: 0.25,    // 1. Temperatura de cor do Sol + sombras azuladas
         reflexoVidroForca: 0.35, // 2. Reflexo laranja nos vidros dos prédios
+        corReflexoVidro: '#ff8a2b', // Cor configurável do reflexo nos vidros
         brilhoRuaForca: 0.20,    // 3. Brilho quente rasante no asfalto
     };
 
@@ -268,8 +269,9 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         const fRua = ativoLuz ? estado.brilhoRuaForca : 0;
         const p = PRESETS_ATMOSFERA[estado.preset] || PRESETS_ATMOSFERA.diaSuave;
         const corHex = p.corLuzSol || '#ff963c';
+        const corVidroHex = estado.corReflexoVidro || corHex;
 
-        const chave = `${ehNoite ? 1 : 0}|${fSol.toFixed(2)}|${fVidro.toFixed(2)}|${fRua.toFixed(2)}|${corHex}`;
+        const chave = `${ehNoite ? 1 : 0}|${fSol.toFixed(2)}|${fVidro.toFixed(2)}|${fRua.toFixed(2)}|${corHex}|${corVidroHex}`;
         if (!forcar && chave === ultimaChaveLuz) return;
         ultimaChaveLuz = chave;
 
@@ -285,7 +287,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         }
 
         // 2. Reflexo laranja exclusivo nos vidros dos prédios (descongela -> atualiza -> recongela)
-        atualizarReflexoVidrosPredios(scene, fVidro, corHex);
+        atualizarReflexoVidrosPredios(scene, fVidro, corVidroHex);
 
         // 3. Brilho quente rasante no asfalto das ruas
         if (scene.materials) {

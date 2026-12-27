@@ -453,7 +453,10 @@
                     <div>
                         <div class="flex justify-between text-[11px] mb-1">
                             <span class="text-slate-300">Reflexo nos Vidros</span>
-                            <span id="atmoGlassLabel" class="font-mono text-orange-300">35%</span>
+                            <div class="flex items-center gap-1.5">
+                                <input id="atmoGlassColorInput" type="color" value="#ff8a2b" title="Cor do reflexo nos vidros" class="w-5 h-4 rounded border border-white/25 bg-transparent cursor-pointer p-0">
+                                <span id="atmoGlassLabel" class="font-mono text-orange-300">35%</span>
+                            </div>
                         </div>
                         <input id="atmoGlassSlider" type="range" min="0" max="100" step="5" value="35">
                     </div>
@@ -811,6 +814,7 @@
         import { animacaoHumana } from './personagens/animacao.js';
         import { carregarAnimacoesExtras } from './personagens/animacoes/catalogo.js';
         import { criarAnimacoesContextuais } from './personagens/animacoes/contextuais.js';
+        import { criarLocomocaoAvancada } from './personagens/animacoes/locomocao.js';
 
         if (window.parent !== window) document.querySelector('#previewLinks a').hidden = true;
         window.onload = async function () {
@@ -991,6 +995,8 @@ function matte(hex){
             }
 
             const animacoesContextuais = criarAnimacoesContextuais(buildingData);
+            const locomocaoAvancada = criarLocomocaoAvancada();
+            const camForwardLoco = new BABYLON.Vector3();
             const multiplayerTeste = criarTesteMultiplayer(scene, floorHeight, clipesLia, coresJogador, sombras, buildingData, escuridao);
             const toggleBotsBtn = document.getElementById("toggleBotsBtn");
             toggleBotsBtn.addEventListener("click", async () => {
@@ -2206,6 +2212,20 @@ function matte(hex){
                 const targetHeading = seguimento.direcao(moveX, moveY);
                 const desiredSpeed = playerState.moveSpeed * inputMag;
                 const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65,desiredSpeed) : desiredSpeed;
+                camera.getDirectionToRef(BABYLON.Vector3.Forward(), camForwardLoco);
+                const camYawAtual = Math.atan2(camForwardLoco.x, camForwardLoco.z);
+                const estadoLoco = locomocaoAvancada.atualizar(dt, {
+                    grounded: playerState.isGrounded,
+                    rolling: salto.roll !== null,
+                    movendo,
+                    speed: playerState.currentSpeed,
+                    heading: playerState.heading,
+                    targetHeading,
+                    targetSpeed,
+                    camYaw: camYawAtual,
+                    temContextual: false,
+                });
+
                 if (salto.roll !== null) {
                     playerState.turnRate = 0;
                     salto.avancarRolamento(dt, targetSpeed);
@@ -2227,6 +2247,13 @@ function matte(hex){
                         const direction = Math.atan2(playerState.velocityX, playerState.velocityZ);
                         playerState.heading += shortestAngleDiff(playerState.heading, direction) * Math.min(1, dt * 10.5);
                     }
+                } else if (estadoLoco.acao) {
+                    // Giro 180 correndo ou parada com inercia/deslize
+                    playerState.turnRate = 0;
+                    playerState.heading = estadoLoco.acao.heading;
+                    playerState.velocityX = estadoLoco.acao.velX;
+                    playerState.velocityZ = estadoLoco.acao.velZ;
+                    playerState.currentSpeed = Math.hypot(estadoLoco.acao.velX, estadoLoco.acao.velZ);
                 } else if (movendo) {
                     const angleDiff = shortestAngleDiff(playerState.heading, targetHeading);
 
@@ -2240,7 +2267,7 @@ function matte(hex){
                 }
 
                 // Movimentação do personagem com colisão nos prédios
-                if (playerState.isGrounded) {
+                if (playerState.isGrounded && !estadoLoco.acao) {
                     const speed = playerState.currentSpeed;
                     playerState.velocityX = Math.sin(playerState.heading) * speed;
                     playerState.velocityZ = Math.cos(playerState.heading) * speed;
@@ -2303,7 +2330,7 @@ function matte(hex){
                     playerRoot.position,
                     actualSpeed,
                     playerState.isGrounded,
-                    salto.roll !== null || movendo
+                    salto.roll !== null || movendo || Boolean(estadoLoco.acao)
                 );
                 let velAnimacao = actualSpeed;
                 let freandoAnimacao = !movendo || actualSpeed < .02;
@@ -2371,9 +2398,9 @@ function matte(hex){
                 }
                 salto.update(dt);
 
-                // Animação procedural dos braços, pernas e inclinação na curva (+ animações contextuais)
+                // Animação procedural dos braços, pernas e inclinação na curva (+ animações contextuais e locomoção avançada)
                 const speedRatio = velAnimacao / playerState.moveSpeed;
-                poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo });
+                poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo, locomocao: contextualAtivo ? null : estadoLoco });
 
                 const ehNoite = clima.modo === 'noite';
                 const estadoVento = vento.atualizar(dt);
@@ -2600,6 +2627,7 @@ function matte(hex){
             const atmoSunLabel = document.getElementById("atmoSunLabel");
             const atmoGlassSlider = document.getElementById("atmoGlassSlider");
             const atmoGlassLabel = document.getElementById("atmoGlassLabel");
+            const atmoGlassColorInput = document.getElementById("atmoGlassColorInput");
             const atmoRoadSlider = document.getElementById("atmoRoadSlider");
             const atmoRoadLabel = document.getElementById("atmoRoadLabel");
             const toggleWindBtn = document.getElementById("toggleWindBtn");
@@ -2648,6 +2676,7 @@ function matte(hex){
                 atmoSunLabel.textContent = `${Math.round(e.solQuenteForca * 100)}%`;
                 atmoGlassSlider.value = Math.round(e.reflexoVidroForca * 100);
                 atmoGlassLabel.textContent = `${Math.round(e.reflexoVidroForca * 100)}%`;
+                if (atmoGlassColorInput && e.corReflexoVidro) atmoGlassColorInput.value = e.corReflexoVidro;
                 atmoRoadSlider.value = Math.round(e.brilhoRuaForca * 100);
                 atmoRoadLabel.textContent = `${Math.round(e.brilhoRuaForca * 100)}%`;
                 windStrengthSlider.value = Math.round(vento.estado.forca * 100);
@@ -2676,6 +2705,9 @@ function matte(hex){
             atmoDustSlider.addEventListener("input", () => { atmosfera.estado.poeiraForca = atmoDustSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             atmoSunSlider.addEventListener("input", () => { atmosfera.estado.solQuenteForca = atmoSunSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             atmoGlassSlider.addEventListener("input", () => { atmosfera.estado.reflexoVidroForca = atmoGlassSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            if (atmoGlassColorInput) {
+                atmoGlassColorInput.addEventListener("input", () => { atmosfera.estado.corReflexoVidro = atmoGlassColorInput.value; atualizarUIAtmosfera(); });
+            }
             atmoRoadSlider.addEventListener("input", () => { atmosfera.estado.brilhoRuaForca = atmoRoadSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             windStrengthSlider.addEventListener("input", () => { vento.estado.forca = windStrengthSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             triggerGustBtn.addEventListener("click", () => { vento.dispararRajada(1.0); atualizarUIAtmosfera(); });
@@ -3364,6 +3396,7 @@ function matte(hex){
                         atmoLuzDouradaAtiva: atmosfera.estado.luzDouradaAtiva,
                         atmoSolQuenteForca: atmosfera.estado.solQuenteForca,
                         atmoReflexoVidroForca: atmosfera.estado.reflexoVidroForca,
+                        atmoCorReflexoVidro: atmosfera.estado.corReflexoVidro,
                         atmoBrilhoRuaForca: atmosfera.estado.brilhoRuaForca,
                         ventoAtivo: vento.estado.ativo,
                         ventoForca: vento.estado.forca
@@ -3531,6 +3564,7 @@ function matte(hex){
                     if (typeof d.atmoLuzDouradaAtiva === "boolean") atmosfera.estado.luzDouradaAtiva = d.atmoLuzDouradaAtiva;
                     if (Number.isFinite(d.atmoSolQuenteForca)) atmosfera.estado.solQuenteForca = d.atmoSolQuenteForca;
                     if (Number.isFinite(d.atmoReflexoVidroForca)) atmosfera.estado.reflexoVidroForca = d.atmoReflexoVidroForca;
+                    if (typeof d.atmoCorReflexoVidro === "string") atmosfera.estado.corReflexoVidro = d.atmoCorReflexoVidro;
                     if (Number.isFinite(d.atmoBrilhoRuaForca)) atmosfera.estado.brilhoRuaForca = d.atmoBrilhoRuaForca;
                     if (typeof d.ventoAtivo === "boolean") vento.estado.ativo = d.ventoAtivo;
                     if (Number.isFinite(d.ventoForca)) vento.estado.forca = d.ventoForca;
@@ -3551,7 +3585,7 @@ function matte(hex){
                 camCurveSlider, camDistSlider, camLensSlider, camTiltSlider, npcRangeSlider, npcFovSlider,
                 npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider,
                 nightIntensitySlider, nightDesatSlider, alleyStrengthSlider, alleyRangeSlider,
-                atmoFogSlider, atmoGradeSlider, atmoDustSlider, atmoSunSlider, atmoGlassSlider, atmoRoadSlider, windStrengthSlider
+                atmoFogSlider, atmoGradeSlider, atmoDustSlider, atmoSunSlider, atmoGlassSlider, atmoGlassColorInput, atmoRoadSlider, windStrengthSlider
             ].forEach((slider) => {
                 if (slider) {
                     slider.addEventListener("input", saveSettingsToCache);
