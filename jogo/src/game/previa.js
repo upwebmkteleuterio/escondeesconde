@@ -1,4 +1,4 @@
-import { personalizarLia } from '../../../lia-preview/movimento/personagens/personalizacao.js';
+import { personalizarLia, obterPersonagem, aplicarEstiloAnime } from '../../../lia-preview/movimento/personagens/personalizacao.js';
 
 const movimento = '/movimento/';
 let bibliotecas;
@@ -16,7 +16,8 @@ function carregarScript(nome) {
     });
 }
 
-export async function montarPrevia(canvas, signal) {
+export async function montarPrevia(canvas, signal, personagemId = 'lia') {
+    const info = obterPersonagem(personagemId);
     bibliotecas ??= (async () => {
         if (!window.BABYLON) await carregarScript('babylon.js');
         await carregarScript('babylonjs.loaders.min.js');
@@ -35,20 +36,20 @@ export async function montarPrevia(canvas, signal) {
     try {
         const scene = new B.Scene(engine);
         scene.clearColor = new B.Color4(0, 0, 0, 0);
-        const camera = new B.ArcRotateCamera('Órbita', Math.PI / 2, 1.48, 3.45, new B.Vector3(0, .80, 0), scene);
-        camera.lowerRadiusLimit = 1.8;
+        const camera = new B.ArcRotateCamera('Órbita', Math.PI / 2, 1.48, 3.45, new B.Vector3(0, .82, 0), scene);
+        camera.lowerRadiusLimit = 1.65;
         camera.upperRadiusLimit = 5;
         camera.wheelDeltaPercentage = .025;
         camera.panningSensibility = 0;
         camera.fov = .58;
         camera.attachControl(canvas, true);
         const ambiente = new B.HemisphericLight('Ambiente', new B.Vector3(0, 1, .2), scene);
-        ambiente.intensity = 1;
+        ambiente.intensity = info.estilo === 'anime' ? 1.15 : 1;
         const luz = new B.DirectionalLight('Luz', new B.Vector3(-.6, -.7, -1), scene);
-        luz.intensity = 1.38;
-        const root = new B.TransformNode('Lia', scene);
+        luz.intensity = info.estilo === 'anime' ? 1.55 : 1.38;
+        const root = new B.TransformNode(info.nome, scene);
         const [lia, dados] = await Promise.all([
-            B.SceneLoader.ImportMeshAsync('', movimento + 'personagens/', 'Lia.glb', scene),
+            B.SceneLoader.ImportMeshAsync('', movimento + 'personagens/', info.arquivo, scene),
             fetch(movimento + 'personagens/lia-ual.json', { signal }).then(response => {
                 if (!response.ok) throw new Error('Animação de repouso indisponível.');
                 return response.json();
@@ -56,6 +57,7 @@ export async function montarPrevia(canvas, signal) {
         ]);
         if (signal.aborted) { dispose(); return; }
         lia.meshes[0].parent = root;
+        if (info.estilo === 'anime') aplicarEstiloAnime(lia.meshes);
         const chao = Object.assign(() => 0, { nearSteps: () => false });
         const repouso = animacaoHumana(lia.skeletons[0], root, dados, chao);
         resize = new ResizeObserver(() => engine.resize());

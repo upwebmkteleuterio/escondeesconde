@@ -23,6 +23,58 @@ export function salvarCores(cores) {
     catch { /* The current React session still keeps the selection. */ }
 }
 
+export const personagens = [
+    { id: 'lia', nome: 'Lia', arquivo: 'Lia.glb', estilo: 'estilizado' },
+    { id: 'kai', nome: 'Kai (Anime)', arquivo: 'Kai.glb', estilo: 'anime' },
+];
+const chavePersonagem = 'lia.personagem.v1';
+
+export function obterPersonagem(id) {
+    return personagens.find(p => p.id === id) || personagens[0];
+}
+
+export function lerPersonagem() {
+    try { return obterPersonagem(localStorage.getItem(chavePersonagem)).id; }
+    catch { return personagens[0].id; }
+}
+
+export function salvarPersonagem(id) {
+    try { localStorage.setItem(chavePersonagem, obterPersonagem(id).id); }
+    catch { /* The current React session still keeps the selection. */ }
+}
+
+export function aplicarEstiloAnime(malhas) {
+    if (!window.BABYLON) return;
+    const B = window.BABYLON;
+    const corContorno = new B.Color3(0.06, 0.08, 0.15);
+    const usarContorno = new Set(['Blusa', 'Calça', 'Cabelo']);
+    const materiaisVistos = new Set();
+
+    for (const malha of malhas) {
+        if (!malha || malha.getTotalVertices?.() === 0) continue;
+        const nomeMat = malha.material?.name || '';
+        const nomeMalha = malha.name || '';
+        if (usarContorno.has(nomeMat) || usarContorno.has(nomeMalha)) {
+            malha.renderOutline = true;
+            malha.outlineWidth = nomeMat === 'Cabelo' ? 0.0022 : 0.0026;
+            malha.outlineColor = corContorno;
+        }
+        const mat = malha.material;
+        if (mat && !materiaisVistos.has(mat)) {
+            materiaisVistos.add(mat);
+            // Realce sutil azulado nas bordas (rim anime) em roupas escuras e cabelo
+            if (nomeMat === 'Blusa' || nomeMat === 'Calça' || nomeMat === 'Cabelo') {
+                if ('sheen' in mat && mat.sheen) {
+                    mat.sheen.isEnabled = true;
+                    mat.sheen.intensity = 0.48;
+                    mat.sheen.roughness = 0.32;
+                    mat.sheen.color = new B.Color3(0.24, 0.52, 0.98);
+                }
+            }
+        }
+    }
+}
+
 export function personalizarLia(malhas) {
     const materiais = new Map();
     for (const malha of malhas) {

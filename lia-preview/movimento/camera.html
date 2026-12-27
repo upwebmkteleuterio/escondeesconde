@@ -837,7 +837,7 @@
         import { criarSistemaPostes } from './cenario/postes.js';
         import { criarFaseCidade } from './cenario/cidade.js';
         import { criarAssetZoo } from './cenario/zoo.js';
-        import { lerCores, personalizarLia } from './personagens/personalizacao.js';
+        import { lerCores, personalizarLia, lerPersonagem, obterPersonagem, aplicarEstiloAnime } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
         import { lerAnalogico } from './controles/analogico.js';
         import { criarEscada } from './cenario/escada.js';
@@ -1009,9 +1009,11 @@ function matte(hex){
             playerVisual.parent = playerRoot;
             let poseLia, clipesLia, atualizarEscuridaoLia;
             const coresJogador = lerCores();
+            const personagemAtual = obterPersonagem(lerPersonagem());
             try {
-                const lia = await BABYLON.SceneLoader.ImportMeshAsync("", "personagens/", "Lia.glb", scene);
+                const lia = await BABYLON.SceneLoader.ImportMeshAsync("", "personagens/", personagemAtual.arquivo, scene);
                 lia.meshes[0].parent = playerVisual;
+                if (personagemAtual.estilo === 'anime') aplicarEstiloAnime(lia.meshes);
                 personalizarLia(lia.meshes)(coresJogador);
                 sombras.registrar(lia.meshes);
                 postes.registrarPersonagem(lia.meshes);

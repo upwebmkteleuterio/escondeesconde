@@ -1,16 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { coresPadrao, paleta } from '../../../lia-preview/movimento/personagens/personalizacao.js';
+import { coresPadrao, paleta, personagens, obterPersonagem } from '../../../lia-preview/movimento/personagens/personalizacao.js';
 import { montarPrevia } from '../game/previa.js';
 
-export default function Personagem({ cores, alterarCores }) {
+export default function Personagem({ cores, alterarCores, personagem, alterarPersonagem }) {
     const canvas = useRef(null);
     const [aplicar, definirAplicar] = useState(null);
     const [erro, definirErro] = useState(false);
+    const atual = obterPersonagem(personagem);
 
     useEffect(() => {
         const controller = new AbortController();
-        montarPrevia(canvas.current, controller.signal).then(personalizar => {
+        definirAplicar(null);
+        definirErro(false);
+        montarPrevia(canvas.current, controller.signal, atual.id).then(personalizar => {
             if (!controller.signal.aborted) definirAplicar(() => personalizar);
         }).catch(error => {
             if (!controller.signal.aborted) {
@@ -19,18 +22,23 @@ export default function Personagem({ cores, alterarCores }) {
             }
         });
         return () => controller.abort();
-    }, []);
+    }, [atual.id]);
     useEffect(() => { aplicar?.(cores); }, [aplicar, cores]);
 
     return <main className="selecao">
         <div className="previa">
-            <canvas ref={canvas} aria-label="Lia em 3D, em repouso" />
+            <canvas ref={canvas} aria-label={`${atual.nome} em 3D, em repouso`} />
             <p className="legenda" role="status">
-                {erro ? 'A prévia 3D não pôde ser carregada.' : aplicar ? 'Arraste para girar · Use a pinça ou a roda para aproximar' : 'Carregando a Lia…'}
+                {erro ? 'A prévia 3D não pôde ser carregada.' : aplicar ? 'Arraste para girar · Use a pinça ou a roda para aproximar' : `Carregando ${atual.nome}…`}
             </p>
         </div>
         <section className="personalizacao" aria-labelledby="nome">
-            <h1 id="nome">Lia</h1>
+            <div className="seletor-personagem" role="group" aria-label="Escolher personagem">
+                {personagens.map(p => <button key={p.id} type="button" className="aba-personagem"
+                    aria-pressed={p.id === atual.id}
+                    onClick={() => alterarPersonagem(p.id)}>{p.nome}</button>)}
+            </div>
+            <h1 id="nome">{atual.nome}</h1>
             {Object.keys(coresPadrao).map(peca => <fieldset key={peca}>
                 <legend>{peca}</legend>
                 <div className="paleta">
