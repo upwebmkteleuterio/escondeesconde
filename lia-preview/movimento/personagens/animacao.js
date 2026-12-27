@@ -42,7 +42,11 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
     let forcaAterrissagem = 0;
     let strideWarp = 1;
     const Q_IDENTIDADE = BABYLON.Quaternion.Identity();
+    const Q_TEMP_OLHAR = new BABYLON.Quaternion();
     const PERNA_WARP = ['ThighL', 'ShinL', 'ThighR', 'ShinR'];
+    const TRONCO_OLHAR_TRAS = ['Hips', 'Spine', 'Head', 'ArmL', 'ForearmL', 'ArmR', 'ForearmR'];
+    let pesoOlharTrasSuave = 0;
+    let clipOlharTrasAtivo = null;
     const previous = root.position.clone();
 
     function update(dt, speed, grounded, sprint, roll = null, braking = speed < .09, numeroPulos = 0, detalhes = null) {
@@ -80,11 +84,6 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         const loco = detalhes?.locomocao;
         const locoInercia = loco?.inercia;
         const locoOlhar = loco?.olhar;
-        const usarOlharTras = Boolean(
-            locoOlhar?.olharTrasClip
-            && locoOlhar.olharTrasProgresso > 0.02
-            && data.clips[locoOlhar.olharTrasClip]
-        );
 
         let next = marcha;
         if (speed < (state === 'idle' ? .17 : .09)) next = 'idle';
@@ -96,30 +95,24 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             next = 'land';
         } else if (contextualClip && data.clips[contextualClip]) {
             next = contextualClip;
-        } else if (next === 'idle' && usarOlharTras) {
-            next = locoOlhar.olharTrasClip;
         }
 
-        const ehOlharTras = Boolean(usarOlharTras && next === locoOlhar.olharTrasClip);
         const ehContextual = next === contextualClip && Boolean(contextualClip);
-        const ehEspecial = ehContextual || ehOlharTras;
 
-        if (wasContextual && !ehEspecial && next === 'idle') {
+        if (wasContextual && !ehContextual && next === 'idle') {
             saindoContextual = 0.65;
         } else if (next !== 'idle') {
             saindoContextual = 0;
         } else if (saindoContextual > 0) {
             saindoContextual = Math.max(0, saindoContextual - dt);
         }
-        wasContextual = ehEspecial;
+        wasContextual = ehContextual;
         wasGrounded = grounded;
         elapsed = next === state && !novoPulo ? elapsed + dt : 0;
         state = next;
         const clip = data.clips[state];
         let progress = elapsed / clip.seconds % 1;
-        if (ehOlharTras) {
-            progress = Math.min(1, Math.max(0, locoOlhar.olharTrasProgresso));
-        } else if (ehContextual && contextual?.oneShot) {
+        if (ehContextual && contextual?.oneShot) {
             progress = Math.min(1, Math.max(0, contextual.progresso ?? (elapsed / clip.seconds)));
         }
         const saindoEmMovimento = state === 'roll' && !braking && speed > .12 && roll > .72;
@@ -140,11 +133,9 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             const duration = { takeoff:.17, air:.47, land:.23 }[state];
             progress = Math.min(1, elapsed/duration);
         }
-        const blendRate = ehOlharTras
-            ? 8.5
-            : ehContextual
-                ? (elapsed < .35 ? 9 : 30)
-                : (saindoContextual > 0 ? 4.5 : (elapsed < .12 ? 20 : 58));
+        const blendRate = ehContextual
+            ? (elapsed < .35 ? 9 : 30)
+            : (saindoContextual > 0 ? 4.5 : (elapsed < .12 ? 20 : 58));
         const blend = 1 - Math.exp(-dt * blendRate);
         const pose = sample(state, progress, blend, mistura);
         for (const [name, rotation] of pose) {
@@ -170,7 +161,7 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
         // Lean & Banking procedural estilo Unreal Engine + absorcao de tronco do Landing Squash
         const spineJoint = joints.get('Spine');
         const headJoint = joints.get('Head');
-        if (!ehEspecial && state !== 'roll' && grounded) {
+        if (!ehContextual && state !== 'roll' && grounded) {
             const lp = (locoInercia?.leanPitch || 0) + pulsoAterrissagem * 0.16;
             const lr = -(locoInercia?.leanRoll || 0); // Inclina para dentro da curva no espaco glTF
             if (Math.abs(lp) > 0.002 || Math.abs(lr) > 0.002) {
@@ -190,21 +181,45 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
             }
         }
 
-        // Giro horizontal natural da cabeca seguindo a camera (apenas parado, nivelado nos olhos)
-        if (headJoint && locoOlhar && !ehEspecial && state !== 'roll' && Math.abs(locoOlhar.cabecaYaw) > 0.01) {
+        // Giro horizontal natural da cabeca + blend continuo para Looking Behind (zero troca de estado = zero chacoalhada!)
+        if (headJoint && locoOlhar && !ehContextual && state === 'idle' && Math.abs(locoOlhar.cabecaYaw) > 0.01) {
             const gltfYaw = -locoOlhar.cabecaYaw;
             const gltfRoll = locoOlhar.cabecaYaw * 0.10;
             const qOlhar = BABYLON.Quaternion.RotationYawPitchRoll(gltfYaw, 0, gltfRoll);
             headJoint.rotationQuaternion = qOlhar.multiply(headJoint.rotationQuaternion);
         }
 
+        const alvoClipTras = (state === 'idle' && !ehContextual && locoOlhar?.olharTrasClip && data.clips[locoOlhar.olharTrasClip])
+            ? locoOlhar.olharTrasClip
+            : null;
+        if (alvoClipTras) clipOlharTrasAtivo = alvoClipTras;
+        const alvoPesoTras = alvoClipTras ? Math.min(1, Math.max(0, locoOlhar.olharTrasProgresso)) : 0;
+        pesoOlharTrasSuave += (alvoPesoTras - pesoOlharTrasSuave) * (1 - Math.exp(-dt * 8.5));
+        if (pesoOlharTrasSuave < 0.004) {
+            pesoOlharTrasSuave = 0;
+            clipOlharTrasAtivo = null;
+        } else if (clipOlharTrasAtivo && state === 'idle' && !ehContextual && data.clips[clipOlharTrasAtivo]) {
+            const clipTras = data.clips[clipOlharTrasAtivo];
+            const ultimoFrame = clipTras.frames[clipTras.frames.length - 1];
+            const s = pesoOlharTrasSuave * pesoOlharTrasSuave * (3 - 2 * pesoOlharTrasSuave);
+            for (let i = 0; i < TRONCO_OLHAR_TRAS.length; i++) {
+                const nomeOsso = TRONCO_OLHAR_TRAS[i];
+                const idxOsso = data.joints.indexOf(nomeOsso);
+                const joint = joints.get(nomeOsso);
+                if (idxOsso >= 0 && joint?.rotationQuaternion) {
+                    BABYLON.Quaternion.FromArrayToRef(ultimoFrame, idxOsso * 4, Q_TEMP_OLHAR);
+                    BABYLON.Quaternion.SlerpToRef(joint.rotationQuaternion, Q_TEMP_OLHAR, s, joint.rotationQuaternion);
+                }
+            }
+        }
+
         const index = progress * (clip.offsets.length - 1);
         const from = Math.floor(index);
         const a = clip.offsets[from], b = clip.offsets[Math.ceil(index)];
-        const dropInercia = (locoInercia && !ehEspecial && state !== 'roll' && grounded) ? (locoInercia.hipDropY || 0) : 0;
-        const dropAterrissagem = (!ehEspecial && state !== 'roll' && grounded) ? (-pulsoAterrissagem * 0.068) : 0;
+        const dropInercia = (locoInercia && !ehContextual && state !== 'roll' && grounded) ? (locoInercia.hipDropY || 0) : 0;
+        const dropAterrissagem = (!ehContextual && state !== 'roll' && grounded) ? (-pulsoAterrissagem * 0.068) : 0;
         hips.position.x = BABYLON.Scalar.Lerp(hips.position.x, BABYLON.Scalar.Lerp(a[0],b[0],index-from), blend);
-        hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, BABYLON.Scalar.Lerp(a[1],b[1],index-from) + dropInercia + dropAterrissagem, ehEspecial ? blend : 1);
+        hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, BABYLON.Scalar.Lerp(a[1],b[1],index-from) + dropInercia + dropAterrissagem, ehContextual ? blend : 1);
         if (state === 'roll') {
             apoiarRolamento(joints, root, floor);
             if (mistura) {
@@ -213,11 +228,11 @@ export function animacaoHumana(skeleton, root, data, floor, wall) {
                 const altura = BABYLON.Scalar.Lerp(offsets[Math.floor(i)][1], offsets[Math.ceil(i)][1], i % 1);
                 hips.position.y = BABYLON.Scalar.Lerp(hips.position.y, altura, mistura.peso);
             }
-        } else if (usarIk && !ehEspecial) {
+        } else if (usarIk && !ehContextual) {
             resolve(dt, grounded, phase, speed, braking,
                 state === 'walk' && !stairs ? Math.min(1,speed/1.2,elapsed*8) : 0);
         }
-        if (usarBalanco && !ehEspecial) balanco(dt,speed,grounded,phase,state === 'roll');
+        if (usarBalanco && !ehContextual) balanco(dt,speed,grounded,phase,state === 'roll');
 
         // Folhinha 3D na mao durante a animacao de pegar folha (some imediatamente se interrompida)
         if (folhaMao) {
