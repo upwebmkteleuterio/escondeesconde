@@ -845,6 +845,7 @@
         import { criarSistemaEscuridao } from './cenario/escuridao.js';
         import { criarSistemaPostes } from './cenario/postes.js';
         import { criarFaseCidade } from './cenario/cidade.js';
+        import { sortearSpawnsPolarizados } from './cenario/spawnsPolarizados.js';
         import { criarAssetZoo } from './cenario/zoo.js';
         import { lerCores, personalizarLia, lerPersonagem, obterPersonagem, aplicarEstiloAnime } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
@@ -948,11 +949,25 @@ function matte(hex){
   material.diffuseColor.scaleInPlace(.51)
   return material
 }
-            const modoCena = new URLSearchParams(window.location.search).get('modo') || 'playground';
+            const paramsCarga = new URLSearchParams(window.location.search);
+            const modoCena = paramsCarga.get('modo') || 'playground';
+            const emPartidaInicial = paramsCarga.get('partida') === '1';
+            const papelInicial = paramsCarga.get('papel') === 'cacador' ? 'cacador' : 'fugitivo';
+            function notificarProgressoCarga(pct, etapa) {
+                if (window.parent !== window) {
+                    try {
+                        window.parent.postMessage({ tipo: 'hidefall:progresso_carga', pct, etapa }, '*');
+                    } catch {
+                        // ignora
+                    }
+                }
+            }
+            notificarProgressoCarga(18, 'Montando a cidade e prédios…');
             const postes = criarSistemaPostes(scene);
             const plazaRadius = 15;
             let asfalto, floorHeight, limitesMundo, atualizarPenumbra, atualizarArvores;
             let spawnX = 0, spawnZ = -4;
+            let spawnsPolarizados = null;
 
             if (modoCena === 'cidade') {
                 const fase = criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, sombras, postes });
@@ -961,8 +976,16 @@ function matte(hex){
                 limitesMundo = fase.limites;
                 atualizarPenumbra = fase.atualizarPenumbra;
                 atualizarArvores = fase.atualizarArvores;
-                spawnX = fase.spawn.x;
-                spawnZ = fase.spawn.z;
+                if (emPartidaInicial) {
+                    spawnsPolarizados = sortearSpawnsPolarizados(papelInicial);
+                    window.__hidefallSpawns = spawnsPolarizados;
+                    spawnX = spawnsPolarizados.jogador.x;
+                    spawnZ = spawnsPolarizados.jogador.z;
+                } else {
+                    spawnX = fase.spawn.x;
+                    spawnZ = fase.spawn.z;
+                }
+                notificarProgressoCarga(46, 'Carregando personagem e animações…');
             } else if (modoCena === 'zoo') {
                 const zoo = criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombras, postes, matte });
                 asfalto = zoo.asfalto;
@@ -1227,6 +1250,7 @@ function matte(hex){
                 : null;
             if (motorPartida) window.__hidefallPartida = motorPartida;
 
+            notificarProgressoCarga(74, 'Preparando poderes, bots e iluminação…');
             const multiplayerTeste = criarTesteMultiplayer(
                 scene,
                 floorHeight,
@@ -1239,6 +1263,7 @@ function matte(hex){
                     modoCidade: modoCena === 'cidade',
                     papelJogador: papelParam,
                     motorPartida,
+                    spawnsBots: spawnsPolarizados ? spawnsPolarizados.bots : null,
                     onBotTocarTorre: () => {
                         const ang = Math.random() * Math.PI * 2;
                         const dest = encontrarPontoNaRua(spawnX + Math.cos(ang) * 28, spawnZ + Math.sin(ang) * 28);
@@ -4021,6 +4046,16 @@ function matte(hex){
                 }
             });
 
+            notificarProgressoCarga(92, 'Compilando shaders da GPU…');
+            window.addEventListener('message', ev => {
+                if (ev.data?.tipo === 'hidefall:match_go') {
+                    if (typeof ev.data.startedAtMs === 'number') {
+                        cronometroCiclo?.sincronizarInicioPartida(ev.data.startedAtMs);
+                    }
+                    if (emPartida && !entradaDisparada) iniciarSequenciaEntradaPartida();
+                }
+            });
+
             engine.runRenderLoop(() => {
                 if (document.hidden || contextoPerdido) return;
                 atualizarPosProcesso();
@@ -4030,9 +4065,10 @@ function matte(hex){
                     if (framesRenderizados >= 4) {
                         parentNotificado = true;
                         if (window.parent !== window) {
-                            window.parent.postMessage({ tipo: 'hidefall:cena_pronta' }, '*');
+                            window.parent.postMessage({ tipo: 'hidefall:player_loaded' }, '*');
+                        } else if (emPartida && !entradaDisparada) {
+                            iniciarSequenciaEntradaPartida();
                         }
-                        if (emPartida && !entradaDisparada) iniciarSequenciaEntradaPartida();
                     }
                 }
                 const agora = performance.now();

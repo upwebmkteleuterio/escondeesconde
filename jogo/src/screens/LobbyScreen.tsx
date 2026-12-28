@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import FeixesAnimados from '@/components/FeixesAnimados';
 import { montarCenaLobby, type ParticipanteLobby3D } from '@/game/lobbyScene';
+import { precarregarAssetsCidade } from '@/game/preloadCidade';
 import { serversService } from '@/services/serversService';
 import type { CoresPersonagem } from '@/types';
 
@@ -92,6 +93,10 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
         document.addEventListener('visibilitychange', aoMudarVisibilidade);
         return () => document.removeEventListener('visibilitychange', aoMudarVisibilidade);
     }, [navigate]);
+
+    useEffect(() => {
+        precarregarAssetsCidade();
+    }, []);
 
     useEffect(() => {
         if (!canvasRef.current) return;

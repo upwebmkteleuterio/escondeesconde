@@ -455,6 +455,29 @@ export default function RulesBlueprintScreen() {
                                 ))}
                             </div>
                         </div>
+
+                        {/* Carregamento Real, Barreira de Prontidão & Spawns Polarizados */}
+                        <div className="rounded-3xl border border-amber-300/20 bg-white/5 p-5">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-base font-bold text-amber-300">
+                                    🚀 Carregamento Real, Sincronização (15s) &amp; Nascimento Polarizado
+                                </h2>
+                                <span className="rounded-full border border-amber-300/30 bg-amber-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+                                    Ready Barrier: {GAME_RULES.carregamentoESincronizacao.limiteBarreiraProntidaoSegundos}s máx
+                                </span>
+                            </div>
+                            <div className="grid gap-2.5 md:grid-cols-2">
+                                {GAME_RULES.carregamentoESincronizacao.regras.map(item => (
+                                    <div
+                                        key={item.titulo}
+                                        className="rounded-2xl border border-white/10 bg-black/25 p-3 text-xs"
+                                    >
+                                        <p className="mb-1 font-bold text-amber-200">{item.titulo}</p>
+                                        <p className="text-slate-300">{item.descricao}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     </section>
                 )}
 

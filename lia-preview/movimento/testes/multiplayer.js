@@ -214,8 +214,9 @@ export function criarTesteMultiplayer(
 
                 // Se o jogador é Fugitivo, o bot 0 (BRUNO) assume o papel de Caçador; se o jogador é Caçador, os 3 bots são Fugitivos
                 const papelBot = papelJogadorAtual === 'fugitivo' && indice === 0 ? 'cacador' : 'fugitivo';
-                const startX = modoCidade ? rota.spawnX : rota.x;
-                const startZ = modoCidade ? rota.spawnZ : rota.z;
+                const spawnPersonalizado = Array.isArray(opcoes.spawnsBots) ? opcoes.spawnsBots[indice] : null;
+                const startX = modoCidade ? (spawnPersonalizado?.x ?? rota.spawnX) : rota.x;
+                const startZ = modoCidade ? (spawnPersonalizado?.z ?? rota.spawnZ) : rota.z;
 
                 const sombraCircular = criarDiscoSombra(indice + 1);
                 const cerebro = modoCidade

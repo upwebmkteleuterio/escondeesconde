@@ -302,6 +302,32 @@ export const GAME_RULES = {
         ],
     },
 
+    carregamentoESincronizacao: {
+        limiteBarreiraProntidaoSegundos: 15,
+        regras: [
+            {
+                titulo: 'Barra Real por Marcos (Milestones + Shimmer)',
+                descricao: 'Mede etapas reais do motor 3D (18% Cidade → 46% Personagem/Animações → 74% Poderes/Bots/Luz → 92% Shaders GPU → 100% Pronto) com brilho animado suave, sem travar nem simular progresso falso.',
+            },
+            {
+                titulo: 'Pré-cache Silencioso no Lobby (0% GPU)',
+                descricao: 'Enquanto os jogadores aguardam no Lobby, texturas e scripts da Cidade são baixados em segundo plano para o cache HTTP (`fetch` de baixa prioridade), sem criar malhas 3D nem pesar a GPU do celular.',
+            },
+            {
+                titulo: 'Barreira de Prontidão (player_loaded → match_go · 15s)',
+                descricao: 'Cada celular avisa `player_loaded` ao terminar de carregar a fase. Assim que todos confirmam (ou ao atingir o limite de 15s), o Host envia `match_go` com `started_at` oficial para abrir a tela e iniciar o relógio de 07:00 juntos.',
+            },
+            {
+                titulo: 'Portais de Reentrada Intermediários (Planejado · 25% / 50%)',
+                descricao: 'Quem ultrapassar os 15s de carregamento ou oscilar na rede poderá entrar na partida em janelas intermediárias (25% e 50% do ciclo de 7 minutos) através de um portal de energia.',
+            },
+            {
+                titulo: 'Nascimento Polarizado (Caçador na Ponta Oposta)',
+                descricao: 'Os Fugitivos nascem no mesmo quadrante da cidade em cruzamentos separados (18m–25m entre si, nunca empilhados); o Caçador nasce obrigatoriamente no quadrante diametralmente oposto (~60m–75m, além dos 44m de visão).',
+            },
+        ],
+    },
+
     supabaseBlueprint: {
         camadaTempoReal: 'Supabase Realtime (Presence + Broadcast) no canal privado servidor:<id>. Não grava posição no Postgres.',
         camadaPersistencia: 'Camada /services desacoplada (hoje localStorage, na produção troca cirúrgica para @supabase/supabase-js).',
