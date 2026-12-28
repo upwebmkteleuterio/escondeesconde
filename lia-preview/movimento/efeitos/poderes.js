@@ -7,6 +7,8 @@
  * - raio_x         (👁️ lente central "Visão Superman" atravessando prédios próximos sem bugar bots)
  */
 
+import { criarControladorRaioX, criarControladorPredador } from './shadersPoderes.js';
+
 export const CATALOGO_PODERES = {
     adrenalina: {
         id: 'adrenalina',
@@ -185,19 +187,19 @@ export function criarSistemaPoderes(scene, {
             #hfPowerBtnWrap {
                 position: fixed;
                 right: max(18px, env(safe-area-inset-right));
-                bottom: max(116px, calc(env(safe-area-inset-bottom) + 106px));
+                bottom: max(128px, calc(env(safe-area-inset-bottom) + 118px));
                 z-index: 25;
-                width: 82px;
-                height: 82px;
+                width: 68px;
+                height: 68px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
             }
             #hfPowerFlashRing {
                 position: absolute;
-                inset: 2px;
+                inset: 1px;
                 border-radius: 9999px;
-                border: 3px solid transparent;
+                border: 2px solid transparent;
                 pointer-events: none;
                 opacity: 0;
                 transform: scale(0.85);
@@ -207,11 +209,11 @@ export function criarSistemaPoderes(scene, {
             }
             #hfPowerBtn {
                 position: relative;
-                width: 64px;
-                height: 64px;
+                width: 56px;
+                height: 56px;
                 padding: 0;
                 border-radius: 9999px;
-                border: 2px solid rgba(255,255,255,0.26);
+                border: none;
                 background: rgba(10, 15, 30, 0.78);
                 backdrop-filter: blur(10px);
                 -webkit-backdrop-filter: blur(10px);
@@ -221,8 +223,8 @@ export function criarSistemaPoderes(scene, {
                 justify-content: center;
                 cursor: pointer;
                 overflow: hidden;
-                box-shadow: 0 8px 24px rgba(0,0,0,0.48), inset 0 0 12px rgba(255,255,255,0.08);
-                transition: transform 140ms ease, box-shadow 220ms ease, border-color 220ms ease, opacity 200ms ease;
+                box-shadow: 0 6px 18px rgba(0,0,0,0.46);
+                transition: transform 140ms ease, box-shadow 220ms ease, opacity 200ms ease;
             }
             #hfPowerBtn:active { transform: scale(0.92); }
             #hfPowerBtn.ativo { animation: hfPulsoAtivo 1.1s ease-in-out infinite; }
@@ -231,8 +233,8 @@ export function criarSistemaPoderes(scene, {
             #hfPowerSvg {
                 position: absolute;
                 inset: 0;
-                width: 82px;
-                height: 82px;
+                width: 68px;
+                height: 68px;
                 pointer-events: none;
                 transform: rotate(-90deg);
             }
@@ -553,15 +555,15 @@ export function criarSistemaPoderes(scene, {
 
         <div id="hfPowerBtnWrap">
             <div id="hfPowerFlashRing" aria-hidden="true"></div>
-            <svg id="hfPowerSvg" viewBox="0 0 82 82" aria-hidden="true">
-                <!-- 3 arcos de fundo (apagados) -->
-                <circle class="hf-arc-bg" cx="41" cy="41" r="37" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4" stroke-linecap="round" />
-                <circle class="hf-arc-bg" cx="41" cy="41" r="37" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4" stroke-linecap="round" />
-                <circle class="hf-arc-bg" cx="41" cy="41" r="37" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4" stroke-linecap="round" />
-                <!-- 3 arcos ativos (cargas 1, 2 e 3) -->
-                <circle id="hfArc0" cx="41" cy="41" r="37" fill="none" stroke="#fde68a" stroke-width="4.6" stroke-linecap="round" />
-                <circle id="hfArc1" cx="41" cy="41" r="37" fill="none" stroke="#fde68a" stroke-width="4.6" stroke-linecap="round" />
-                <circle id="hfArc2" cx="41" cy="41" r="37" fill="none" stroke="#fde68a" stroke-width="4.6" stroke-linecap="round" />
+            <svg id="hfPowerSvg" viewBox="0 0 68 68" aria-hidden="true">
+                <!-- 3 arcos finos de fundo (apagados) -->
+                <circle class="hf-arc-bg" cx="34" cy="34" r="31.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.6" stroke-linecap="round" />
+                <circle class="hf-arc-bg" cx="34" cy="34" r="31.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.6" stroke-linecap="round" />
+                <circle class="hf-arc-bg" cx="34" cy="34" r="31.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.6" stroke-linecap="round" />
+                <!-- 3 arcos finos ativos (cargas 1, 2 e 3) -->
+                <circle id="hfArc0" cx="34" cy="34" r="31.5" fill="none" stroke="#fde68a" stroke-width="2.8" stroke-linecap="round" />
+                <circle id="hfArc1" cx="34" cy="34" r="31.5" fill="none" stroke="#fde68a" stroke-width="2.8" stroke-linecap="round" />
+                <circle id="hfArc2" cx="34" cy="34" r="31.5" fill="none" stroke="#fde68a" stroke-width="2.8" stroke-linecap="round" />
             </svg>
             <button id="hfPowerBtn" type="button" class="vazio" title="Ativar poder coletado (Tecla E)">
                 <span id="hfPowerIcon">?</span>
@@ -584,10 +586,10 @@ export function criarSistemaPoderes(scene, {
     const waterFly = hudRoot.querySelector('#hfWaterFly');
     const dropEls = Array.from(hudRoot.querySelectorAll('.hf-drop'));
 
-    // Geometria exata dos 3 arcos formando um círculo com 3 pontinhas apagadas
-    const R = 37;
+    // Geometria exata de 1 única linha fina dividida em 3 arcos com 3 espacinhos
+    const R = 31.5;
     const CIRC = 2 * Math.PI * R;
-    const GAP = 11.5;
+    const GAP = 9.5;
     const SEG = CIRC / 3 - GAP;
     const arcsBg = Array.from(hudRoot.querySelectorAll('.hf-arc-bg'));
     const arcsAtivos = [0, 1, 2].map(i => hudRoot.querySelector(`#hfArc${i}`));
@@ -608,12 +610,11 @@ export function criarSistemaPoderes(scene, {
 
         btnPoder.classList.toggle('vazio', !infoVisivel);
         btnPoder.classList.toggle('ativo', estado.ativo);
-        btnPoder.style.borderColor = infoVisivel ? cor : 'rgba(255,255,255,0.26)';
         btnPoder.style.boxShadow = infoVisivel
             ? (estado.ativo
-                ? `0 0 30px ${infoVisivel.brilho}, 0 8px 24px rgba(0,0,0,0.5)`
-                : `0 0 16px ${infoVisivel.brilho}, 0 8px 24px rgba(0,0,0,0.48)`)
-            : '0 8px 24px rgba(0,0,0,0.45)';
+                ? `0 0 22px ${infoVisivel.brilho}, 0 6px 18px rgba(0,0,0,0.48)`
+                : `0 0 12px ${infoVisivel.brilho}, 0 6px 18px rgba(0,0,0,0.46)`)
+            : '0 6px 18px rgba(0,0,0,0.44)';
 
         // Renderiza a arte real WebP do poder (ou '?' sutil quando vazio)
         const chaveIcone = infoVisivel ? infoVisivel.id : 'vazio';
@@ -985,18 +986,18 @@ export function criarSistemaPoderes(scene, {
     const texHaloCard = criarTexturaHaloChao(
         scene,
         'haloChaoCardTex',
-        'rgba(254, 240, 138, 0.95)',
-        'rgba(167, 139, 250, 0.62)',
-        'rgba(109, 40, 217, 0.22)',
+        'rgba(255, 196, 20, 0.95)',
+        'rgba(245, 158, 11, 0.78)',
+        'rgba(180, 96, 0, 0.30)',
     );
     const matHaloCard = new BABYLON.StandardMaterial('matHaloChaoCard', scene);
     matHaloCard.emissiveTexture = texHaloCard;
     matHaloCard.opacityTexture = texHaloCard;
-    matHaloCard.emissiveColor = BABYLON.Color3.White();
+    matHaloCard.emissiveColor = new BABYLON.Color3(1.0, 0.78, 0.12);
     matHaloCard.disableLighting = true;
-    matHaloCard.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    matHaloCard.alphaMode = BABYLON.Engine.ALPHA_COMBINE;
     matHaloCard.backFaceCulling = false;
-    matHaloCard.alpha = 0.82;
+    matHaloCard.alpha = 0.92;
 
     const matAguaCorpo = new BABYLON.StandardMaterial('matGarrafaAgua', scene);
     matAguaCorpo.diffuseColor = new BABYLON.Color3(0.18, 0.82, 1.0);
@@ -1016,18 +1017,18 @@ export function criarSistemaPoderes(scene, {
     const texHaloAgua = criarTexturaHaloChao(
         scene,
         'haloChaoAguaTex',
-        'rgba(224, 242, 254, 0.95)',
-        'rgba(56, 189, 248, 0.65)',
-        'rgba(2, 132, 199, 0.22)',
+        'rgba(32, 150, 255, 0.95)',
+        'rgba(12, 108, 255, 0.78)',
+        'rgba(0, 64, 210, 0.30)',
     );
     const matHaloAgua = new BABYLON.StandardMaterial('matHaloChaoAgua', scene);
     matHaloAgua.emissiveTexture = texHaloAgua;
     matHaloAgua.opacityTexture = texHaloAgua;
-    matHaloAgua.emissiveColor = BABYLON.Color3.White();
+    matHaloAgua.emissiveColor = new BABYLON.Color3(0.12, 0.56, 1.0);
     matHaloAgua.disableLighting = true;
-    matHaloAgua.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    matHaloAgua.alphaMode = BABYLON.Engine.ALPHA_COMBINE;
     matHaloAgua.backFaceCulling = false;
-    matHaloAgua.alpha = 0.8;
+    matHaloAgua.alpha = 0.92;
 
     const cardsMapa = [];
     const pontosCards = [
@@ -1187,50 +1188,17 @@ export function criarSistemaPoderes(scene, {
     });
 
     // --- 6. EFEITOS VISUAIS DOS 3 PODERES ---
-    let sombraOculta = false;
+    const controladorRaioX = criarControladorRaioX(scene);
+    const controladorPredador = criarControladorPredador(scene, malhasJogador, sombras);
 
-    function aplicarInvisibilidadeNoJogador(progresso) {
-        if (!malhasJogador) return;
-        // Para o próprio jogador: fica translúcido estilo Predador (alpha 1.0 -> 0.30 em 1.5s)
-        const alphaSelf = 1 - 0.70 * progresso;
-        const esconderSombra = progresso > 0.35;
-        if (sombras && esconderSombra !== sombraOculta) {
-            sombraOculta = esconderSombra;
-            if (esconderSombra) sombras.remover(malhasJogador);
-            else sombras.registrar(malhasJogador, true);
-        }
-        for (const m of malhasJogador) {
-            if (!m) continue;
-            m.visibility = alphaSelf;
-            const mat = m.material;
-            if (mat && mat.emissiveColor) {
-                mat.emissiveColor.set(0.08 * progresso, 0.32 * progresso, 0.45 * progresso);
-            }
-        }
-    }
-
-    const materiaisPredioOriginais = new Map();
-
-    function aplicarRaioXNosPredios(ligado) {
+    function sincronizarLenteRaioXOverlay(ligado) {
         estado.raioXAtivo = ligado;
+        const h = window.innerHeight || 720;
+        const diametroPx = Math.round(controladorRaioX.focusRadius * 2 * h);
+        xrayLens.style.width = `${diametroPx}px`;
+        xrayLens.style.height = `${diametroPx}px`;
         xrayLens.style.opacity = ligado ? '1' : '0';
         xrayLens.style.transform = ligado ? 'translate(-50%, -50%) scale(1)' : 'translate(-50%, -50%) scale(0.86)';
-
-        for (const mat of scene.materials) {
-            if (!mat || !mat.name || !mat.name.startsWith('mat_predio_')) continue;
-            if (ligado) {
-                if (!materiaisPredioOriginais.has(mat)) {
-                    materiaisPredioOriginais.set(mat, { alpha: mat.alpha ?? 1, frozen: Boolean(mat.isFrozen) });
-                }
-                if (mat.isFrozen) mat.unfreeze();
-                mat.alpha = 0.26;
-            } else if (materiaisPredioOriginais.has(mat)) {
-                const orig = materiaisPredioOriginais.get(mat);
-                mat.alpha = orig.alpha;
-                if (orig.frozen) mat.freeze();
-            }
-        }
-        if (!ligado) materiaisPredioOriginais.clear();
     }
 
     function ativarPoder() {
@@ -1245,8 +1213,11 @@ export function criarSistemaPoderes(scene, {
         if (info.id === 'adrenalina') {
             estado.multiplicadorVelocidade = 1.4;
             speedAura.style.opacity = '1';
+        } else if (info.id === 'invisibilidade') {
+            controladorPredador.definirAtivo(true, false);
         } else if (info.id === 'raio_x') {
-            aplicarRaioXNosPredios(true);
+            controladorRaioX.definirAtivo(true);
+            sincronizarLenteRaioXOverlay(true);
         }
         atualizarArcosUI();
     }
@@ -1260,8 +1231,11 @@ export function criarSistemaPoderes(scene, {
         if (tipo === 'adrenalina') {
             estado.multiplicadorVelocidade = 1;
             speedAura.style.opacity = '0';
+        } else if (tipo === 'invisibilidade') {
+            controladorPredador.definirAtivo(false, false);
         } else if (tipo === 'raio_x') {
-            aplicarRaioXNosPredios(false);
+            controladorRaioX.definirAtivo(false);
+            sincronizarLenteRaioXOverlay(false);
         }
 
         if (estado.cargasRestantes <= 0) {
@@ -1295,6 +1269,7 @@ export function criarSistemaPoderes(scene, {
         }
 
         // 1. Anima e verifica coleta dos Cards Misteriosos (?)
+        // Regra rígida: 3/3 slots cheios -> passa direto sem acontecer nada; 1/3 ou 2/3 -> preenche +1 slot vazio sem sobrescrever; 0/3 -> sorteia novo poder!
         for (const item of cardsMapa) {
             if (item.cooldown > 0) {
                 item.cooldown -= dt;
@@ -1310,10 +1285,13 @@ export function criarSistemaPoderes(scene, {
             item.orbita.rotation.y -= dt * 3.1;
             item.orbita.rotation.z = Math.sin(tempo * 1.7 + item.fase) * 0.25;
 
-            // Pulso suave do halo no chão sincronizado com a flutuação
+            // Pulso suave do halo dourado no chão sincronizado com a flutuação
             const escHalo = 0.94 + ondaFlut * 0.12;
             item.halo.scaling.set(escHalo, escHalo, 1);
-            item.halo.visibility = 0.78 + ondaFlut * 0.18;
+            item.halo.visibility = 0.80 + ondaFlut * 0.16;
+
+            // Se os 3 slots já estão cheios, passa direto por dentro do card!
+            if (estado.cargasRestantes >= estado.cargasMaximas) continue;
 
             const dx = playerPos.x - item.root.position.x;
             const dz = playerPos.z - item.root.position.z;
@@ -1321,11 +1299,23 @@ export function criarSistemaPoderes(scene, {
                 item.root.setEnabled(false);
                 item.halo.setEnabled(false);
                 item.cooldown = 18;
-                coletarPoderMisterioso({ x: item.root.position.x, y: item.groundY, z: item.root.position.z });
+                const posVfx = { x: item.root.position.x, y: item.groundY, z: item.root.position.z };
+                if (estado.poderId && estado.cargasRestantes > 0) {
+                    // Nunca sobrescreve o poder atual: preenche +1 slot vazio!
+                    estado.cargasRestantes = Math.min(estado.cargasMaximas, estado.cargasRestantes + 1);
+                    const infoAtual = CATALOGO_PODERES[estado.poderId];
+                    dispararVfxAbsorcao(posVfx, infoAtual.cor, 'poder');
+                    dispararFlashTela(infoAtual.brilho);
+                    atualizarArcosUI();
+                    dispararImpactoBotaoPoder(infoAtual);
+                } else {
+                    coletarPoderMisterioso(posVfx);
+                }
             }
         }
 
-        // 2. Anima e verifica coleta das Garrafinhas de Água (coletável mesmo com 3/3 para feedback/teste)
+        // 2. Anima e verifica coleta das Garrafinhas de Água
+        // Regra rígida: 3/3 gotas cheias -> passa direto por dentro sem acontecer nada!
         for (const item of aguasMapa) {
             if (item.cooldown > 0) {
                 item.cooldown -= dt;
@@ -1341,33 +1331,27 @@ export function criarSistemaPoderes(scene, {
 
             const escHalo = 0.92 + ondaFlut * 0.13;
             item.halo.scaling.set(escHalo, escHalo, 1);
-            item.halo.visibility = 0.76 + ondaFlut * 0.20;
+            item.halo.visibility = 0.80 + ondaFlut * 0.16;
+
+            if (estado.aguaGotas >= 3) continue;
 
             const dx = playerPos.x - item.root.position.x;
             const dz = playerPos.z - item.root.position.z;
             if (dx * dx + dz * dz < 1.28 * 1.28) {
-                const estavaCheia = estado.aguaGotas >= 3;
                 item.root.setEnabled(false);
                 item.halo.setEnabled(false);
                 item.cooldown = 20;
-                if (!estavaCheia) {
-                    estado.aguaGotas = Math.min(3, estado.aguaGotas + 1);
-                }
+                estado.aguaGotas = Math.min(3, estado.aguaGotas + 1);
                 atualizarAguaUI();
-                dispararVfxAbsorcao({ x: item.root.position.x, y: item.groundY, z: item.root.position.z }, '#38bdf8', 'agua');
-                animarColetaAguaHUD(estavaCheia);
+                dispararVfxAbsorcao({ x: item.root.position.x, y: item.groundY, z: item.root.position.z }, '#1e90ff', 'agua');
+                animarColetaAguaHUD(false);
                 onColetarAgua?.(estado.aguaGotas);
             }
         }
 
-        // 3. Atualiza temporizador do poder ativo (10s) e transição 1.5s da Invisibilidade
-        const alvoInvis = (estado.ativo && estado.poderId === 'invisibilidade') ? 1 : 0;
-        const velInvis = 1 / 1.5; // 1.5 segundos exatos até invisibilidade total!
-        if (Math.abs(estado.progressoInvisibilidade - alvoInvis) > 0.001) {
-            const dir = alvoInvis > estado.progressoInvisibilidade ? 1 : -1;
-            estado.progressoInvisibilidade = Math.max(0, Math.min(1, estado.progressoInvisibilidade + dir * dt * velInvis));
-            aplicarInvisibilidadeNoJogador(estado.progressoInvisibilidade);
-        }
+        // 3. Atualiza shaders GLSL reais (Predador + Raio-X Lente Circular) e temporizador de 10s
+        estado.progressoInvisibilidade = controladorPredador.atualizar(dt, playerPos);
+        controladorRaioX.atualizar(dt, playerPos);
 
         if (estado.ativo) {
             estado.tempoRestante -= dt;
