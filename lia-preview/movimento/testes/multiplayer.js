@@ -7,8 +7,12 @@ const patrulhas = [
     { x: .95, z: 4.1, raioX: .68, raioZ: 2.4, fase: .8, cores: { Blusa: '#edaf50', Calça: '#9a89ba' } },
 ];
 
-const DISTANCIA_DETALHE = 18;
-const DISTANCIA_SOMBRA = 20;
+// Distâncias calibradas para celular (~1,5 quadra = ~24-27m)
+const DISTANCIA_SOMBRA_INICIO_FADE = 18;
+const DISTANCIA_SOMBRA_FIM_FADE = 27;
+const DISTANCIA_ANIM_MEDIA = 16;
+const DISTANCIA_CABELO_MEDIO = 10;
+const DISTANCIA_MAXIMA_VISIVEL = 62;
 
 // Teste 2D rápido (segmento vs AABB) para detectar se um prédio bloqueia a linha de visão.
 function segmentoInterceptaCaixa(ax, az, bx, bz, b) {
@@ -55,10 +59,45 @@ function estaOcluido(ax, az, bx, bz, obstaculos) {
     return false;
 }
 
+// Cria 1 textura radial suave compartilhada para a sombra circular no chão (Blob Shadow)
+function criarTexturaSombraCircular(scene) {
+    const tex = new BABYLON.DynamicTexture('botBlobShadowTex', { width: 64, height: 64 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, 64, 64);
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0.0, 'rgba(8, 12, 22, 0.56)');
+    grad.addColorStop(0.55, 'rgba(8, 12, 22, 0.28)');
+    grad.addColorStop(1.0, 'rgba(8, 12, 22, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    tex.hasAlpha = true;
+    tex.update();
+    return tex;
+}
+
 export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras, obstaculos = [], escuridao = null) {
     let modelo;
     let carregando;
+    let texSombraCircular = null;
     const bots = [];
+
+    const camForwardTemp = new BABYLON.Vector3();
+
+    function criarDiscoSombra(indice) {
+        if (!texSombraCircular) texSombraCircular = criarTexturaSombraCircular(scene);
+        const mat = new BABYLON.StandardMaterial('botBlobMat_' + indice, scene);
+        mat.disableLighting = true;
+        mat.diffuseTexture = texSombraCircular;
+        mat.useAlphaFromDiffuseTexture = true;
+        mat.disableDepthWrite = true;
+        mat.alpha = 1;
+
+        const disco = BABYLON.MeshBuilder.CreateGround('botBlob_' + indice, { width: 0.92, height: 0.92 }, scene);
+        disco.material = mat;
+        disco.isPickable = false;
+        disco.receiveShadows = false;
+        return { disco, mat };
+    }
 
     async function ativar() {
         if (!modelo) {
@@ -72,12 +111,32 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 const instancia = modelo.instantiateModelsToScene(undefined, false, { doNotInstantiate: true });
                 const root = new BABYLON.TransformNode('botTeste' + (indice + 1), scene);
                 for (const node of instancia.rootNodes) node.parent = root;
-                const bot = { instancia, root, rota, materiais: [], angulo: rota.fase, tempo: 0, projetaSombra: true };
+
+                const sombraCircular = criarDiscoSombra(indice + 1);
+                const bot = {
+                    instancia,
+                    root,
+                    rota,
+                    materiais: [],
+                    angulo: rota.fase,
+                    tempo: 0,
+                    acumAnim: 0,
+                    acumEscuridao: 0,
+                    visivel: true,
+                    sombraDisco: sombraCircular.disco,
+                    sombraMat: sombraCircular.mat,
+                    sombraAlphaAtual: 1,
+                };
                 bots.push(bot);
 
                 const malhas = root.getChildMeshes();
                 bot.malhas = malhas;
-                sombras?.registrar(malhas);
+                // Bots NÃO entram no ShadowGenerator 3D (corta 100% da passagem de sombra skinned na GPU!)
+                // Em vez disso, usam sombra circular leve no chão com fade suave por distância.
+                for (const malha of malhas) {
+                    if (malha) malha.receiveShadows = false;
+                }
+
                 const materiais = new Map();
                 for (const malha of malhas) {
                     const original = malha.material;
@@ -95,6 +154,8 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 posicionar(bot);
                 bot.posar = animacaoHumana(instancia.skeletons[0], root, clipes, chao);
                 bot.atualizarEscuridao = escuridao?.criarControladorPersonagem(malhas, false) || null;
+                // Aplica 1 pose inicial imediata para não ficar em T-pose se iniciar oculto
+                bot.posar(0.016, 2.2, true, 0, null, false, 0, { ik: false, balanco: false, qualidadeBalanco: 'off' });
             });
         } catch (erro) {
             desativar();
@@ -104,54 +165,117 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
     function desativar() {
         for (const bot of bots.splice(0)) {
-            if (bot.malhas) sombras?.remover(bot.malhas);
+            bot.sombraDisco?.dispose();
+            bot.sombraMat?.dispose();
             bot.instancia.dispose();
             bot.root.dispose();
             for (const material of bot.materiais) material.dispose();
         }
     }
 
-    function posicionar({ root, rota, angulo }) {
-        const x = rota.x + Math.cos(angulo)*rota.raioX;
-        const z = rota.z + Math.sin(angulo)*rota.raioZ;
-        root.position.set(x, chao.guide(x,z), z);
-        root.rotation.y = Math.atan2(-Math.sin(angulo)*rota.raioX, Math.cos(angulo)*rota.raioZ);
+    function posicionar(bot) {
+        const { root, rota, angulo, sombraDisco } = bot;
+        const x = rota.x + Math.cos(angulo) * rota.raioX;
+        const z = rota.z + Math.sin(angulo) * rota.raioZ;
+        const y = chao.guide(x, z);
+        root.position.set(x, y, z);
+        root.rotation.y = Math.atan2(-Math.sin(angulo) * rota.raioX, Math.cos(angulo) * rota.raioZ);
+        if (sombraDisco) {
+            sombraDisco.position.set(x, y + 0.025, z);
+        }
     }
 
-    const detalhesBot = { ik: true, balanco: true, qualidadeBalanco: 'alto' };
+    const detalhesBot = { ik: false, balanco: false, qualidadeBalanco: 'off' };
 
-    function atualizar(dt, referencia = null, ehNoite = false) {
+    function atualizar(dt, referencia = null, ehNoite = false, camera = null) {
+        let camPos = null;
+        let camFwdX = 0;
+        let camFwdZ = 0;
+        if (camera) {
+            camPos = camera.globalPosition || camera.position;
+            camera.getDirectionToRef(BABYLON.Axis.Z, camForwardTemp);
+            const len = Math.hypot(camForwardTemp.x, camForwardTemp.z) || 1;
+            camFwdX = camForwardTemp.x / len;
+            camFwdZ = camForwardTemp.z / len;
+        }
+
         for (const bot of bots) {
             bot.tempo += dt;
-            // Alternate walking and running with no pathfinding or networking.
-            const corrida = .5 + .5*Math.tanh(4*Math.sin(bot.tempo*.9+bot.rota.fase));
-            const velocidade = 2.15 + 1.9*corrida;
-            const tangente = Math.hypot(Math.sin(bot.angulo)*bot.rota.raioX, Math.cos(bot.angulo)*bot.rota.raioZ);
-            bot.angulo += dt*velocidade/tangente;
+            // Deslocamento na rua sempre suave em todos os frames (evita "pulinhos")
+            const corrida = .5 + .5 * Math.tanh(4 * Math.sin(bot.tempo * .9 + bot.rota.fase));
+            const velocidade = 2.15 + 1.9 * corrida;
+            const tangente = Math.hypot(Math.sin(bot.angulo) * bot.rota.raioX, Math.cos(bot.angulo) * bot.rota.raioZ);
+            bot.angulo += dt * velocidade / tangente;
             posicionar(bot);
 
-            let detalhesCompletos = true;
-            let deveProjetarSombra = true;
-            let qualidadeBalanco = 'alto';
-            if (referencia) {
-                const dist = Math.hypot(bot.root.position.x - referencia.x, bot.root.position.z - referencia.z);
-                const ocluido = estaOcluido(referencia.x, referencia.z, bot.root.position.x, bot.root.position.z, obstaculos);
-                detalhesCompletos = dist <= DISTANCIA_DETALHE && !ocluido;
-                deveProjetarSombra = dist <= DISTANCIA_SOMBRA;
-                qualidadeBalanco = ocluido ? 'off' : (dist <= 12 ? 'alto' : (dist <= 22 ? 'medio' : 'off'));
+            const bx = bot.root.position.x;
+            const bz = bot.root.position.z;
+            const dist = referencia ? Math.hypot(bx - referencia.x, bz - referencia.z) : 0;
+
+            // 1. Frustum + Occlusion Culling REAL:
+            // Se o bot estiver atrás da câmera, atrás de um prédio ou muito distante,
+            // desliga renderização E pausa o esqueleto (custo ~0 GPU e ~0 CPU!).
+            let atrasDaCamera = false;
+            if (camPos && dist > 2.4) {
+                const toX = bx - camPos.x;
+                const toZ = bz - camPos.z;
+                const toLen = Math.hypot(toX, toZ) || 1;
+                const dot = (toX * camFwdX + toZ * camFwdZ) / toLen;
+                atrasDaCamera = dot < -0.18;
+            }
+            const ocluido = referencia
+                ? (dist > DISTANCIA_MAXIMA_VISIVEL || estaOcluido(referencia.x, referencia.z, bx, bz, obstaculos))
+                : false;
+            const deveMostrar = !atrasDaCamera && !ocluido;
+
+            if (bot.visivel !== deveMostrar) {
+                bot.visivel = deveMostrar;
+                bot.root.setEnabled(deveMostrar);
+                if (!deveMostrar && bot.sombraDisco) {
+                    bot.sombraDisco.setEnabled(false);
+                }
             }
 
-            if (sombras && bot.malhas && bot.projetaSombra !== deveProjetarSombra) {
-                bot.projetaSombra = deveProjetarSombra;
-                if (deveProjetarSombra) sombras.registrar(bot.malhas, true);
-                else sombras.remover(bot.malhas);
+            if (!deveMostrar) continue;
+
+            // 2. Sombra circular suave com FADE gradual por distância (~1,5 quadra)
+            if (bot.sombraDisco && bot.sombraMat) {
+                const fatorDistancia = dist <= DISTANCIA_SOMBRA_INICIO_FADE
+                    ? 1
+                    : dist >= DISTANCIA_SOMBRA_FIM_FADE
+                      ? 0
+                      : 1 - (dist - DISTANCIA_SOMBRA_INICIO_FADE) / (DISTANCIA_SOMBRA_FIM_FADE - DISTANCIA_SOMBRA_INICIO_FADE);
+                const alvoAlpha = fatorDistancia * (ehNoite ? 0.45 : 0.92);
+                // Transição suave (esmaecimento) para nunca piscar/sumir de repente
+                bot.sombraAlphaAtual += (alvoAlpha - bot.sombraAlphaAtual) * Math.min(1, dt * 6.5);
+                const mostrarSombra = bot.sombraAlphaAtual > 0.02;
+                if (bot.sombraDisco.isEnabled() !== mostrarSombra) {
+                    bot.sombraDisco.setEnabled(mostrarSombra);
+                }
+                if (mostrarSombra) {
+                    bot.sombraMat.alpha = bot.sombraAlphaAtual;
+                }
             }
 
-            detalhesBot.ik = detalhesCompletos;
-            detalhesBot.balanco = qualidadeBalanco !== 'off';
-            detalhesBot.qualidadeBalanco = qualidadeBalanco;
-            bot.posar(dt, velocidade, true, corrida, null, false, 0, detalhesBot);
-            bot.atualizarEscuridao?.(dt, bot.root.position, ehNoite);
+            // 3. Taxa adaptativa de esqueleto (30 Hz perto -> 15 Hz longe), sem IK nos bots
+            const intervaloAnim = dist < DISTANCIA_ANIM_MEDIA ? (1 / 30) : (1 / 15);
+            bot.acumAnim += dt;
+            if (bot.acumAnim >= intervaloAnim) {
+                const dtAnim = bot.acumAnim;
+                bot.acumAnim = 0;
+                const qualidadeBalanco = dist <= DISTANCIA_CABELO_MEDIO ? 'medio' : 'off';
+                detalhesBot.ik = false;
+                detalhesBot.balanco = qualidadeBalanco !== 'off';
+                detalhesBot.qualidadeBalanco = qualidadeBalanco;
+                bot.posar(dtAnim, velocidade, true, corrida, null, false, 0, detalhesBot);
+            }
+
+            // 4. Escurecimento em becos atualizado a ~10 Hz (suficiente para transição suave)
+            bot.acumEscuridao += dt;
+            if (bot.acumEscuridao >= 0.1) {
+                bot.atualizarEscuridao?.(bot.acumEscuridao, bot.root.position, ehNoite);
+                bot.acumEscuridao = 0;
+            }
         }
     }
 

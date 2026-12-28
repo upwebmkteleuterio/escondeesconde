@@ -2621,7 +2621,7 @@ function matte(hex){
                 );
                 particulasSolo.atualizar(dt);
                 if (npcEnabled) updateNpc(dt, nowSec);
-                multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite);
+                multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite, camera);
                 sombras.atualizar(playerRoot.position);
                 if (atualizarEscuridaoLia) {
                     const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
