@@ -251,9 +251,7 @@ export function criarSistemaPoderes(scene, {
                 padding: 0;
                 border-radius: 9999px;
                 border: 1px solid rgba(255, 255, 255, 0.22);
-                background: rgba(10, 15, 30, 0.72);
-                backdrop-filter: blur(10px);
-                -webkit-backdrop-filter: blur(10px);
+                background: rgba(10, 15, 30, 0.84);
                 color: #fff;
                 display: flex;
                 align-items: center;
@@ -488,10 +486,8 @@ export function criarSistemaPoderes(scene, {
                 gap: 8px;
                 padding: 6px 10px;
                 border-radius: 9999px;
-                background: rgba(10, 18, 34, 0.56);
-                border: 1px solid rgba(125, 211, 252, 0.26);
-                backdrop-filter: blur(8px);
-                -webkit-backdrop-filter: blur(8px);
+                background: rgba(10, 18, 34, 0.82);
+                border: 1px solid rgba(125, 211, 252, 0.28);
                 pointer-events: none;
                 transition: transform 220ms ease, box-shadow 240ms ease, border-color 240ms ease;
             }
@@ -824,142 +820,155 @@ export function criarSistemaPoderes(scene, {
         });
     }
 
-    // --- 2. VFX 3D LEVE DE ABSORÇÃO (ONDA DE CHOQUE NO CHÃO + ESPIRAL/SPLASH DE FAÍSCAS) ---
+    // --- 2. VFX 3D LEVE DE ABSORÇÃO COM OBJECT POOLING (ZERO CRIAÇÃO DE MATERIAL/SHADER DURANTE A PARTIDA!) ---
     const texOndaChoque = criarTexturaOndaChoque(scene);
-    const vfxAtivos = [];
+    const matOndaPool = new BABYLON.StandardMaterial('hfVfxWavePoolMat', scene);
+    matOndaPool.emissiveTexture = texOndaChoque;
+    matOndaPool.opacityTexture = texOndaChoque;
+    matOndaPool.emissiveColor = BABYLON.Color3.White();
+    matOndaPool.disableLighting = true;
+    matOndaPool.disableDepthWrite = true;
+    matOndaPool.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    matOndaPool.backFaceCulling = false;
+    matOndaPool.alpha = 0.85;
 
-    function dispararVfxAbsorcao(posicao, corHex, tipo = 'poder') {
-        if (!posicao) return;
-        const corPrincipal = BABYLON.Color3.FromHexString(corHex || (tipo === 'agua' ? '#38bdf8' : '#fde68a'));
-        const corSecundaria = tipo === 'agua'
-            ? new BABYLON.Color3(0.88, 0.97, 1.0)
-            : new BABYLON.Color3(1.0, 0.88, 0.35);
+    const ondaPool = BABYLON.MeshBuilder.CreateDisc('hfVfxWavePool', {
+        radius: 0.9,
+        tessellation: 20,
+    }, scene);
+    ondaPool.rotation.x = Math.PI / 2;
+    ondaPool.material = matOndaPool;
+    ondaPool.isPickable = false;
+    ondaPool.setEnabled(false);
 
-        const baseX = posicao.x;
-        const baseY = posicao.y;
-        const baseZ = posicao.z;
+    const matPart1Pool = new BABYLON.StandardMaterial('hfVfxP1PoolMat', scene);
+    matPart1Pool.emissiveColor = BABYLON.Color3.White();
+    matPart1Pool.disableLighting = true;
+    matPart1Pool.disableDepthWrite = true;
+    matPart1Pool.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    matPart1Pool.alpha = 0.95;
 
-        // 1) Anel de onda de choque no chão (escala 0.4 -> 2.6, alpha 0.85 -> 0)
-        const matOnda = new BABYLON.StandardMaterial(`hfVfxWaveMat_${Date.now()}_${Math.random()}`, scene);
-        matOnda.emissiveTexture = texOndaChoque;
-        matOnda.opacityTexture = texOndaChoque;
-        matOnda.emissiveColor = corPrincipal;
-        matOnda.disableLighting = true;
-        matOnda.alphaMode = BABYLON.Engine.ALPHA_ADD;
-        matOnda.backFaceCulling = false;
-        matOnda.alpha = 0.85;
+    const matPart2Pool = new BABYLON.StandardMaterial('hfVfxP2PoolMat', scene);
+    matPart2Pool.emissiveColor = BABYLON.Color3.White();
+    matPart2Pool.disableLighting = true;
+    matPart2Pool.disableDepthWrite = true;
+    matPart2Pool.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    matPart2Pool.alpha = 0.95;
 
-        const onda = BABYLON.MeshBuilder.CreateDisc(`hfVfxWave_${vfxAtivos.length}`, {
-            radius: 0.9,
-            tessellation: 24,
+    const QTD_PARTICULAS_POOL = 10;
+    const particulasPool = [];
+    for (let i = 0; i < QTD_PARTICULAS_POOL; i++) {
+        const pMesh = BABYLON.MeshBuilder.CreateSphere(`hfVfxSparkPool_${i}`, {
+            diameter: 0.12,
+            segments: 3,
         }, scene);
-        onda.rotation.x = Math.PI / 2;
-        onda.position.set(baseX, baseY + 0.05, baseZ);
-        onda.scaling.set(0.4, 0.4, 0.4);
-        onda.material = matOnda;
-        onda.isPickable = false;
-
-        // 2) Partículas/faíscas 3D leves (10 unidades)
-        const matPart1 = new BABYLON.StandardMaterial(`hfVfxP1_${Date.now()}_${Math.random()}`, scene);
-        matPart1.emissiveColor = corPrincipal;
-        matPart1.disableLighting = true;
-        matPart1.alphaMode = BABYLON.Engine.ALPHA_ADD;
-        matPart1.alpha = 0.95;
-
-        const matPart2 = new BABYLON.StandardMaterial(`hfVfxP2_${Date.now()}_${Math.random()}`, scene);
-        matPart2.emissiveColor = corSecundaria;
-        matPart2.disableLighting = true;
-        matPart2.alphaMode = BABYLON.Engine.ALPHA_ADD;
-        matPart2.alpha = 0.95;
-
-        const particulas = [];
-        const qtd = 10;
-        for (let i = 0; i < qtd; i++) {
-            const pMesh = BABYLON.MeshBuilder.CreateSphere(`hfVfxSpark_${i}`, {
-                diameter: tipo === 'agua' ? 0.13 : 0.11,
-                segments: 3,
-            }, scene);
-            pMesh.material = (i % 2 === 0) ? matPart1 : matPart2;
-            pMesh.isPickable = false;
-            const angInicial = (i / qtd) * Math.PI * 2 + Math.random() * 0.35;
-            pMesh.position.set(baseX, baseY + 0.35, baseZ);
-            particulas.push({
-                mesh: pMesh,
-                angInicial,
-                raioBase: tipo === 'agua' ? (0.25 + Math.random() * 0.25) : (0.45 + (i % 3) * 0.14),
-                velAngular: tipo === 'agua' ? 0 : (5.2 + Math.random() * 2.4),
-                velRadial: tipo === 'agua' ? (1.45 + Math.random() * 1.1) : 0,
-                velSubida: tipo === 'agua' ? (2.5 + Math.random() * 1.1) : (1.9 + Math.random() * 0.8),
-                yOffset: 0.2 + Math.random() * 0.35,
-            });
-        }
-
-        vfxAtivos.push({
-            tipo,
-            idade: 0,
-            duracao: 0.75,
-            baseX,
-            baseY,
-            baseZ,
-            onda,
-            matOnda,
-            matPart1,
-            matPart2,
-            particulas,
+        pMesh.material = (i % 2 === 0) ? matPart1Pool : matPart2Pool;
+        pMesh.isPickable = false;
+        pMesh.setEnabled(false);
+        particulasPool.push({
+            mesh: pMesh,
+            angInicial: 0,
+            raioBase: 0.45,
+            velAngular: 5.5,
+            velRadial: 1.5,
+            velSubida: 2.0,
+            yOffset: 0.25,
         });
     }
 
+    const vfxPoolEstado = {
+        ativo: false,
+        tipo: 'poder',
+        idade: 0,
+        duracao: 0.72,
+        baseX: 0,
+        baseY: 0,
+        baseZ: 0,
+    };
+
+    function dispararVfxAbsorcao(posicao, corHex, tipo = 'poder') {
+        if (!posicao) return;
+        const corPrincipal = BABYLON.Color3.FromHexString(corHex || (tipo === 'agua' ? '#1e90ff' : '#fde68a'));
+        matOndaPool.emissiveColor.copyFrom(corPrincipal);
+        matPart1Pool.emissiveColor.copyFrom(corPrincipal);
+        if (tipo === 'agua') {
+            matPart2Pool.emissiveColor.set(0.85, 0.96, 1.0);
+        } else {
+            matPart2Pool.emissiveColor.set(1.0, 0.88, 0.35);
+        }
+        matOndaPool.alpha = 0.85;
+        matPart1Pool.alpha = 0.95;
+        matPart2Pool.alpha = 0.95;
+
+        vfxPoolEstado.ativo = true;
+        vfxPoolEstado.tipo = tipo;
+        vfxPoolEstado.idade = 0;
+        vfxPoolEstado.baseX = posicao.x;
+        vfxPoolEstado.baseY = posicao.y;
+        vfxPoolEstado.baseZ = posicao.z;
+
+        ondaPool.position.set(posicao.x, posicao.y + 0.05, posicao.z);
+        ondaPool.scaling.set(0.4, 0.4, 0.4);
+        ondaPool.setEnabled(true);
+
+        for (let i = 0; i < QTD_PARTICULAS_POOL; i++) {
+            const p = particulasPool[i];
+            p.angInicial = (i / QTD_PARTICULAS_POOL) * Math.PI * 2 + Math.random() * 0.35;
+            p.raioBase = tipo === 'agua' ? (0.25 + Math.random() * 0.25) : (0.45 + (i % 3) * 0.14);
+            p.velAngular = tipo === 'agua' ? 0 : (5.2 + Math.random() * 2.4);
+            p.velRadial = tipo === 'agua' ? (1.45 + Math.random() * 1.1) : 0;
+            p.velSubida = tipo === 'agua' ? (2.5 + Math.random() * 1.1) : (1.9 + Math.random() * 0.8);
+            p.yOffset = 0.2 + Math.random() * 0.35;
+            p.mesh.position.set(posicao.x, posicao.y + 0.35, posicao.z);
+            p.mesh.scaling.set(0.8, 0.8, 0.8);
+            p.mesh.setEnabled(true);
+        }
+    }
+
     function atualizarVfxAbsorcao(dt) {
-        for (let i = vfxAtivos.length - 1; i >= 0; i--) {
-            const v = vfxAtivos[i];
-            v.idade += dt;
-            const t = Math.min(1, v.idade / v.duracao);
+        if (!vfxPoolEstado.ativo) return;
+        vfxPoolEstado.idade += dt;
+        const t = Math.min(1, vfxPoolEstado.idade / vfxPoolEstado.duracao);
 
-            if (t >= 1) {
-                v.onda.dispose();
-                for (const p of v.particulas) p.mesh.dispose();
-                v.matOnda.dispose();
-                v.matPart1.dispose();
-                v.matPart2.dispose();
-                vfxAtivos.splice(i, 1);
-                continue;
+        if (t >= 1) {
+            vfxPoolEstado.ativo = false;
+            ondaPool.setEnabled(false);
+            for (let i = 0; i < QTD_PARTICULAS_POOL; i++) particulasPool[i].mesh.setEnabled(false);
+            return;
+        }
+
+        const easeOut = 1 - (1 - t) * (1 - t);
+        const escOnda = 0.4 + 2.2 * easeOut;
+        ondaPool.scaling.set(escOnda, escOnda, escOnda);
+        matOndaPool.alpha = 0.85 * (1 - t);
+
+        const alphaPart = 0.95 * (1 - t * t);
+        matPart1Pool.alpha = alphaPart;
+        matPart2Pool.alpha = alphaPart;
+        const escPart = Math.max(0.05, (1 - t * 0.85) * (t < 0.15 ? t / 0.15 : 1));
+        const idade = vfxPoolEstado.idade;
+
+        for (let i = 0; i < QTD_PARTICULAS_POOL; i++) {
+            const p = particulasPool[i];
+            if (vfxPoolEstado.tipo === 'agua') {
+                const r = p.raioBase + p.velRadial * idade;
+                const y = vfxPoolEstado.baseY + p.yOffset + p.velSubida * idade - 3.6 * idade * idade;
+                p.mesh.position.set(
+                    vfxPoolEstado.baseX + Math.cos(p.angInicial) * r,
+                    Math.max(vfxPoolEstado.baseY + 0.06, y),
+                    vfxPoolEstado.baseZ + Math.sin(p.angInicial) * r,
+                );
+            } else {
+                const ang = p.angInicial + p.velAngular * idade;
+                const r = p.raioBase * (1 + 0.35 * Math.sin(t * Math.PI)) * (1 - 0.55 * t);
+                const y = vfxPoolEstado.baseY + p.yOffset + p.velSubida * idade;
+                p.mesh.position.set(
+                    vfxPoolEstado.baseX + Math.cos(ang) * r,
+                    y,
+                    vfxPoolEstado.baseZ + Math.sin(ang) * r,
+                );
             }
-
-            // Onda de choque: expande 0.4 -> 2.6 com ease-out e alpha 0.85 -> 0
-            const easeOut = 1 - (1 - t) * (1 - t);
-            const escOnda = 0.4 + 2.2 * easeOut;
-            v.onda.scaling.set(escOnda, escOnda, escOnda);
-            v.matOnda.alpha = 0.85 * (1 - t);
-
-            // Partículas
-            const alphaPart = 0.95 * (1 - t * t);
-            v.matPart1.alpha = alphaPart;
-            v.matPart2.alpha = alphaPart;
-            const escPart = Math.max(0.05, (1 - t * 0.85) * (t < 0.15 ? t / 0.15 : 1));
-
-            for (const p of v.particulas) {
-                if (v.tipo === 'agua') {
-                    // Gotículas cianas/brancas espirrando para cima e para os lados
-                    const r = p.raioBase + p.velRadial * v.idade;
-                    const y = v.baseY + p.yOffset + p.velSubida * v.idade - 3.6 * v.idade * v.idade;
-                    p.mesh.position.set(
-                        v.baseX + Math.cos(p.angInicial) * r,
-                        Math.max(v.baseY + 0.06, y),
-                        v.baseZ + Math.sin(p.angInicial) * r,
-                    );
-                } else {
-                    // Faíscas douradas + cor do poder subindo em espiral mágica
-                    const ang = p.angInicial + p.velAngular * v.idade;
-                    const r = p.raioBase * (1 + 0.35 * Math.sin(t * Math.PI)) * (1 - 0.55 * t);
-                    const y = v.baseY + p.yOffset + p.velSubida * v.idade;
-                    p.mesh.position.set(
-                        v.baseX + Math.cos(ang) * r,
-                        y,
-                        v.baseZ + Math.sin(ang) * r,
-                    );
-                }
-                p.mesh.scaling.set(escPart, escPart, escPart);
-            }
+            p.mesh.scaling.set(escPart, escPart, escPart);
         }
     }
 
@@ -1507,6 +1516,24 @@ export function criarSistemaPoderes(scene, {
     atualizarArcosUI();
     atualizarAguaUI();
 
+    let ultimoSegArcoAtivo = -1;
+    function atualizarArcoAtivoTick(slotIdx, slot) {
+        const ui = slotsUI[slotIdx];
+        if (!ui || !slot) return;
+        const arcIdx = slot.cargasRestantes - 1;
+        if (arcIdx < 0 || arcIdx > 2) return;
+        const fracao = slot.duracaoAtual > 0 ? Math.max(0, Math.min(1, slot.tempoRestante / slot.duracaoAtual)) : 0;
+        const len = Math.max(0.001, SEG * fracao);
+        const segInt = Math.ceil(slot.tempoRestante);
+        const textoMudou = segInt !== ultimoSegArcoAtivo;
+        if (textoMudou) ultimoSegArcoAtivo = segInt;
+
+        for (const alvo of ui.alvos) {
+            alvo.arcsAtivos[arcIdx].setAttribute('stroke-dasharray', `${len.toFixed(2)} ${(CIRC - len).toFixed(2)}`);
+            if (textoMudou) alvo.timer.textContent = `${segInt}s`;
+        }
+    }
+
     let tempo = 0;
     function atualizar(dt, playerPos) {
         tempo += dt;
@@ -1515,8 +1542,8 @@ export function criarSistemaPoderes(scene, {
             ultimaPosicaoJogador = { x: playerPos.x, y: playerPos.y, z: playerPos.z };
         }
 
-        // 0. Atualiza VFX 3D ativos de absorção
-        if (vfxAtivos.length > 0) {
+        // 0. Atualiza VFX 3D ativos de absorção (Object Pool — zero alocação!)
+        if (vfxPoolEstado.ativo) {
             atualizarVfxAbsorcao(dt);
         }
 
@@ -1606,9 +1633,10 @@ export function criarSistemaPoderes(scene, {
             estado.tempoRestante = restanteSeg;
             if (slot) slot.tempoRestante = restanteSeg;
             if (restanteSeg <= 0) {
+                ultimoSegArcoAtivo = -1;
                 encerrarPoderAtual();
             } else {
-                atualizarArcosUI();
+                atualizarArcoAtivoTick(estado.slotAtivoIdx, slot);
             }
         }
     }

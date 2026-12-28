@@ -40,9 +40,7 @@ export function criarCronometroCiclo({
                 gap: 7px;
                 padding: 5px 13px;
                 border-radius: 9999px;
-                background: rgba(10, 15, 30, 0.72);
-                backdrop-filter: blur(10px);
-                -webkit-backdrop-filter: blur(10px);
+                background: rgba(10, 15, 30, 0.84);
                 border: 1px solid rgba(253, 224, 71, 0.35);
                 box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
                 color: #f8fafc;

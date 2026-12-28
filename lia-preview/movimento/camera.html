@@ -59,10 +59,8 @@
             touch-action: none;
         }
         .glass-hud {
-            background: rgba(15, 23, 42, 0.78);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(148, 163, 184, 0.22);
+            background: rgba(12, 19, 36, 0.86);
+            border: 1px solid rgba(148, 163, 184, 0.24);
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
         }
         /* Permite rolagem vertical nos menus quando o celular está na horizontal (landscape) */
@@ -110,13 +108,11 @@
             border: 2px solid #ffffff;
             cursor: pointer;
         }
-        /* Estilo neutro translúcido dos controles oficiais do jogo */
+        /* Estilo neutro translúcido dos controles oficiais do jogo (sem backdrop-filter p/ 0 engasgo no Android) */
         .game-btn-neutral {
-            background: rgba(15, 23, 42, 0.48);
-            border: 1.5px solid rgba(255, 255, 255, 0.32);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+            background: rgba(12, 19, 36, 0.64);
+            border: 1.5px solid rgba(255, 255, 255, 0.34);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
         }
         .game-btn-neutral:active {
             background: rgba(255, 255, 255, 0.20);
@@ -164,7 +160,7 @@
             <svg viewBox="0 0 24 24" class="w-5 h-5 text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.65)] shrink-0" fill="currentColor" aria-hidden="true">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
             </svg>
-            <div class="w-32 sm:w-40 h-2.5 rounded-full bg-slate-950/65 border border-white/20 backdrop-blur-sm overflow-hidden shadow">
+            <div class="w-32 sm:w-40 h-2.5 rounded-full bg-slate-950/80 border border-white/20 overflow-hidden shadow">
                 <div id="lifeBarFill" class="h-full w-full rounded-full bg-gradient-to-r from-red-600 via-red-500 to-rose-400 transition-all duration-300"></div>
             </div>
         </div>
@@ -173,7 +169,7 @@
             <svg viewBox="0 0 24 24" class="w-4 h-4 text-sky-400 drop-shadow-[0_0_5px_rgba(56,189,248,0.55)] shrink-0" fill="currentColor" aria-hidden="true">
                 <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>
             </svg>
-            <div class="w-28 sm:w-36 h-1.5 rounded-full bg-slate-950/60 border border-white/15 backdrop-blur-sm overflow-hidden">
+            <div class="w-28 sm:w-36 h-1.5 rounded-full bg-slate-950/80 border border-white/15 overflow-hidden">
                 <div id="staminaBarFill" class="h-full w-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-200"></div>
             </div>
         </div>
@@ -793,7 +789,7 @@
     <!-- Zona Touch Esquerda (50% da tela): Analógico Virtual Neutro Translúcido -->
     <div id="leftTouchZone" class="fixed bottom-0 left-0 w-1/2 h-[72%] z-10 flex items-end justify-start p-6 sm:p-8">
         <!-- Base Visual do Joystick (estilo neutro translúcido) -->
-        <div id="joystickBase" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900/45 border-[1.5px] border-white/25 backdrop-blur-md flex items-center justify-center shadow-[0_8px_26px_rgba(0,0,0,0.45)]">
+        <div id="joystickBase" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900/60 border-[1.5px] border-white/28 flex items-center justify-center shadow-[0_8px_22px_rgba(0,0,0,0.45)]">
             <span id="sinalCorrida" aria-hidden="true" class="pointer-events-none absolute -top-5 text-white/80 text-xs">▲▲▲</span>
             <!-- Marcações direcionais sutis -->
             <span class="absolute top-1.5 text-[8px] font-bold text-white/35">▲</span>

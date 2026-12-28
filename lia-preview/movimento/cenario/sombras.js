@@ -58,7 +58,32 @@ export function criarSombrasDiurnas(sol, scene) {
     return {
         registrar, remover, atualizar,
         get ativo() { return sol.shadowEnabled; },
-        set ativo(value) { sol.shadowEnabled = value; }
+        set ativo(value) {
+            const novo = Boolean(value);
+            if (sol.shadowEnabled === novo) return;
+            sol.shadowEnabled = novo;
+
+            // Materiais congelados (troncos, calçadas, postes) precisam recompilar 1 única vez
+            // ao ligar/desligar sombras; em seguida voltam a ficar 100% congelados (0% de custo extra).
+            const congelados = [];
+            for (const mat of scene.materials) {
+                if (!mat) continue;
+                if (mat.isFrozen) {
+                    congelados.push(mat);
+                    mat.unfreeze();
+                }
+                if (typeof mat.markAsDirty === 'function') {
+                    mat.markAsDirty(BABYLON.Constants.MATERIAL_LightDirtyFlag);
+                }
+            }
+            if (congelados.length > 0) {
+                scene.onAfterRenderObservable.addOnce(() => {
+                    for (const mat of congelados) {
+                        if (mat && !mat.isDisposed) mat.freeze();
+                    }
+                });
+            }
+        }
     };
 }
 
