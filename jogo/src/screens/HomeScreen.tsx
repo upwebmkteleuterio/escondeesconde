@@ -54,12 +54,12 @@ export default function HomeScreen() {
                 </button>
             )}
 
-            <div className="relative z-10 -mt-10 flex flex-col items-center px-4 sm:-mt-14">
-                <h1 className="logo-hidefall mb-8 text-center font-black tracking-[0.06em] text-white sm:mb-10">
+            <div className="hf-home-stack relative z-10 -mt-10 flex flex-col items-center px-4 sm:-mt-14">
+                <h1 className="logo-hidefall hf-home-logo mb-8 text-center font-black tracking-[0.06em] text-white sm:mb-10">
                     HIDEFALL
                 </h1>
 
-                <nav className="flex w-[250px] flex-col gap-3 sm:w-[276px]" aria-label="Menu principal">
+                <nav className="hf-home-nav flex w-[250px] flex-col gap-3 sm:w-[276px]" aria-label="Menu principal">
                     <button
                         type="button"
                         onClick={aoClicarJogar}
