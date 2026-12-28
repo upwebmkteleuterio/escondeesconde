@@ -24,7 +24,7 @@ export default function HomeScreen() {
     }
 
     function aoClicarJogar() {
-        navigate('/lobby');
+        navigate('/lobby', { replace: true });
     }
 
     return (

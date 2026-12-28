@@ -131,7 +131,7 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
 
     function iniciarPartida() {
         const papel = sortearPapelJusto();
-        navigate(`/cidade?partida=1&papel=${papel}`);
+        navigate(`/cidade?partida=1&papel=${papel}`, { replace: true });
     }
 
     return (
@@ -179,7 +179,7 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
                 <button
                     type="button"
                     aria-label="Voltar para a tela inicial"
-                    onClick={() => navigate('/')}
+                    onClick={() => navigate('/', { replace: true })}
                     className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-full text-xl text-white/90 transition hover:bg-white/10"
                 >
                     ←

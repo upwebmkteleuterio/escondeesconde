@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Menu from '@/components/Menu';
 import AvisoHorizontal from '@/components/AvisoHorizontal';
 import HomeScreen from '@/screens/HomeScreen';
+import LobbyScreen from '@/screens/LobbyScreen';
 import { inicializarPwa } from '@/hooks/usePwaInstall';
 import { useUiStore } from '@/store/useUiStore';
 import type { CoresPersonagem } from '@/types';
@@ -30,6 +31,24 @@ document.addEventListener('visibilitychange', () => {
         navigator.serviceWorker.getRegistration().then(reg => reg?.update()).catch(() => {});
     }
 });
+
+// Carregamento lazy resiliente: se o arquivo mudou de hash num deploy novo, recarrega limpo 1 vez (zero tela preta)
+function lazySeguro<T extends React.ComponentType<any>>(factory: () => Promise<{ default: T }>) {
+    return lazy(() =>
+        factory().catch(err => {
+            const chave = 'hidefall.reload_chunk';
+            try {
+                if (sessionStorage.getItem(chave) !== '1') {
+                    sessionStorage.setItem(chave, '1');
+                    window.location.reload();
+                }
+            } catch {
+                window.location.reload();
+            }
+            throw err;
+        })
+    );
+}
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { erro: boolean }> {
     state = { erro: false };
@@ -67,10 +86,9 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { erro: boolea
     }
 }
 
-const LobbyScreen = lazy(() => import('@/screens/LobbyScreen'));
-const Personagem = lazy(() => import('@/screens/Personagem'));
-const Playground = lazy(() => import('@/screens/Playground'));
-const RulesBlueprintScreen = lazy(() => import('@/screens/RulesBlueprintScreen'));
+const Personagem = lazySeguro(() => import('@/screens/Personagem'));
+const Playground = lazySeguro(() => import('@/screens/Playground'));
+const RulesBlueprintScreen = lazySeguro(() => import('@/screens/RulesBlueprintScreen'));
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -88,6 +106,11 @@ function App() {
 
     useEffect(() => {
         document.documentElement.classList.toggle('dark', tema === 'dark');
+        try {
+            sessionStorage.removeItem('hidefall.reload_chunk');
+        } catch {
+            // ignora
+        }
     }, [tema]);
 
     function alterarCores(novasCores: CoresPersonagem) {
@@ -106,7 +129,14 @@ function App() {
                 <HashRouter>
                     <AvisoHorizontal />
                     <Menu />
-                    <Suspense fallback={<p className="espera" role="status">Carregando…</p>}>
+                    <Suspense
+                        fallback={
+                            <div className="flex h-dvh w-full flex-col items-center justify-center gap-2 bg-[#0b1021] text-white" role="status">
+                                <span className="logo-hidefall text-3xl font-black tracking-[0.12em]">HIDEFALL</span>
+                                <span className="text-xs uppercase tracking-[0.2em] text-amber-200/90">Carregando…</span>
+                            </div>
+                        }
+                    >
                         <Routes>
                             <Route path="/" element={<HomeScreen />} />
                             <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />

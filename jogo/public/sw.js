@@ -1,5 +1,5 @@
-// Service Worker leve do HIDEFALL (habilita instalação PWA no Android sem prender versões antigas)
-const CACHE_NAME = 'hidefall-shell-v1';
+// Service Worker leve do HIDEFALL v2 (habilita instalação PWA no Android sem NUNCA prender HTML/JS antigo)
+const CACHE_NAME = 'hidefall-shell-v2';
 const SHELL_ASSETS = [
     '/app/manifest.webmanifest',
     '/app/icons/icon-192.png',
@@ -24,9 +24,13 @@ self.addEventListener('activate', event => {
     self.clients.claim();
 });
 
-// Network-first: sempre busca a versão mais nova da Vercel; usa cache só se estiver offline
+// Nunca intercepta navegação HTML nem scripts JS (sempre busca direto da rede para evitar chunks antigos após deploy)
 self.addEventListener('fetch', event => {
     if (event.request.method !== 'GET') return;
+    if (event.request.mode === 'navigate') return;
+    const url = new URL(event.request.url);
+    if (url.pathname.endsWith('.js') || url.pathname.endsWith('.html')) return;
+
     event.respondWith(
         fetch(event.request).catch(() => caches.match(event.request))
     );
