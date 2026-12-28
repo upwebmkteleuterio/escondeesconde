@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GAME_RULES } from '@/game/rules/gameRules';
 
-type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'juiz' | 'supabase';
+type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'juiz' | 'ranking' | 'supabase';
 
 const ABAS: { id: AbaRegras; label: string }[] = [
     { id: 'vida', label: 'Vida & Captura' },
     { id: 'estamina', label: 'Estamina & Água' },
     { id: 'poderes', label: 'Poderes (3)' },
     { id: 'juiz', label: 'Juiz Onisciente' },
+    { id: 'ranking', label: 'Ranking & Fim' },
     { id: 'supabase', label: 'Blueprint Supabase' },
 ];
 
@@ -196,7 +197,178 @@ export default function RulesBlueprintScreen() {
                     </section>
                 )}
 
-                {/* ABA 5: BLUEPRINT SUPABASE */}
+                {/* ABA 5: RANKING & FIM DE PARTIDA */}
+                {aba === 'ranking' && (
+                    <section className="space-y-4">
+                        {/* Regra de Ouro dos 2 Modais Sequenciais */}
+                        <div className="rounded-3xl border border-amber-300/30 bg-amber-400/10 p-5 text-sm text-amber-100">
+                            <p className="font-bold text-amber-200">🏆 Arquitetura de Fim de Partida (2 Modais Sequenciais)</p>
+                            <p className="mt-1.5 text-slate-100">{GAME_RULES.rankingEFimDePartida.principioSeparacao}</p>
+                            <p className="mt-1 text-xs text-amber-200/90">{GAME_RULES.rankingEFimDePartida.transicaoEntreModais}</p>
+                        </div>
+
+                        {/* Os 2 Modais lado a lado */}
+                        <div className="grid gap-4 lg:grid-cols-2">
+                            {/* Modal 1: Fugitivos */}
+                            <article className="rounded-3xl border border-amber-400/20 bg-white/5 p-5">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <h2 className="text-base font-extrabold text-amber-300">
+                                        🏃 {GAME_RULES.rankingEFimDePartida.modalFugitivos.titulo}
+                                    </h2>
+                                    <span className="rounded-full border border-amber-300/30 bg-amber-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+                                        Destaque se &ge; {GAME_RULES.rankingEFimDePartida.modalFugitivos.minimoFugitivosParaDestaque} Fugitivos
+                                    </span>
+                                </div>
+
+                                <p className="mb-3 text-xs text-slate-300">
+                                    {GAME_RULES.rankingEFimDePartida.modalFugitivos.regraMinimoFugitivos}
+                                </p>
+
+                                {/* 2 Cards no topo */}
+                                <div className="mb-4 grid grid-cols-2 gap-2">
+                                    {GAME_RULES.rankingEFimDePartida.modalFugitivos.cardsTopo.map(card => (
+                                        <div
+                                            key={card.titulo}
+                                            className="rounded-2xl border border-amber-300/20 bg-amber-400/10 p-3"
+                                        >
+                                            <p className="text-xs font-bold text-amber-200">{card.titulo}</p>
+                                            <p className="mt-0.5 text-[11px] text-slate-300">{card.escopo}</p>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                    Ordenação, Desempates &amp; Empate
+                                </h3>
+                                <ul className="mb-4 space-y-1.5 text-xs text-slate-200">
+                                    {GAME_RULES.rankingEFimDePartida.modalFugitivos.criteriosOrdenacao.map((item, idx) => (
+                                        <li key={idx}>• {item}</li>
+                                    ))}
+                                </ul>
+
+                                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                    Tags de Resultado
+                                </h3>
+                                <div className="space-y-2">
+                                    {GAME_RULES.rankingEFimDePartida.modalFugitivos.tags.map((tag, idx) => (
+                                        <div
+                                            key={tag.label}
+                                            className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-black/25 px-3 py-2 text-xs"
+                                        >
+                                            <span
+                                                className={`rounded-full border px-2.5 py-0.5 font-bold ${
+                                                    idx === 0
+                                                        ? 'border-amber-300/60 bg-amber-400/20 text-amber-200'
+                                                        : 'border-rose-400/60 bg-rose-500/20 text-rose-200'
+                                                }`}
+                                            >
+                                                {tag.label}
+                                            </span>
+                                            <span className="text-[11px] text-slate-400">({tag.cor})</span>
+                                            <span className="text-slate-200">{tag.condicao}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </article>
+
+                            {/* Modal 2: Caçadores */}
+                            <article className="rounded-3xl border border-orange-400/20 bg-white/5 p-5">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <h2 className="text-base font-extrabold text-orange-300">
+                                        🎯 {GAME_RULES.rankingEFimDePartida.modalCacadores.titulo}
+                                    </h2>
+                                    <span className="rounded-full border border-orange-300/30 bg-orange-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-orange-200">
+                                        Comparativo se &ge; {GAME_RULES.rankingEFimDePartida.modalCacadores.minimoPartidasSessaoParaComparativo} partidas
+                                    </span>
+                                </div>
+
+                                <p className="mb-4 text-xs text-slate-300">
+                                    {GAME_RULES.rankingEFimDePartida.modalCacadores.regraMinimoPartidas}
+                                </p>
+
+                                <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                    Ordenação, Desempate &amp; Empate
+                                </h3>
+                                <ul className="mb-4 space-y-1.5 text-xs text-slate-200">
+                                    {GAME_RULES.rankingEFimDePartida.modalCacadores.criteriosOrdenacao.map((item, idx) => (
+                                        <li key={idx}>• {item}</li>
+                                    ))}
+                                </ul>
+
+                                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                    Tags de Resultado
+                                </h3>
+                                <div className="space-y-2">
+                                    {GAME_RULES.rankingEFimDePartida.modalCacadores.tags.map((tag, idx) => (
+                                        <div
+                                            key={tag.label}
+                                            className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-black/25 px-3 py-2 text-xs"
+                                        >
+                                            <span
+                                                className={`rounded-full border px-2.5 py-0.5 font-bold ${
+                                                    idx === 0
+                                                        ? 'border-orange-300/60 bg-orange-400/20 text-orange-200'
+                                                        : 'border-slate-400/50 bg-slate-500/20 text-sky-200'
+                                                }`}
+                                            >
+                                                {tag.label}
+                                            </span>
+                                            <span className="text-[11px] text-slate-400">({tag.cor})</span>
+                                            <span className="text-slate-200">{tag.condicao}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </article>
+                        </div>
+
+                        {/* Botões de Navegação e Estados de Borda */}
+                        <div className="grid gap-4 lg:grid-cols-2">
+                            <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                                <h2 className="mb-1 text-base font-bold text-emerald-300">🧭 Botões de Navegação no Fim</h2>
+                                <p className="mb-3 text-xs text-slate-400">{GAME_RULES.rankingEFimDePartida.regraBotoes}</p>
+                                <div className="space-y-2.5">
+                                    {GAME_RULES.rankingEFimDePartida.botoesNavegacao.map((btn, idx) => (
+                                        <div
+                                            key={btn.label}
+                                            className="rounded-2xl border border-white/10 bg-black/25 p-3 text-xs"
+                                        >
+                                            <span
+                                                className={`inline-block rounded-full border px-2.5 py-0.5 font-bold ${
+                                                    idx === 0
+                                                        ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                                                        : 'border-white/20 bg-white/10 text-slate-200'
+                                                }`}
+                                            >
+                                                {btn.label}
+                                            </span>
+                                            <p className="mt-1.5 text-slate-200">{btn.acao}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                                <h2 className="mb-3 text-base font-bold text-sky-300">🛡️ Estados de Borda Cobertos</h2>
+                                <div className="space-y-2.5">
+                                    {GAME_RULES.rankingEFimDePartida.estadosDeBorda.map(edge => (
+                                        <div
+                                            key={edge.campo}
+                                            className="rounded-2xl border border-white/10 bg-black/25 p-3 text-xs"
+                                        >
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-mono font-bold text-white">{edge.campo}</span>
+                                                <span className="font-mono text-[11px] text-sky-300">{edge.valores}</span>
+                                            </div>
+                                            <p className="mt-1 text-slate-300">{edge.regra}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                )}
+
+                {/* ABA 6: BLUEPRINT SUPABASE */}
                 {aba === 'supabase' && (
                     <section className="space-y-4">
                         <div className="grid gap-3 sm:grid-cols-2">

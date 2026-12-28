@@ -132,6 +132,94 @@ export const GAME_RULES = {
         ],
     },
 
+    rankingEFimDePartida: {
+        principioSeparacao: '2 Modais Sequenciais separados: nunca misturar Caçador e Fugitivos no mesmo modal, e nunca chamar o Caçador de "Vencedor".',
+        transicaoEntreModais: 'Modal 1 (Fugitivos) aparece primeiro; ao avançar, entra o Modal 2 (Caçadores) com transição suave.',
+        modalFugitivos: {
+            titulo: 'Modal 1 — Resultado dos Fugitivos',
+            minimoFugitivosParaDestaque: 2,
+            regraMinimoFugitivos: 'Só exibe o destaque de "Melhor Fugitivo" quando houver >= 2 Fugitivos na partida (em 1×1 exibe apenas o desempenho individual).',
+            cardsTopo: [
+                {
+                    titulo: 'Melhor Fugitivo da Partida',
+                    escopo: 'Desempenho nesta partida',
+                },
+                {
+                    titulo: 'Melhor Fugitivo da Sessão',
+                    escopo: 'Acumulado do dia na sala',
+                },
+            ],
+            criteriosOrdenacao: [
+                '1º Critério: menos capturas sofridas (0 Capturas = Invicto).',
+                '1º Desempate: menor tempo sendo visto pelo Caçador (seconds_spotted).',
+                '2º Desempate (se todos forem capturados): maior tempo sobrevivido (survival_seconds).',
+                'Empate real: jogadores empatados em todos os critérios ocupam a mesma posição (Empate — ex.: 1º e 1º, próximo é 3º).',
+            ],
+            tags: [
+                {
+                    label: 'Sobreviveu / Invicto',
+                    cor: 'Dourado / Amarelo',
+                    condicao: 'Terminou a partida sem ser capturado (0 Capturas) e com completion_status = completed.',
+                },
+                {
+                    label: 'Capturado',
+                    cor: 'Vermelho',
+                    condicao: 'Foi capturado ao menos uma vez durante a partida.',
+                },
+            ],
+        },
+        modalCacadores: {
+            titulo: 'Modal 2 — Resultado dos Caçadores',
+            minimoPartidasSessaoParaComparativo: 2,
+            regraMinimoPartidas: 'Só exibe o comparativo de "Melhor Caçador" quando já existirem >= 2 partidas na sessão (com 1 partida não existe comparação entre caçadores).',
+            criteriosOrdenacao: [
+                '1º Critério: mais capturas realizadas (captures_count / média por partida como Caçador).',
+                'Desempate: maior tempo mantendo fugitivos sob visualização (hunter_spotting_seconds).',
+                'Empate real: caçadores empatados ocupam a mesma posição (Empate — ex.: 1º e 1º, próximo é 3º).',
+            ],
+            tags: [
+                {
+                    label: 'Capturou',
+                    cor: 'Laranja / Dourado',
+                    condicao: 'Realizou 1 ou mais capturas na partida.',
+                },
+                {
+                    label: 'Sem Rastro',
+                    cor: 'Cinza / Azul frio',
+                    condicao: 'Terminou a partida com 0 capturas (nunca chamado de perdedor/vencedor).',
+                },
+            ],
+        },
+        botoesNavegacao: [
+            {
+                label: 'Jogar Novamente',
+                acao: 'Leva direto ao Lobby da mesma sala aguardando o dono iniciar a próxima partida.',
+            },
+            {
+                label: 'Sair da Sala',
+                acao: 'Encerra a permanência na sala atual e volta para a tela inicial.',
+            },
+        ],
+        regraBotoes: 'Apenas 2 botões de ação no fim da partida, sem redundância.',
+        estadosDeBorda: [
+            {
+                campo: 'completion_status',
+                valores: "'completed' | 'disconnected'",
+                regra: 'Impede que um jogador desconectado no meio da partida receba o selo de Invicto (0 Capturas).',
+            },
+            {
+                campo: 'end_reason',
+                valores: "'time_up' | 'all_captured' | 'host_ended'",
+                regra: 'Registra exatamente como a partida terminou (tempo esgotado, todos capturados ou encerrada pelo anfitrião).',
+            },
+            {
+                campo: '0 sobreviventes',
+                valores: 'survival_seconds (maior vence)',
+                regra: 'Quando todos os fugitivos são capturados, o desempate de colocação usa o maior tempo sobrevivido na partida.',
+            },
+        ],
+    },
+
     supabaseBlueprint: {
         camadaTempoReal: 'Supabase Realtime (Presence + Broadcast) no canal privado servidor:<id>. Não grava posição no Postgres.',
         camadaPersistencia: 'Camada /services desacoplada (hoje localStorage, na produção troca cirúrgica para @supabase/supabase-js).',
@@ -185,6 +273,7 @@ export const GAME_RULES = {
                     { nome: 'started_at', tipo: 'timestamptz', descricao: 'Horário de início' },
                     { nome: 'ended_at', tipo: 'timestamptz', descricao: 'Horário de término' },
                     { nome: 'duration_seconds', tipo: 'int', descricao: 'Duração total em segundos' },
+                    { nome: 'end_reason', tipo: "text ('time_up'|'all_captured'|'host_ended')", descricao: 'Como a partida terminou' },
                 ],
             },
             {
@@ -201,6 +290,9 @@ export const GAME_RULES = {
                     { nome: 'deaths_count', tipo: 'int', descricao: 'Quantas vezes foi capturado' },
                     { nome: 'survived_undefeated', tipo: 'boolean', descricao: 'True se saiu Invicto (0 Capturas)' },
                     { nome: 'seconds_spotted', tipo: 'numeric', descricao: 'Total de segundos no campo de visão do Caçador' },
+                    { nome: 'hunter_spotting_seconds', tipo: 'numeric', descricao: 'Tempo que o Caçador manteve fugitivos sob visualização (desempate de Caçadores)' },
+                    { nome: 'survival_seconds', tipo: 'numeric', descricao: 'Tempo de sobrevivência do Fugitivo na partida (desempate se todos forem capturados)' },
+                    { nome: 'completion_status', tipo: "text ('completed'|'disconnected')", descricao: 'Impede jogador desconectado de receber Invicto' },
                     { nome: 'powers_used_count', tipo: 'int', descricao: 'Quantidade de usos de poderes na partida' },
                     { nome: 'created_at', tipo: 'timestamptz', descricao: 'Data e hora do registro' },
                 ],
