@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import { travarHorizontalETelaCheia, usePwaInstall } from '@/hooks/usePwaInstall';
 import { useUiStore, type QualidadeGrafica } from '@/store/useUiStore';
 
 const OPCOES_QUALIDADE: { id: QualidadeGrafica; label: string }[] = [
@@ -12,8 +13,20 @@ const OPCOES_QUALIDADE: { id: QualidadeGrafica; label: string }[] = [
 export default function HomeScreen() {
     const navigate = useNavigate();
     const [opcoesAbertas, setOpcoesAbertas] = useState(false);
+    const [ajudaPwa, setAjudaPwa] = useState(false);
     const qualidade = useUiStore(s => s.qualidadeGrafica);
     const definirQualidade = useUiStore(s => s.definirQualidadeGrafica);
+    const { jaInstalado, ehIos, instalar } = usePwaInstall();
+
+    async function aoClicarBaixar() {
+        const res = await instalar();
+        if (res === 'manual') setAjudaPwa(true);
+    }
+
+    async function aoClicarJogar() {
+        await travarHorizontalETelaCheia();
+        navigate('/lobby');
+    }
 
     return (
         <main className="relative flex h-dvh w-full items-center justify-center overflow-hidden bg-[#0b1021] text-white select-none">
@@ -29,6 +42,18 @@ export default function HomeScreen() {
                 aria-hidden="true"
             />
 
+            {/* Botão discreto de instalação PWA (some automaticamente quando já está no app instalado) */}
+            {!jaInstalado && (
+                <button
+                    type="button"
+                    onClick={aoClicarBaixar}
+                    className="absolute right-4 top-4 z-20 inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-900/55 px-4 py-2 text-xs font-semibold tracking-wide text-slate-100 shadow-lg backdrop-blur-md transition hover:border-amber-300/70 hover:bg-slate-800/75 sm:right-6 sm:top-6 sm:text-sm"
+                >
+                    <span aria-hidden="true" className="text-amber-300">⬇</span>
+                    <span>Baixar App</span>
+                </button>
+            )}
+
             <div className="relative z-10 -mt-10 flex flex-col items-center px-4 sm:-mt-14">
                 <h1 className="logo-hidefall mb-8 text-center font-black tracking-[0.06em] text-white sm:mb-10">
                     HIDEFALL
@@ -37,7 +62,7 @@ export default function HomeScreen() {
                 <nav className="flex w-[250px] flex-col gap-3 sm:w-[276px]" aria-label="Menu principal">
                     <button
                         type="button"
-                        onClick={() => navigate('/lobby')}
+                        onClick={aoClicarJogar}
                         className="hf-pill-gold"
                     >
                         <span className="hf-dot" aria-hidden="true" />
@@ -134,6 +159,41 @@ export default function HomeScreen() {
                                 </button>
                             </div>
                         </div>
+                    </div>
+                </div>
+            )}
+            {ajudaPwa && (
+                <div
+                    className="fixed inset-0 z-30 flex items-center justify-center bg-[#060a16]/75 p-4 backdrop-blur-sm"
+                    onClick={() => setAjudaPwa(false)}
+                >
+                    <div
+                        className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#10182b]/95 p-6 text-white shadow-2xl backdrop-blur-xl"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="mb-3 flex items-center justify-between">
+                            <h2 className="text-lg font-bold">Instalar HIDEFALL</h2>
+                            <button
+                                type="button"
+                                aria-label="Fechar"
+                                onClick={() => setAjudaPwa(false)}
+                                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 hover:bg-white/20"
+                            >
+                                ×
+                            </button>
+                        </div>
+                        <p className="mb-4 text-sm text-slate-300">
+                            {ehIos
+                                ? 'No Safari do iPhone/iPad: toque no botão Compartilhar (↑) e escolha "Adicionar à Tela de Início".'
+                                : 'No Chrome do Android: toque nos 3 pontinhos (⋮) no topo do navegador e escolha "Instalar aplicativo" para abrir sempre em tela cheia na horizontal.'}
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setAjudaPwa(false)}
+                            className="hf-pill-gold w-full"
+                        >
+                            Entendi
+                        </button>
                     </div>
                 </div>
             )}
