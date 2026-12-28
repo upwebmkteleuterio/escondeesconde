@@ -1259,6 +1259,7 @@ function matte(hex){
             const cronometroCiclo = modoCena === 'cidade'
                 ? criarCronometroCiclo({
                     duracaoSegundos: 7 * 60,
+                    papelJogador: papelParam,
                     onTrocarPeriodo: (periodo) => {
                         clima.setModo(periodo);
                         if (typeof atualizarUIClima === 'function') atualizarUIClima();

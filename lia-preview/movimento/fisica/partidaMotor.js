@@ -152,34 +152,52 @@ export function criarMotorPartida({
                 0%, 100% { box-shadow: inset 0 0 75px 18px rgba(239, 68, 68, 0.48); }
                 50% { box-shadow: inset 0 0 115px 30px rgba(239, 68, 68, 0.78); }
             }
-            /* Crachá discreto fixo indicando quem você é (FUGITIVO ou CAÇADOR), abaixo das 3 gotas d'água */
-            #hfRoleBadge {
+            /* Feed discreto de terceiros no canto superior direito (ex.: LEO FOI CAPTURADO / MAYA RENASCEU) */
+            #hfThirdPartyFeed {
                 position: fixed;
-                top: max(98px, calc(env(safe-area-inset-top) + 92px));
-                left: max(14px, env(safe-area-inset-left));
-                z-index: 25;
+                top: max(54px, calc(env(safe-area-inset-top) + 46px));
+                right: max(14px, env(safe-area-inset-right));
+                z-index: 32;
                 pointer-events: none;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 6px;
+                font-family: 'Inter', system-ui, sans-serif;
+            }
+            .hf-feed-chip {
                 display: inline-flex;
                 align-items: center;
-                gap: 6px;
-                padding: 3px 11px;
-                border-radius: 9999px;
-                background: rgba(10, 16, 32, 0.82);
-                border: 1px solid ${ehCacadorLocal ? 'rgba(245, 158, 11, 0.65)' : 'rgba(56, 189, 248, 0.65)'};
-                color: ${ehCacadorLocal ? '#fde68a' : '#bae6fd'};
-                font-family: 'Inter', system-ui, sans-serif;
+                gap: 8px;
+                padding: 5px 12px 5px 10px;
+                border-radius: 10px;
+                background: rgba(10, 16, 32, 0.86);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
                 font-size: 10px;
                 font-weight: 800;
-                letter-spacing: 0.14em;
+                letter-spacing: 0.1em;
                 text-transform: uppercase;
+                color: #f8fafc;
+                white-space: nowrap;
+                opacity: 0;
+                transform: translateX(12px);
+                transition: opacity 220ms ease, transform 220ms ease;
             }
-            #hfRoleDot {
-                width: 6px;
-                height: 6px;
+            .hf-feed-chip.visivel {
+                opacity: 1;
+                transform: translateX(0);
+            }
+            .hf-feed-bar {
+                width: 2.5px;
+                height: 13px;
                 border-radius: 9999px;
-                background: ${ehCacadorLocal ? '#f59e0b' : '#38bdf8'};
-                box-shadow: 0 0 8px ${ehCacadorLocal ? 'rgba(245, 158, 11, 0.9)' : 'rgba(56, 189, 248, 0.9)'};
+                flex-shrink: 0;
             }
+            .hf-feed-chip.captura .hf-feed-bar { background: #f43f5e; box-shadow: 0 0 8px rgba(244,63,94,0.8); }
+            .hf-feed-chip.captura .hf-feed-acao { color: #fb7185; }
+            .hf-feed-chip.respawn .hf-feed-bar { background: #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.8); }
+            .hf-feed-chip.respawn .hf-feed-acao { color: #7dd3fc; }
             /* Pílula compacta aprovada: CAPTURADO · RENASCENDO EM Xs + barra fina embaixo */
             #hfLimboBanner {
                 position: fixed;
@@ -234,7 +252,7 @@ export function criarMotorPartida({
             }
             #hfMatchToast {
                 position: fixed;
-                top: max(50px, calc(env(safe-area-inset-top) + 42px));
+                top: max(68px, calc(env(safe-area-inset-top) + 60px));
                 left: 50%;
                 transform: translateX(-50%) translateY(-6px);
                 z-index: 46;
@@ -259,39 +277,29 @@ export function criarMotorPartida({
             }
             #hfMatchCounterPill {
                 position: fixed;
-                top: max(12px, env(safe-area-inset-top));
-                left: calc(50% + 90px);
-                z-index: 26;
+                top: max(42px, calc(env(safe-area-inset-top) + 34px));
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 25;
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
-                padding: 5px 11px;
+                padding: 2px 10px;
                 border-radius: 9999px;
-                background: rgba(10, 15, 30, 0.84);
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                color: #e2e8f0;
+                background: rgba(10, 15, 30, 0.72);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                color: #cbd5e1;
                 font-family: 'Inter', system-ui, sans-serif;
-                font-size: 10px;
+                font-size: 9px;
                 font-weight: 800;
-                letter-spacing: 0.08em;
+                letter-spacing: 0.1em;
                 text-transform: uppercase;
+                white-space: nowrap;
                 pointer-events: none;
-            }
-            @media (max-width: 640px) {
-                #hfMatchCounterPill {
-                    top: max(44px, calc(env(safe-area-inset-top) + 34px));
-                    left: 50%;
-                    transform: translateX(-50%);
-                    font-size: 9px;
-                    padding: 3px 9px;
-                }
             }
         </style>
         <div id="hfVisionVignette" aria-hidden="true"></div>
-        <div id="hfRoleBadge" aria-label="Seu papel na partida">
-            <span id="hfRoleDot" aria-hidden="true"></span>
-            <span>${ehCacadorLocal ? 'CAÇADOR' : 'FUGITIVO'}</span>
-        </div>
+        <div id="hfThirdPartyFeed" aria-live="polite" aria-label="Eventos de outros jogadores"></div>
         <div id="hfLimboBanner" role="alert" aria-live="assertive">
             <div id="hfLimboLine">
                 <span id="hfLimboTitle">CAPTURADO</span>
@@ -306,6 +314,7 @@ export function criarMotorPartida({
     document.body.appendChild(hudRoot);
 
     const vignetteEl = hudRoot.querySelector('#hfVisionVignette');
+    const thirdPartyFeedEl = hudRoot.querySelector('#hfThirdPartyFeed');
     const limboBannerEl = hudRoot.querySelector('#hfLimboBanner');
     const limboTimeEl = hudRoot.querySelector('#hfLimboTime');
     const limboProgressEl = hudRoot.querySelector('#hfLimboProgress');
@@ -380,6 +389,23 @@ export function criarMotorPartida({
         if (fill) fill.style.width = pct;
     }
 
+    function pushEventoTerceiro(nome, acaoTexto, tipo = 'captura') {
+        if (!thirdPartyFeedEl) return;
+        const chip = document.createElement('div');
+        chip.className = `hf-feed-chip ${tipo}`;
+        chip.innerHTML = `<span class="hf-feed-bar" aria-hidden="true"></span><span>${nome} <span class="hf-feed-acao">${acaoTexto}</span></span>`;
+        thirdPartyFeedEl.prepend(chip);
+        // Mantém no máximo 3 chips empilhados no canto superior direito
+        while (thirdPartyFeedEl.children.length > 3) {
+            thirdPartyFeedEl.lastElementChild?.remove();
+        }
+        requestAnimationFrame(() => chip.classList.add('visivel'));
+        setTimeout(() => {
+            chip.classList.remove('visivel');
+            setTimeout(() => chip.remove(), 260);
+        }, 3800);
+    }
+
     function aplicarCaptura(fug, cacador, porToque) {
         fug.vida = 0;
         fug.capturado = true;
@@ -389,7 +415,7 @@ export function criarMotorPartida({
         fug.capturasSofridas += 1;
         if (cacador) cacador.capturasFeitas += 1;
         if (!fug.ehLocal) {
-            mostrarToast(`${fug.nome} FOI CAPTURADO`, 'rgba(244, 63, 94, 0.72)');
+            pushEventoTerceiro(fug.nome, 'FOI CAPTURADO', 'captura');
         }
         onJogadorCapturado?.(fug, cacador, porToque);
     }
@@ -468,6 +494,8 @@ export function criarMotorPartida({
                     onJogadorRenascer?.(fug, cacador);
                     if (fug.ehLocal) {
                         mostrarToast('VOCÊ RENASCEU LONGE DO CAÇADOR', 'rgba(56, 189, 248, 0.75)');
+                    } else {
+                        pushEventoTerceiro(fug.nome, 'RENASCEU', 'respawn');
                     }
                 }
                 continue;
