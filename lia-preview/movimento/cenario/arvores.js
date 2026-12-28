@@ -432,12 +432,16 @@ export function criarCacheArvores(scene) {
      * Atualiza o balanço elástico assimétrico pelo vento (alinhado na direção real do vento no mundo,
      * com peso próprio para cada modelo de árvore, apenas < 26m p/ manter distantes congeladas!).
      */
-    function atualizarInteracao(dt, pos, velX, velZ, noAr, alturaChao, vento) {
+    function atualizarInteracao(dt, pos, velX, velZ, noAr, alturaChao, vento, bolhaSecundaria = null) {
         tempoVento += dt;
         folhas.atualizar(dt, alturaChao, vento);
 
         const temVento = !!(vento && vento.ativo && vento.forcaAtual > 0.01);
-        const raioVentoSq = 26 * 26;
+        const raioBolha = Math.max(6, bolhaSecundaria?.raio ?? 18);
+        const fadeBolha = Math.max(2, bolhaSecundaria?.fade ?? 7);
+        const raioFimFade = raioBolha + fadeBolha;
+        const raioFolhasSq = raioBolha * raioBolha;
+        const raioVentoSq = raioFimFade * raioFimFade;
         const velHoriz = Math.hypot(velX, velZ);
         const podeBater = noAr && velHoriz > 0.35;
         const dirX = podeBater ? velX / velHoriz : 0;
@@ -455,9 +459,8 @@ export function criarCacheArvores(scene) {
             const dz = pos.z - c.z;
             const distSq = dx * dx + dz * dz;
 
-            // Mecânica de acúmulo de folhas soltas (~30% das árvores próximas por rajada, intercalando!)
-            // Cada árvore acumula ~0.31-0.36 por rajada forte; ao atingir >= 1.0, solta folhas e zera.
-            if (picoRajadaAgora && ativaNaCena && distSq < 28 * 28) {
+            // Folhas caindo pelo vento: apenas dentro da Bolha Secundária
+            if (picoRajadaAgora && ativaNaCena && distSq < raioFolhasSq) {
                 c.acumuloFolhas += 0.30 + (i % 4) * 0.022;
                 if (c.acumuloFolhas >= 1.0) {
                     c.acumuloFolhas = (i % 3) * 0.05;
@@ -489,7 +492,7 @@ export function criarCacheArvores(scene) {
                 }
             }
 
-            // 2. Balanço elástico assimétrico pelo vento (todas na MESMA direção do mundo, peso por modelo!)
+            // 2. Balanço elástico assimétrico pelo vento com fade suave na borda da Bolha Secundária
             const receberVento = temVento && ativaNaCena && distSq < raioVentoSq;
             if (receberVento && !c.balancando) {
                 c.balancando = true;
@@ -502,11 +505,13 @@ export function criarCacheArvores(scene) {
                 let alvoRotZ = 0;
 
                 if (receberVento) {
-                    // Pulso assimétrico na direção exata do vento: empurra firme a favor do vento e
-                    // ao aliviar a onda a mola elástica faz um leve ricochete natural para trás!
+                    const dist = Math.sqrt(distSq);
+                    const fatorBolha = dist <= raioBolha
+                        ? 1
+                        : Math.max(0, 1 - (dist - raioBolha) / fadeBolha);
                     const onda = Math.sin(tempoVento * 2.15 + c.faseVento);
                     const pulsoFrente = Math.pow(Math.max(0, onda), 1.7);
-                    const empuxo = vento.forcaAtual * peso.flex * (0.042 + 0.088 * pulsoFrente + vento.rajada * 0.082);
+                    const empuxo = vento.forcaAtual * peso.flex * fatorBolha * (0.042 + 0.088 * pulsoFrente + vento.rajada * 0.082);
                     const localVento = mundoParaLocalInclinacao(vento.dirX, vento.dirZ, c.rotY);
                     alvoRotX = localVento.rx * empuxo;
                     alvoRotZ = localVento.rz * empuxo;

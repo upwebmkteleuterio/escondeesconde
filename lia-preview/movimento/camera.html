@@ -524,6 +524,18 @@
                         💨 Testar Rajada Forte Agora
                     </button>
                 </div>
+
+                <!-- 5. Bolha Secundária (LOD unificado: sombra bots, 30/15 FPS, cabelo, árvores e folhas) -->
+                <div class="border-t border-white/10 pt-2 space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-slate-200">🫧 Bolha Secundária (LOD)</span>
+                        <span id="detailBubbleLabel" class="font-mono text-amber-300">18m (+7m fade)</span>
+                    </div>
+                    <input id="detailBubbleSlider" type="range" min="8" max="36" step="1" value="18">
+                    <p class="text-[10px] leading-snug text-slate-400">
+                        Além desta distância: esmaece e desliga sombra dos jogadores, cabelo, árvores/folhas e reduz animação para 15 FPS.
+                    </p>
+                </div>
             </div>
 
             <!-- NOVO PAINEL: CAPACIDADE DE OUVIR (VER O SOM EM 3D + SOMBRA E GRADE ATRAVÉS DA PAREDE) -->
@@ -2606,7 +2618,7 @@ function matte(hex){
                     }
                 }
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
-                atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded, floorHeight, estadoVento);
+                atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded, floorHeight, estadoVento, bolhaSecundaria);
                 const tipoPisoJogador = floorHeight.surfaceType ? floorHeight.surfaceType(playerRoot.position.x, playerRoot.position.z) : 'concreto';
                 particulasSolo.atualizarPersonagem(
                     'player',
@@ -2621,7 +2633,7 @@ function matte(hex){
                 );
                 particulasSolo.atualizar(dt);
                 if (npcEnabled) updateNpc(dt, nowSec);
-                multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite, camera);
+                multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite, camera, bolhaSecundaria);
                 sombras.atualizar(playerRoot.position);
                 if (atualizarEscuridaoLia) {
                     const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
@@ -2841,6 +2853,9 @@ function matte(hex){
             const windStrengthSlider = document.getElementById("windStrengthSlider");
             const windStrengthLabel = document.getElementById("windStrengthLabel");
             const triggerGustBtn = document.getElementById("triggerGustBtn");
+            const bolhaSecundaria = { raio: 18, fade: 7 };
+            const detailBubbleSlider = document.getElementById("detailBubbleSlider");
+            const detailBubbleLabel = document.getElementById("detailBubbleLabel");
             const atmoPresetBtns = Array.from(document.querySelectorAll(".atmo-preset-btn"));
 
             function estilizarToggleAtmo(btn, ligado) {
@@ -2902,6 +2917,10 @@ function matte(hex){
                 atmoGodRaysDensityLabel.textContent = `${Math.round(e.godRaysDensidade * 100)}%`;
                 windStrengthSlider.value = Math.round(vento.estado.forca * 100);
                 windStrengthLabel.textContent = `${Math.round(vento.estado.forca * 100)}%`;
+                if (detailBubbleSlider && detailBubbleLabel) {
+                    detailBubbleSlider.value = Math.round(bolhaSecundaria.raio);
+                    detailBubbleLabel.textContent = `${Math.round(bolhaSecundaria.raio)}m (+${bolhaSecundaria.fade}m fade)`;
+                }
 
                 atmosfera.aplicarLuzDourada(clima.modo === 'noite');
             }
@@ -2941,6 +2960,10 @@ function matte(hex){
             atmoGodRaysDecaySlider.addEventListener("input", () => { atmosfera.estado.godRaysAlcance = atmoGodRaysDecaySlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             atmoGodRaysDensitySlider.addEventListener("input", () => { atmosfera.estado.godRaysDensidade = atmoGodRaysDensitySlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
             windStrengthSlider.addEventListener("input", () => { vento.estado.forca = windStrengthSlider.valueAsNumber / 100; atualizarUIAtmosfera(); });
+            detailBubbleSlider?.addEventListener("input", () => {
+                bolhaSecundaria.raio = Math.max(8, Math.min(36, detailBubbleSlider.valueAsNumber));
+                atualizarUIAtmosfera();
+            });
             triggerGustBtn.addEventListener("click", () => { vento.dispararRajada(1.0); atualizarUIAtmosfera(); });
             atmoPresetBtns.forEach((b) => {
                 b.addEventListener("click", () => {
@@ -3635,7 +3658,8 @@ function matte(hex){
                         atmoGodRaysDensidade: atmosfera.estado.godRaysDensidade,
                         atmoGodRaysQualidade: atmosfera.estado.godRaysQualidade,
                         ventoAtivo: vento.estado.ativo,
-                        ventoForca: vento.estado.forca
+                        ventoForca: vento.estado.forca,
+                        bolhaSecundariaRaio: bolhaSecundaria.raio
                     };
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
                 } catch (err) {
@@ -3809,6 +3833,9 @@ function matte(hex){
                     if (typeof d.atmoGodRaysQualidade === "string") atmosfera.estado.godRaysQualidade = d.atmoGodRaysQualidade;
                     if (typeof d.ventoAtivo === "boolean") vento.estado.ativo = d.ventoAtivo;
                     if (Number.isFinite(d.ventoForca)) vento.estado.forca = d.ventoForca;
+                    if (Number.isFinite(d.bolhaSecundariaRaio)) {
+                        bolhaSecundaria.raio = Math.max(8, Math.min(36, d.bolhaSecundariaRaio));
+                    }
                     atualizarUIClima();
                     atualizarUIAtmosfera();
                 } catch (err) {
@@ -3827,7 +3854,7 @@ function matte(hex){
                 npcSpeedSlider, hearingRangeSlider, soundWaveStrengthSlider,
                 nightIntensitySlider, nightDesatSlider, alleyStrengthSlider, alleyRangeSlider,
                 atmoFogSlider, atmoGradeSlider, atmoDustSlider, atmoSunSlider, atmoGlassSlider, atmoGlassColorInput, atmoRoadSlider,
-                atmoGodRaysPowerSlider, atmoGodRaysDecaySlider, atmoGodRaysDensitySlider, windStrengthSlider
+                atmoGodRaysPowerSlider, atmoGodRaysDecaySlider, atmoGodRaysDensitySlider, windStrengthSlider, detailBubbleSlider
             ].forEach((slider) => {
                 if (slider) {
                     slider.addEventListener("input", saveSettingsToCache);

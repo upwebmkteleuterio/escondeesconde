@@ -187,7 +187,11 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
     const detalhesBot = { ik: false, balanco: false, qualidadeBalanco: 'off' };
 
-    function atualizar(dt, referencia = null, ehNoite = false, camera = null) {
+    function atualizar(dt, referencia = null, ehNoite = false, camera = null, bolhaSecundaria = null) {
+        const raioBolha = Math.max(6, bolhaSecundaria?.raio ?? DISTANCIA_SOMBRA_INICIO_FADE);
+        const fadeBolha = Math.max(2, bolhaSecundaria?.fade ?? (DISTANCIA_SOMBRA_FIM_FADE - DISTANCIA_SOMBRA_INICIO_FADE));
+        const raioFimFade = raioBolha + fadeBolha;
+
         let camPos = null;
         let camFwdX = 0;
         let camFwdZ = 0;
@@ -238,15 +242,14 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
             if (!deveMostrar) continue;
 
-            // 2. Sombra circular suave com FADE gradual por distância (~1,5 quadra)
+            // 2. Sombra circular suave com FADE gradual na borda da Bolha Secundária
             if (bot.sombraDisco && bot.sombraMat) {
-                const fatorDistancia = dist <= DISTANCIA_SOMBRA_INICIO_FADE
+                const fatorDistancia = dist <= raioBolha
                     ? 1
-                    : dist >= DISTANCIA_SOMBRA_FIM_FADE
+                    : dist >= raioFimFade
                       ? 0
-                      : 1 - (dist - DISTANCIA_SOMBRA_INICIO_FADE) / (DISTANCIA_SOMBRA_FIM_FADE - DISTANCIA_SOMBRA_INICIO_FADE);
+                      : 1 - (dist - raioBolha) / fadeBolha;
                 const alvoAlpha = fatorDistancia * (ehNoite ? 0.45 : 0.92);
-                // Transição suave (esmaecimento) para nunca piscar/sumir de repente
                 bot.sombraAlphaAtual += (alvoAlpha - bot.sombraAlphaAtual) * Math.min(1, dt * 6.5);
                 const mostrarSombra = bot.sombraAlphaAtual > 0.02;
                 if (bot.sombraDisco.isEnabled() !== mostrarSombra) {
@@ -257,15 +260,17 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 }
             }
 
-            // 3. Taxa adaptativa de esqueleto (30 Hz perto -> 15 Hz longe), sem IK nos bots
-            const intervaloAnim = dist < DISTANCIA_ANIM_MEDIA ? (1 / 30) : (1 / 15);
+            // 3. Tudo unificado no mesmo raio da Bolha Secundária:
+            // dentro -> 30 FPS + balanço de cabelo; fora -> 15 FPS + sem balanço de cabelo
+            const dentroDaBolha = dist <= raioBolha;
+            const intervaloAnim = dentroDaBolha ? (1 / 30) : (1 / 15);
             bot.acumAnim += dt;
             if (bot.acumAnim >= intervaloAnim) {
                 const dtAnim = bot.acumAnim;
                 bot.acumAnim = 0;
-                const qualidadeBalanco = dist <= DISTANCIA_CABELO_MEDIO ? 'medio' : 'off';
+                const qualidadeBalanco = dentroDaBolha ? 'medio' : 'off';
                 detalhesBot.ik = false;
-                detalhesBot.balanco = qualidadeBalanco !== 'off';
+                detalhesBot.balanco = dentroDaBolha;
                 detalhesBot.qualidadeBalanco = qualidadeBalanco;
                 bot.posar(dtAnim, velocidade, true, corrida, null, false, 0, detalhesBot);
             }
