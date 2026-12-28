@@ -1,26 +1,30 @@
 /**
- * Motor Real de Vida, Visão, Captura & Fim de Partida — HIDEFALL (Bloco 2A).
+ * Motor Real de Vida, Visão, Captura, Limbo (10s) & Renascimento — HIDEFALL.
  *
  * Regras oficiais aplicadas 100% fielmente a /regras:
- * - Visão normal do Caçador: até 2 quadras (44m), cone frontal (~110°), bloqueada APENAS por paredes de prédios
- *   (árvores e postes não protegem).
+ * - Visão normal do Caçador: até 2 quadras (44m), cone frontal (~110°), bloqueada APENAS por paredes de prédios.
  * - Exceção Visão Raio-X: atravessa paredes de prédios, MAS apenas até 50% da distância normal (1 quadra = 22m).
- * - Invisibilidade: enquanto o Fugitivo está invisível, o Caçador não consegue vê-lo.
+ * - Invisibilidade & Proteção de Renascimento (3s): protegem da visão e do toque.
  * - Decaimento de Vida: -10%/s enquanto visto (10s até zerar).
  * - Regeneração: após 3s fora da visão, regenera +9%/s com brilho suave verde/dourado.
  * - Toque Direto (pique-pega): <= 1.35m do Caçador zera a vida na hora (captura instantânea).
- * - Encerramento: todos fugitivos capturados ('all_captured'), tempo esgotado ('time_up') ou encerrado ('host_ended').
- *   Envia payload compatível com Supabase (`matches` + `match_results`) via postMessage para os 2 Modais Sequenciais.
+ * - Captura -> Limbo (10s) -> Renascimento:
+ *   - Ao ser capturado, soma +1 captura para o Caçador e +1 para o Fugitivo, dispara fumaça no local,
+ *     exibe "VOCÊ FOI CAPTURADO!" com contagem regressiva de 10s (câmera espectador elevada),
+ *     e ao zerar os 10s renasce com 100% de vida no ponto mais distante do Caçador com Torre ciana + 3s de proteção.
+ * - A partida NÃO encerra cedo por capturas: é um jogo de ranking durante os 14 minutos (1 Dia + 1 Noite).
  */
 
 export const REGRAS_VISAO_CAPTURA = {
-    alcanceNormalMetros: 44,      // 2 quadras
-    alcanceRaioXMetros: 22,       // 50% da visão normal (1 quadra) através de paredes
+    alcanceNormalMetros: 44,       // 2 quadras
+    alcanceRaioXMetros: 22,        // 50% da visão normal (1 quadra) através de paredes
     cosMeioConeVisao: Math.cos((55 * Math.PI) / 180), // Cone frontal de 110°
-    decaimentoPorSegundo: 10,     // -10%/s (10s até captura)
-    tempoEscondidoRegenerar: 3.0, // 3s protegido para iniciar regeneração
-    regeneracaoPorSegundo: 9,     // +9%/s
-    distanciaToqueCaptura: 1.35,  // Toque direto = captura instantânea
+    decaimentoPorSegundo: 10,      // -10%/s (10s até captura)
+    tempoEscondidoRegenerar: 3.0,  // 3s protegido para iniciar regeneração
+    regeneracaoPorSegundo: 9,      // +9%/s
+    distanciaToqueCaptura: 1.35,   // Toque direto = captura instantânea
+    tempoLimboSegundos: 10.0,      // Penalização de 10s no limbo antes de renascer
+    protecaoRespawnSegundos: 3.0,  // 3s de imunidade ao renascer na torre
 };
 
 // Teste 2D rápido (segmento vs AABB de prédios com altura >= 1.6m; árvores e postes não bloqueiam)
@@ -65,40 +69,31 @@ export function segmentoBloqueadoPorPredio(ax, az, bx, bz, obstaculos) {
     return false;
 }
 
-/**
- * Avalia se um observador (Caçador) enxerga um alvo (Fugitivo) respeitando 100% das regras:
- * - Invisibilidade protege da visão
- * - Cone frontal de 110°
- * - Sem parede: até 44m (2 quadras)
- * - Com parede: só se Raio-X estiver ativo E dentro de 22m (50% da distância normal = 1 quadra)
- */
 export function avaliarVisaoCacador(cacador, alvo, obstaculos) {
-    if (!cacador || !alvo || alvo.capturado) {
-        return { vendo: false, distancia: Infinity, atravesDeParede: false };
+    if (!cacador || !alvo || alvo.capturado || (alvo.protecaoRespawn || 0) > 0) {
+        return { vendo: false, distancia: Infinity, atravesDeParede: false, toque: false };
     }
     if (alvo.invisivel) {
-        return { vendo: false, distancia: Infinity, atravesDeParede: false };
+        return { vendo: false, distancia: Infinity, atravesDeParede: false, toque: false };
     }
 
     const dx = alvo.x - cacador.x;
     const dz = alvo.z - cacador.z;
     const dist = Math.hypot(dx, dz);
 
-    // Proximidade extrema (toque direto) sempre detecta
     if (dist <= REGRAS_VISAO_CAPTURA.distanciaToqueCaptura) {
         return { vendo: true, distancia: dist, atravesDeParede: false, toque: true };
     }
 
     if (dist > REGRAS_VISAO_CAPTURA.alcanceNormalMetros) {
-        return { vendo: false, distancia: dist, atravesDeParede: false };
+        return { vendo: false, distancia: dist, atravesDeParede: false, toque: false };
     }
 
-    // Cone de visão frontal (~110°)
     const fwdX = Math.sin(cacador.heading || 0);
     const fwdZ = Math.cos(cacador.heading || 0);
     const dot = (dx * fwdX + dz * fwdZ) / Math.max(0.0001, dist);
     if (dot < REGRAS_VISAO_CAPTURA.cosMeioConeVisao) {
-        return { vendo: false, distancia: dist, atravesDeParede: false };
+        return { vendo: false, distancia: dist, atravesDeParede: false, toque: false };
     }
 
     const bloqueado = segmentoBloqueadoPorPredio(cacador.x, cacador.z, alvo.x, alvo.z, obstaculos);
@@ -106,7 +101,6 @@ export function avaliarVisaoCacador(cacador, alvo, obstaculos) {
         return { vendo: true, distancia: dist, atravesDeParede: false, toque: false };
     }
 
-    // Bloqueado por parede: só conta se o Caçador estiver com Visão Raio-X ligada E dentro de 50% (22m)
     if (cacador.raioXAtivo && dist <= REGRAS_VISAO_CAPTURA.alcanceRaioXMetros) {
         return { vendo: true, distancia: dist, atravesDeParede: true, toque: false };
     }
@@ -120,13 +114,14 @@ export function criarMotorPartida({
     obstaculos = [],
     onEncerrarPartida,
     onJogadorCapturado,
+    onJogadorRenascer,
 } = {}) {
     const participantes = new Map();
     let encerrada = false;
     let iniciadaEmMs = Date.now();
     let tempoDecorrido = 0;
 
-    // Overlay leve de vinheta (vermelha ao ser visto / verde-dourada ao regenerar) + toast de captura
+    // Overlay leve de vinheta + toast + aviso de 10s de Limbo ao ser capturado
     const hudRoot = document.createElement('div');
     hudRoot.id = 'hfPartidaOverlay';
     hudRoot.innerHTML = `
@@ -148,9 +143,51 @@ export function criarMotorPartida({
                 opacity: 1;
                 box-shadow: inset 0 0 70px 14px rgba(52, 211, 153, 0.36);
             }
+            #hfVisionVignette.limbo {
+                opacity: 1;
+                box-shadow: inset 0 0 120px 36px rgba(15, 23, 42, 0.78);
+            }
             @keyframes hfPulseDanger {
                 0%, 100% { box-shadow: inset 0 0 75px 18px rgba(239, 68, 68, 0.48); }
                 50% { box-shadow: inset 0 0 115px 30px rgba(239, 68, 68, 0.78); }
+            }
+            #hfLimboBanner {
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%) scale(0.94);
+                z-index: 48;
+                pointer-events: none;
+                opacity: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 6px;
+                padding: 18px 28px;
+                border-radius: 24px;
+                background: rgba(9, 14, 28, 0.88);
+                border: 1.5px solid rgba(248, 113, 113, 0.72);
+                box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+                font-family: 'Inter', system-ui, sans-serif;
+                text-align: center;
+                transition: opacity 240ms ease, transform 240ms ease;
+            }
+            #hfLimboBanner.visivel {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+            #hfLimboTitle {
+                font-size: 18px;
+                font-weight: 900;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+                color: #fca5a5;
+            }
+            #hfLimboSub {
+                font-size: 13px;
+                font-weight: 700;
+                color: #e2e8f0;
+                font-variant-numeric: tabular-nums;
             }
             #hfMatchToast {
                 position: fixed;
@@ -207,12 +244,18 @@ export function criarMotorPartida({
             }
         </style>
         <div id="hfVisionVignette" aria-hidden="true"></div>
+        <div id="hfLimboBanner" role="alert" aria-live="assertive">
+            <span id="hfLimboTitle">⚡ VOCÊ FOI CAPTURADO!</span>
+            <span id="hfLimboSub">Renascendo longe do Caçador em 10s…</span>
+        </div>
         <div id="hfMatchToast" aria-live="polite"></div>
         <div id="hfMatchCounterPill" aria-label="Status dos fugitivos">🏃 3/3 livres</div>
     `;
     document.body.appendChild(hudRoot);
 
     const vignetteEl = hudRoot.querySelector('#hfVisionVignette');
+    const limboBannerEl = hudRoot.querySelector('#hfLimboBanner');
+    const limboSubEl = hudRoot.querySelector('#hfLimboSub');
     const toastEl = hudRoot.querySelector('#hfMatchToast');
     const counterEl = hudRoot.querySelector('#hfMatchCounterPill');
     const lifeBarEl =
@@ -220,6 +263,7 @@ export function criarMotorPartida({
         document.getElementById('hudHealthFill') ||
         document.getElementById('lifeFill');
     let timerToast = 0;
+    let ultimoSegLimbo = -1;
 
     function mostrarToast(texto, corBorda = 'rgba(251, 191, 36, 0.72)') {
         if (timerToast) clearTimeout(timerToast);
@@ -237,6 +281,8 @@ export function criarMotorPartida({
             ehLocal,
             vida: 100,
             capturado: false,
+            tempoLimbo: 0,
+            protecaoRespawn: 0,
             capturasSofridas: 0,
             capturasFeitas: 0,
             secondsSpotted: 0,
@@ -254,7 +300,6 @@ export function criarMotorPartida({
         });
     }
 
-    // Registra o jogador local imediatamente
     registrarParticipante({
         id: 'voce',
         nome: 'VOCÊ',
@@ -282,6 +327,19 @@ export function criarMotorPartida({
         if (fill) fill.style.width = pct;
     }
 
+    function aplicarCaptura(fug, cacador, porToque) {
+        fug.vida = 0;
+        fug.capturado = true;
+        fug.sendoVisto = false;
+        fug.regenerando = false;
+        fug.tempoLimbo = REGRAS_VISAO_CAPTURA.tempoLimboSegundos;
+        fug.capturasSofridas += 1;
+        if (cacador) cacador.capturasFeitas += 1;
+        const motivo = porToque ? 'por toque direto!' : 'sob visão do Caçador!';
+        mostrarToast(`💨 ${fug.nome} foi capturado ${motivo}`, 'rgba(248, 113, 113, 0.85)');
+        onJogadorCapturado?.(fug, cacador, porToque);
+    }
+
     function montarPayloadResultado(endReason) {
         const lista = Array.from(participantes.values());
         return {
@@ -290,7 +348,7 @@ export function criarMotorPartida({
             startedAt: new Date(iniciadaEmMs).toISOString(),
             endedAt: new Date().toISOString(),
             durationSeconds: Math.round(tempoDecorrido),
-            endReason, // 'time_up' | 'all_captured' | 'host_ended'
+            endReason, // 'time_up' | 'host_ended'
             results: lista.map(p => ({
                 userId: p.id,
                 displayName: p.nome,
@@ -308,7 +366,8 @@ export function criarMotorPartida({
     function encerrar(endReason = 'host_ended') {
         if (encerrada) return null;
         encerrada = true;
-        vignetteEl.classList.remove('visto', 'regen');
+        vignetteEl.classList.remove('visto', 'regen', 'limbo');
+        limboBannerEl.classList.remove('visivel');
         const payload = montarPayloadResultado(endReason);
         try {
             window.parent?.postMessage({ tipo: 'hidefall:fim_partida', resultado: payload }, '*');
@@ -335,9 +394,28 @@ export function criarMotorPartida({
 
         for (let i = 0; i < fugitivos.length; i++) {
             const fug = fugitivos[i];
+
+            if (fug.protecaoRespawn > 0) {
+                fug.protecaoRespawn = Math.max(0, fug.protecaoRespawn - dt);
+            }
+
+            // Ciclo de 10s no Limbo -> Renascimento longe do Caçador com Torre ciana + 3s proteção!
             if (fug.capturado) {
                 fug.sendoVisto = false;
                 fug.regenerando = false;
+                fug.tempoLimbo -= dt;
+                if (fug.tempoLimbo <= 0) {
+                    fug.capturado = false;
+                    fug.tempoLimbo = 0;
+                    fug.vida = 100;
+                    fug.tempoEscondido = 0;
+                    fug.protecaoRespawn = REGRAS_VISAO_CAPTURA.protecaoRespawnSegundos;
+                    vivosCount++;
+                    onJogadorRenascer?.(fug, cacador);
+                    if (fug.ehLocal) {
+                        mostrarToast('⚡ Você renasceu longe do Caçador!', 'rgba(56, 189, 248, 0.85)');
+                    }
+                }
                 continue;
             }
 
@@ -359,14 +437,8 @@ export function criarMotorPartida({
                 }
 
                 if (fug.vida <= 0.01) {
-                    fug.vida = 0;
-                    fug.capturado = true;
-                    fug.capturasSofridas += 1;
-                    cacador.capturasFeitas += 1;
                     vivosCount--;
-                    const motivo = vis.toque ? 'por toque direto!' : 'sob visão do Caçador!';
-                    mostrarToast(`⚡ ${fug.nome} foi capturado ${motivo}`, 'rgba(248, 113, 113, 0.85)');
-                    onJogadorCapturado?.(fug, cacador, Boolean(vis.toque));
+                    aplicarCaptura(fug, cacador, Boolean(vis.toque));
                 }
             } else {
                 fug.sendoVisto = false;
@@ -389,29 +461,46 @@ export function criarMotorPartida({
             cacador.hunterSpottingSeconds += dt;
         }
 
-        // Atualiza HUD do jogador local (barra de vida + vinheta de perigo/regeneração)
+        // Atualiza HUD do jogador local (barra de vida + vinheta + banner de 10s no Limbo)
         const local = participantes.get('voce');
         if (local) {
             if (local.papel === 'fugitivo') {
                 sincronizarBarraVidaLocal(local.vida);
-                vignetteEl.classList.toggle('visto', local.sendoVisto && !local.capturado);
-                vignetteEl.classList.toggle('regen', !local.sendoVisto && local.regenerando && !local.capturado);
+                const noLimbo = Boolean(local.capturado);
+                vignetteEl.classList.toggle('limbo', noLimbo);
+                vignetteEl.classList.toggle('visto', !noLimbo && local.sendoVisto);
+                vignetteEl.classList.toggle('regen', !noLimbo && !local.sendoVisto && local.regenerando);
+                limboBannerEl.classList.toggle('visivel', noLimbo);
+                if (noLimbo) {
+                    const seg = Math.max(1, Math.ceil(local.tempoLimbo));
+                    if (seg !== ultimoSegLimbo) {
+                        ultimoSegLimbo = seg;
+                        limboSubEl.textContent = `Renascendo longe do Caçador em ${seg}s…`;
+                    }
+                } else {
+                    ultimoSegLimbo = -1;
+                }
             } else {
                 sincronizarBarraVidaLocal(100);
-                vignetteEl.classList.remove('visto', 'regen');
+                vignetteEl.classList.remove('visto', 'regen', 'limbo');
+                limboBannerEl.classList.remove('visivel');
             }
         }
 
-        const textoCounter = `🏃 ${vivosCount}/${fugitivos.length} livres`;
+        const totalCapturas = cacador.capturasFeitas;
+        const textoCounter =
+            totalCapturas > 0
+                ? `🏃 ${vivosCount}/${fugitivos.length} · ⚡ ${totalCapturas} cap.`
+                : `🏃 ${vivosCount}/${fugitivos.length} livres`;
         if (textoCounter !== ultimoTextoCounter) {
             ultimoTextoCounter = textoCounter;
             counterEl.textContent = textoCounter;
         }
+    }
 
-        // Encerramento automático quando TODOS os fugitivos forem capturados
-        if (vivosCount === 0 && fugitivos.length > 0) {
-            encerrar('all_captured');
-        }
+    function estaNoLimboLocal() {
+        const local = participantes.get('voce');
+        return Boolean(local && local.capturado);
     }
 
     function obterParticipante(id) {
@@ -432,6 +521,7 @@ export function criarMotorPartida({
         atualizarEstadoParticipante,
         atualizar,
         encerrar,
+        estaNoLimboLocal,
         obterParticipante,
         obterTodos,
         destruir,

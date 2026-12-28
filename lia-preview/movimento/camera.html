@@ -845,7 +845,7 @@
         import { criarSistemaEscuridao } from './cenario/escuridao.js';
         import { criarSistemaPostes } from './cenario/postes.js';
         import { criarFaseCidade } from './cenario/cidade.js';
-        import { sortearSpawnsPolarizados } from './cenario/spawnsPolarizados.js';
+        import { sortearSpawnsPolarizados, encontrarSpawnMaisDistante } from './cenario/spawnsPolarizados.js';
         import { criarAssetZoo } from './cenario/zoo.js';
         import { lerCores, personalizarLia, lerPersonagem, obterPersonagem, aplicarEstiloAnime } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
@@ -859,6 +859,7 @@
         import { criarImpulso } from './efeitos/impulso.js';
         import { criarParticulasSolo } from './efeitos/particulasSolo.js';
         import { criarTorreEnergia } from './efeitos/torreEnergia.js';
+        import { criarFumacaCaptura } from './efeitos/fumacaCaptura.js';
         import { criarSistemaPoderes } from './efeitos/poderes.js';
         import { criarCronometroCiclo } from './cenario/cronometroCiclo.js';
         import { criarTesteMultiplayer } from './testes/multiplayer.js';
@@ -1240,18 +1241,60 @@ function matte(hex){
             const locomocaoAvancada = criarLocomocaoAvancada();
             const camForwardLoco = new BABYLON.Vector3();
             let ultimoContextualAtivo = false;
+            const fumacaCaptura = criarFumacaCaptura(scene);
+            let indiceTorreRespawnBot = 0;
             const servidorParam = paramsUrl.get('servidor') || 'srv-familia';
+            let multiplayerTeste = null;
             const motorPartida = modoCena === 'cidade'
                 ? criarMotorPartida({
                     papelJogador: papelParam,
                     servidorId: servidorParam,
                     obstaculos: buildingData,
+                    onJogadorCapturado: (fug) => {
+                        fumacaCaptura.estourar({
+                            x: fug.x,
+                            y: floorHeight(fug.x, fug.z),
+                            z: fug.z,
+                        });
+                        if (fug.ehLocal) {
+                            for (const m of malhasLia) {
+                                if (m) m.isVisible = false;
+                            }
+                            sombras.remover(malhasLia);
+                        }
+                    },
+                    onJogadorRenascer: (fug, cacador) => {
+                        const dest = encontrarSpawnMaisDistante(cacador);
+                        const yDest = floorHeight(dest.x, dest.z);
+                        const pontoDest = { x: dest.x, y: yDest, z: dest.z };
+                        if (fug.ehLocal) {
+                            playerRoot.position.set(dest.x, yDest, dest.z);
+                            for (const m of malhasLia) {
+                                if (m) m.isVisible = true;
+                            }
+                            sombras.registrar(malhasLia, true);
+                            torreSpawn.ativar({
+                                tipo: 'fugitivo',
+                                posicao: pontoDest,
+                                duracaoSegundos: 3.4,
+                            });
+                        } else {
+                            multiplayerTeste?.reposicionarBot(fug.id, pontoDest);
+                            const torreBot = torresBots[indiceTorreRespawnBot % torresBots.length];
+                            indiceTorreRespawnBot++;
+                            torreBot?.ativar({
+                                tipo: 'fugitivo',
+                                posicao: pontoDest,
+                                duracaoSegundos: 3.4,
+                            });
+                        }
+                    },
                 })
                 : null;
             if (motorPartida) window.__hidefallPartida = motorPartida;
 
             notificarProgressoCarga(74, 'Preparando poderes, bots e iluminação…');
-            const multiplayerTeste = criarTesteMultiplayer(
+            multiplayerTeste = criarTesteMultiplayer(
                 scene,
                 floorHeight,
                 clipesLia,
@@ -2493,8 +2536,9 @@ function matte(hex){
                 const vertical = Number(!!(keyState.KeyW || keyState.ArrowUp))
                     - Number(!!(keyState.KeyS || keyState.ArrowDown));
                 const usandoTeclado = horizontal !== 0 || vertical !== 0;
-                const moveX = usandoTeclado ? horizontal : joyInput.x;
-                const moveY = usandoTeclado ? vertical : joyInput.y;
+                const noLimboLocal = Boolean(motorPartida?.estaNoLimboLocal?.());
+                const moveX = noLimboLocal ? 0 : (usandoTeclado ? horizontal : joyInput.x);
+                const moveY = noLimboLocal ? 0 : (usandoTeclado ? vertical : joyInput.y);
                 const inputMag = Math.min(1.0, Math.hypot(moveX, moveY));
                 const movendo = inputMag > 0;
                 setPlayerSprintingState(usandoTeclado
@@ -2703,6 +2747,7 @@ function matte(hex){
                 atmosfera.atualizar(dt, playerRoot.position, ehNoite, estadoVento);
                 torreSpawn.atualizar(dt);
                 torreSalve.atualizar(dt);
+                fumacaCaptura.atualizar(dt);
                 for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dt);
                 if (modoCena === 'cidade' && torreSalve.estaAtiva()) {
                     const dxT = playerRoot.position.x - torreSalve.root.position.x;
@@ -2879,8 +2924,13 @@ function matte(hex){
                 camConfig.breathTimer += dt * 1.6 * fatorResp;
                 const breathY = Math.sin(camConfig.breathTimer) * 0.018 * fatorResp;
 
+                let elevacaoLimboCam = 0;
+                if (noLimboLocal) {
+                    camConfig.targetYaw += dt * 0.45;
+                    elevacaoLimboCam = 3.2;
+                }
                 camera.position.x = camConfig.smoothTarget.x + offsetDir.x * camConfig.currentDistance;
-                let camY = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY);
+                let camY = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY + elevacaoLimboCam);
                 camera.position.z = camConfig.smoothTarget.z + offsetDir.z * camConfig.currentDistance;
 
                 // Desliza suavemente POR CIMA da cabeça do personagem quando um prédio/parede aperta a câmera muito perto

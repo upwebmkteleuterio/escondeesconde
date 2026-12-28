@@ -161,9 +161,13 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
                 <EndMatchModals
                     partidaAtual={fimPartida.atual}
                     partidasSessao={fimPartida.sessao}
-                    onJogarNovamente={() =>
+                    onNovaRodada={() =>
                         navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true })
                     }
+                    onNovaSequencia={() => {
+                        matchesService.iniciarNovaSessao(servidorId);
+                        navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true });
+                    }}
                     onSairDaSala={() => navigate('/', { replace: true })}
                 />
             )}

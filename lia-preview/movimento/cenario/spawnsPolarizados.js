@@ -98,3 +98,22 @@ export function sortearSpawnsPolarizados(papelJogador = 'fugitivo') {
         ],
     };
 }
+
+/**
+ * Encontra o cruzamento de rua MAIS DISTANTE do Caçador para o renascimento após os 10s de Limbo.
+ * Sorteia entre os 2 pontos mais distantes para não ficar 100% previsível, mas sempre longe do Caçador!
+ */
+export function encontrarSpawnMaisDistante(cacadorPos) {
+    const cx = cacadorPos?.x ?? 0;
+    const cz = cacadorPos?.z ?? 0;
+    const todos = [];
+    for (const chave of CHAVES_QUADRANTES) {
+        for (const pt of QUADRANTES_CIDADE[chave].pontos) {
+            const d2 = (pt.x - cx) * (pt.x - cx) + (pt.z - cz) * (pt.z - cz);
+            todos.push({ x: pt.x, z: pt.z, d2 });
+        }
+    }
+    todos.sort((a, b) => b.d2 - a.d2);
+    const escolha = todos[Math.random() < 0.65 ? 0 : Math.min(1, todos.length - 1)];
+    return { x: escolha.x, z: escolha.z };
+}

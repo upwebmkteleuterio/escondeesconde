@@ -26,6 +26,7 @@ export interface ResultadoJogadorPartida {
 export interface RegistroPartida {
     matchId: string;
     serverId: string;
+    sessionId?: string;
     startedAt: string;
     endedAt: string;
     durationSeconds: number;
@@ -59,9 +60,25 @@ export interface LinhaRankingCacador {
 }
 
 const CHAVE_PARTIDAS = 'hidefall.matches.v1';
+const CHAVE_SESSOES_ATIVAS = 'hidefall.active_sessions.v1';
 
-function chaveDiaAtual(iso = new Date().toISOString()): string {
-    return iso.slice(0, 10);
+function lerMapaSessoes(): Record<string, string> {
+    try {
+        const bruto = localStorage.getItem(CHAVE_SESSOES_ATIVAS);
+        if (!bruto) return {};
+        const parsed = JSON.parse(bruto);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function salvarMapaSessoes(mapa: Record<string, string>): void {
+    try {
+        localStorage.setItem(CHAVE_SESSOES_ATIVAS, JSON.stringify(mapa));
+    } catch {
+        // ignora
+    }
 }
 
 function lerPartidas(): RegistroPartida[] {
@@ -232,19 +249,40 @@ export function calcularMelhorFugitivoSessao(partidasSessao: RegistroPartida[]):
 }
 
 export const matchesService = {
-    registrarPartida(partida: RegistroPartida): RegistroPartida[] {
-        const todas = lerPartidas();
-        if (!todas.some(p => p.matchId === partida.matchId)) {
-            todas.push(partida);
-            salvarPartidas(todas);
-        }
-        return this.obterSessaoHoje(partida.serverId);
+    obterSessaoAtualId(serverId: string): string {
+        const mapa = lerMapaSessoes();
+        if (mapa[serverId]) return mapa[serverId];
+        const novoId = `sess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        mapa[serverId] = novoId;
+        salvarMapaSessoes(mapa);
+        return novoId;
     },
 
-    obterSessaoHoje(serverId: string): RegistroPartida[] {
-        const hoje = chaveDiaAtual();
-        return lerPartidas().filter(
-            p => p.serverId === serverId && chaveDiaAtual(p.startedAt) === hoje
-        );
+    /**
+     * Inicia uma nova sequência de rodadas (novo `session_id`).
+     * Todo o histórico da sequência anterior permanece salvo intacto no banco de dados!
+     */
+    iniciarNovaSessao(serverId: string): string {
+        const mapa = lerMapaSessoes();
+        const novoId = `sess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        mapa[serverId] = novoId;
+        salvarMapaSessoes(mapa);
+        return novoId;
+    },
+
+    registrarPartida(partida: RegistroPartida): RegistroPartida[] {
+        const sessionId = partida.sessionId || this.obterSessaoAtualId(partida.serverId);
+        const registro: RegistroPartida = { ...partida, sessionId };
+        const todas = lerPartidas();
+        if (!todas.some(p => p.matchId === registro.matchId)) {
+            todas.push(registro);
+            salvarPartidas(todas);
+        }
+        return this.obterPartidasDaSessao(registro.serverId, sessionId);
+    },
+
+    obterPartidasDaSessao(serverId: string, sessionId?: string): RegistroPartida[] {
+        const alvo = sessionId || this.obterSessaoAtualId(serverId);
+        return lerPartidas().filter(p => p.serverId === serverId && p.sessionId === alvo);
     },
 };

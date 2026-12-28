@@ -9,7 +9,8 @@ import {
 interface EndMatchModalsProps {
     partidaAtual: RegistroPartida;
     partidasSessao: RegistroPartida[];
-    onJogarNovamente: () => void;
+    onNovaRodada: () => void;
+    onNovaSequencia: () => void;
     onSairDaSala: () => void;
 }
 
@@ -35,7 +36,8 @@ function textoMotivoFim(reason: RegistroPartida['endReason']): string {
 export default function EndMatchModals({
     partidaAtual,
     partidasSessao,
-    onJogarNovamente,
+    onNovaRodada,
+    onNovaSequencia,
     onSairDaSala,
 }: EndMatchModalsProps) {
     const [etapa, setEtapa] = useState<'fugitivos' | 'cacadores'>('fugitivos');
@@ -251,16 +253,24 @@ export default function EndMatchModals({
                             <button
                                 type="button"
                                 onClick={onSairDaSala}
-                                className="hf-pill !w-auto !px-5 !py-2.5 !text-sm"
+                                className="hf-pill !w-auto !px-4 !py-2.5 !text-xs sm:!px-5 sm:!text-sm"
                             >
                                 Sair da Sala
                             </button>
                             <button
                                 type="button"
-                                onClick={onJogarNovamente}
-                                className="hf-pill-gold !w-auto !px-6 !py-2.5 !text-sm"
+                                onClick={onNovaSequencia}
+                                title="Salva esta sequência no histórico e inicia uma nova contagem zerada"
+                                className="rounded-full border border-sky-300/55 bg-sky-500/15 px-4 py-2.5 text-xs font-extrabold tracking-wide text-sky-100 transition hover:bg-sky-500/30 sm:px-5 sm:text-sm"
                             >
-                                Jogar Novamente
+                                Nova Sequência
+                            </button>
+                            <button
+                                type="button"
+                                onClick={onNovaRodada}
+                                className="hf-pill-gold !w-auto !px-5 !py-2.5 !text-xs sm:!px-6 sm:!text-sm"
+                            >
+                                Nova Rodada
                             </button>
                         </>
                     )}

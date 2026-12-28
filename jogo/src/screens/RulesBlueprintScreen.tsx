@@ -102,6 +102,14 @@ export default function RulesBlueprintScreen() {
                                 <li>
                                     <strong>Toque direto (pique-pega):</strong> captura instantânea (vida zera na hora).
                                 </li>
+                                <li>
+                                    <strong>Limbo &amp; Renascimento ({GAME_RULES.vidaECaptura.tempoLimboSegundos}s):</strong>{' '}
+                                    <span className="text-sky-200">{GAME_RULES.vidaECaptura.regraRenascimento}</span>
+                                </li>
+                                <li>
+                                    <strong>Partida de Ranking (14 min):</strong>{' '}
+                                    <span className="text-amber-200">{GAME_RULES.vidaECaptura.regraPartidaContinua}</span>
+                                </li>
                             </ul>
                         </div>
 

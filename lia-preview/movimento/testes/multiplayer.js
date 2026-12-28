@@ -257,7 +257,11 @@ export function criarTesteMultiplayer(
                 const malhas = root.getChildMeshes();
                 bot.malhas = malhas;
                 for (const malha of malhas) {
-                    if (malha) malha.receiveShadows = false;
+                    if (malha) {
+                        malha.receiveShadows = false;
+                        // Evita que o frustum culling do Babylon apague malhas com esqueleto ao girar a câmera
+                        malha.alwaysSelectAsActiveMesh = true;
+                    }
                 }
 
                 const materiais = new Map();
@@ -454,18 +458,26 @@ export function criarTesteMultiplayer(
             const dist = referencia ? Math.hypot(bx - referencia.x, bz - referencia.z) : 0;
 
             // 1. Frustum + Occlusion Culling REAL + Invisibilidade 100% remota
+            //    (Testa a partir do OLHO DA CÂMERA e do corpo da Lia: só oculta se AMBOS estiverem atrás de parede!)
             let atrasDaCamera = false;
-            if (camPos && dist > 2.4) {
+            if (camPos && dist > 4.0) {
                 const toX = bx - camPos.x;
                 const toZ = bz - camPos.z;
                 const toLen = Math.hypot(toX, toZ) || 1;
                 const dot = (toX * camFwdX + toZ * camFwdZ) / toLen;
-                atrasDaCamera = dot < -0.18;
+                atrasDaCamera = dot < -0.35;
             }
             const ignorarOclusao = Boolean(bolhaSecundaria?.raioXAtivo);
-            const ocluido = referencia
-                ? (dist > DISTANCIA_MAXIMA_VISIVEL || (!ignorarOclusao && estaOcluido(referencia.x, referencia.z, bx, bz, obstaculos)))
-                : false;
+            let ocluido = false;
+            if (referencia) {
+                if (dist > DISTANCIA_MAXIMA_VISIVEL) {
+                    ocluido = true;
+                } else if (!ignorarOclusao) {
+                    const bloqCorpo = estaOcluido(referencia.x, referencia.z, bx, bz, obstaculos);
+                    const bloqCamera = camPos ? estaOcluido(camPos.x, camPos.z, bx, bz, obstaculos) : bloqCorpo;
+                    ocluido = bloqCorpo && bloqCamera;
+                }
+            }
             const completamenteInvisivel = bot.invisivelProgresso >= 0.98;
             const deveMostrar = !atrasDaCamera && !ocluido && !completamenteInvisivel;
 
@@ -543,5 +555,24 @@ export function criarTesteMultiplayer(
         }));
     }
 
-    return { ativar, desativar, atualizar, obterPosicoes, obterResumoIA, vincularMotorPartida };
+    function reposicionarBot(botId, pos) {
+        const bot = bots.find(b => b.id === botId);
+        if (!bot || !pos) return;
+        const y = chao.guide(pos.x, pos.z);
+        bot.root.position.set(pos.x, y, pos.z);
+        if (bot.sombraDisco) bot.sombraDisco.position.set(pos.x, y + 0.025, pos.z);
+        bot.visivel = true;
+        bot.root.setEnabled(true);
+        if (motorPartidaRef) {
+            motorPartidaRef.atualizarEstadoParticipante(bot.id, {
+                x: pos.x,
+                z: pos.z,
+                heading: bot.heading,
+                invisivel: false,
+                raioXAtivo: false,
+            });
+        }
+    }
+
+    return { ativar, desativar, atualizar, obterPosicoes, obterResumoIA, vincularMotorPartida, reposicionarBot };
 }

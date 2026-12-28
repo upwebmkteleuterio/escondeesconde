@@ -58,6 +58,10 @@ export const GAME_RULES = {
         tempoEscondidoParaRegenerarSegundos: 3,
         regeneracaoPorSegundoPct: 9,
         toqueDiretoCapturaInstantanea: true,
+        tempoLimboSegundos: 10,
+        protecaoRespawnSegundos: 3,
+        regraRenascimento: 'Ao ser capturado, solta fumaça no local, entra em 10s de Limbo com câmera espectador elevada ("VOCÊ FOI CAPTURADO!") e renasce como Fugitivo na ponta mais distante do Caçador com Torre ciana + 3s de proteção.',
+        regraPartidaContinua: 'A partida NÃO encerra por capturas: roda os 14 minutos completos (1 Dia + 1 Noite) somando todas as capturas para o Ranking.',
         feedbackVisualVisto: 'Brilho/vinheta vermelha pulsando nas bordas da tela enquanto perde vida.',
         feedbackVisualRegenerando: 'Brilho suave verde/dourado quando completa 3s protegido e a vida volta a subir.',
     },
@@ -246,15 +250,19 @@ export const GAME_RULES = {
         },
         botoesNavegacao: [
             {
-                label: 'Jogar Novamente',
-                acao: 'Leva direto ao Lobby da mesma sala aguardando o dono iniciar a próxima partida.',
+                label: 'Nova Rodada',
+                acao: 'Mantém o mesmo session_id da sequência atual e volta ao Lobby para a próxima rodada somando no placar.',
+            },
+            {
+                label: 'Nova Sequência',
+                acao: 'Salva o histórico anterior no banco de dados e gera um novo session_id para zerar visualmente o placar da nova série.',
             },
             {
                 label: 'Sair da Sala',
                 acao: 'Encerra a permanência na sala atual e volta para a tela inicial.',
             },
         ],
-        regraBotoes: 'Apenas 2 botões de ação no fim da partida, sem redundância.',
+        regraBotoes: 'Controle explícito por session_id: permite jogar "melhor de 3" ou zerar a série quando mudar o grupo no mesmo dia, sem perder histórico no banco.',
         estadosDeBorda: [
             {
                 campo: 'completion_status',
@@ -375,9 +383,10 @@ export const GAME_RULES = {
                 colunas: [
                     { nome: 'id', tipo: 'uuid (PK)', descricao: 'Identificador da partida' },
                     { nome: 'server_id', tipo: 'uuid (FK)', descricao: 'Servidor onde ocorreu a partida' },
+                    { nome: 'session_id', tipo: 'uuid (INDEX)', descricao: 'Identificador explícito da Sequência de Rodadas (mantido em Nova Rodada; trocado em Nova Sequência sem apagar histórico)' },
                     { nome: 'map_id', tipo: 'text', descricao: 'Fase jogada (ex.: cidade)' },
                     { nome: 'hunter_user_id', tipo: 'uuid (FK)', descricao: 'Jogador sorteado como Caçador' },
-                    { nome: 'session_date', tipo: 'date', descricao: 'Dia da sessão (agrupa ranking do dia)' },
+                    { nome: 'session_date', tipo: 'date', descricao: 'Data de registro para auditoria/histórico' },
                     { nome: 'started_at', tipo: 'timestamptz', descricao: 'Horário de início' },
                     { nome: 'ended_at', tipo: 'timestamptz', descricao: 'Horário de término' },
                     { nome: 'duration_seconds', tipo: 'int', descricao: 'Duração total em segundos' },
