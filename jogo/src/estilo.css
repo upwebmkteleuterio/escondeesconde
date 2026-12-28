@@ -1,3 +1,12 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --color-brand-primary: #233941;
+    --color-brand-accent: #367384;
+    --color-surface-light: #f6f3eb;
+}
+
 :root { color: #233941; background: #f6f3eb; font: 16px system-ui, sans-serif; }
 * { box-sizing: border-box; }
 body { margin: 0; }
