@@ -1952,7 +1952,7 @@ function matte(hex){
             window.addEventListener("pointercancel", releasePointer);
 
             rightTouchZone.addEventListener("pointerdown", (e) => {
-                if (e.target.closest("#jumpBtn")) return;
+                if (e.target.closest("#jumpBtn, [data-power-slot]")) return;
                 if (lookInput.active || e.pointerId === joyInput.pointerId) return;
                 lookInput.active = true;
                 lookInput.pointerId = e.pointerId;

@@ -78,7 +78,7 @@ export const GAME_RULES = {
         duracaoPadraoSegundos: 10,
         cargasPadrao: 3,
         bloqueioDuploCliqueEnquantoAtivo: true,
-        hudDescricao: 'Botão circular no canto com 3 arcos em volta (1 arco = 1 uso). O arco descarrega suavemente ao longo dos 10s.',
+        hudDescricao: '3 bolinhas (slots independentes) em arco ao redor do pulo, cada uma com 1 linha fina dividida em 3 arcos (3 usos de 10s). Só preenche slot vazio; com os 3 cheios, passa direto.',
         coletaDescricao: 'Cards hexagonais misteriosos (?) flutuando na rua. Ao encostar, revela o poder e faz animação sendo sugado para dentro da bolinha.',
         lista: [
             {

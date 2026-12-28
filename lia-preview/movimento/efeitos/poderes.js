@@ -113,18 +113,51 @@ function criarTexturaCardMisterio(scene) {
     return tex;
 }
 
-function criarTexturaHaloChao(scene, nome, corCentro, corMeio, corBorda) {
+function criarTexturaHaloChao(scene, nome, rgbCentro, rgbMeio, rgbBorda) {
     const tex = new BABYLON.DynamicTexture(nome, { width: 128, height: 128 }, scene, false);
     const ctx = tex.getContext();
     ctx.clearRect(0, 0, 128, 128);
 
-    const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
-    grad.addColorStop(0, corCentro);
-    grad.addColorStop(0.32, corMeio);
-    grad.addColorStop(0.68, corBorda);
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    // Curva exponencial de luz real (mesma técnica da Torre de Teletransporte: núcleo focado + espalhamento etéreo sem borda)
+    const grad = ctx.createRadialGradient(64, 64, 1, 64, 64, 63);
+    grad.addColorStop(0.0, `rgba(${rgbCentro}, 0.88)`);
+    grad.addColorStop(0.18, `rgba(${rgbMeio}, 0.52)`);
+    grad.addColorStop(0.42, `rgba(${rgbMeio}, 0.20)`);
+    grad.addColorStop(0.72, `rgba(${rgbBorda}, 0.05)`);
+    grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
+
+    tex.hasAlpha = true;
+    tex.update(true);
+    return tex;
+}
+
+function criarTexturaFeixeSuave(scene, nome, rgbCentro, rgbBorda) {
+    const tex = new BABYLON.DynamicTexture(nome, { width: 64, height: 128 }, scene, false);
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, 64, 128);
+
+    // Gradiente horizontal (centro luminoso -> bordas 0)
+    const gradH = ctx.createLinearGradient(0, 0, 64, 0);
+    gradH.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+    gradH.addColorStop(0.32, `rgba(${rgbBorda}, 0.24)`);
+    gradH.addColorStop(0.5, `rgba(${rgbCentro}, 0.72)`);
+    gradH.addColorStop(0.68, `rgba(${rgbBorda}, 0.24)`);
+    gradH.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = gradH;
+    ctx.fillRect(0, 0, 64, 128);
+
+    // Máscara vertical: base suave (sem linha reta cortada) dissolvendo para o topo
+    ctx.globalCompositeOperation = 'destination-in';
+    const gradV = ctx.createLinearGradient(0, 128, 0, 0);
+    gradV.addColorStop(0.0, 'rgba(255,255,255,0)');
+    gradV.addColorStop(0.14, 'rgba(255,255,255,0.85)');
+    gradV.addColorStop(0.52, 'rgba(255,255,255,0.42)');
+    gradV.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gradV;
+    ctx.fillRect(0, 0, 64, 128);
+    ctx.globalCompositeOperation = 'source-over';
 
     tex.hasAlpha = true;
     tex.update(true);
@@ -158,7 +191,20 @@ export function criarSistemaPoderes(scene, {
     malhasPredios = [],
     onColetarAgua,
 }) {
+    const criarSlotVazio = () => ({
+        poderId: null,
+        cargasRestantes: 0,
+        cargasMaximas: 3,
+        ativo: false,
+        tempoRestante: 0,
+        duracaoAtual: 10,
+        animacaoPendente: false,
+        ultimoIcone: null,
+    });
+
     const estado = {
+        slots: [criarSlotVazio(), criarSlotVazio(), criarSlotVazio()],
+        slotAtivoIdx: -1,
         poderId: null,
         cargasRestantes: 0,
         cargasMaximas: 3,
@@ -179,42 +225,32 @@ export function criarSistemaPoderes(scene, {
         imgPreload.src = CATALOGO_PODERES[id].imagem;
     }
 
-    // --- 1. HUD DO BOTÃO CIRCULAR COM 3 ARCOS + REVELAÇÃO DE PODER + ÁGUA + LENTE RAIO-X ---
+    // --- 1. HUD DOS 3 SLOTS DE PODER (DENTRO DE #powerSlot1/2/3 NO CELULAR + DOCK NO PC) + ÁGUA + LENTE RAIO-X ---
     const hudRoot = document.createElement('div');
     hudRoot.id = 'hidefallPowerHud';
     hudRoot.innerHTML = `
         <style>
-            #hfPowerBtnWrap {
+            /* Dock espelho de 3 bolinhas visível apenas no Desktop (onde #rightTouchZone fica oculto) */
+            #hfDesktopPowerDock {
                 position: fixed;
                 right: max(18px, env(safe-area-inset-right));
-                bottom: max(128px, calc(env(safe-area-inset-bottom) + 118px));
+                bottom: max(22px, env(safe-area-inset-bottom));
                 z-index: 25;
-                width: 68px;
-                height: 68px;
-                display: flex;
+                display: none;
                 align-items: center;
-                justify-content: center;
+                gap: 12px;
             }
-            #hfPowerFlashRing {
-                position: absolute;
-                inset: 1px;
-                border-radius: 9999px;
-                border: 2px solid transparent;
-                pointer-events: none;
-                opacity: 0;
-                transform: scale(0.85);
+            @media (hover: hover) and (pointer: fine) {
+                #hfDesktopPowerDock { display: flex; }
             }
-            #hfPowerFlashRing.pulso {
-                animation: hfImpactRing 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            }
-            #hfPowerBtn {
+            .hf-desktop-slot {
                 position: relative;
-                width: 56px;
-                height: 56px;
+                width: 54px;
+                height: 54px;
                 padding: 0;
                 border-radius: 9999px;
-                border: none;
-                background: rgba(10, 15, 30, 0.78);
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                background: rgba(10, 15, 30, 0.72);
                 backdrop-filter: blur(10px);
                 -webkit-backdrop-filter: blur(10px);
                 color: #fff;
@@ -222,35 +258,92 @@ export function criarSistemaPoderes(scene, {
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                overflow: hidden;
-                box-shadow: 0 6px 18px rgba(0,0,0,0.46);
+                overflow: visible;
+                box-shadow: 0 6px 18px rgba(0,0,0,0.44);
                 transition: transform 140ms ease, box-shadow 220ms ease, opacity 200ms ease;
             }
-            #hfPowerBtn:active { transform: scale(0.92); }
-            #hfPowerBtn.ativo { animation: hfPulsoAtivo 1.1s ease-in-out infinite; }
-            #hfPowerBtn.vazio { opacity: 0.58; cursor: default; }
-            #hfPowerBtn.impacto { animation: hfBtnImpacto 0.46s cubic-bezier(0.22, 1, 0.36, 1); }
-            #hfPowerSvg {
+            .hf-desktop-slot:active { transform: scale(0.92); }
+            .hf-slot-key {
                 position: absolute;
-                inset: 0;
-                width: 68px;
-                height: 68px;
-                pointer-events: none;
-                transform: rotate(-90deg);
-            }
-            #hfPowerIcon {
-                width: 100%;
-                height: 100%;
+                top: -6px;
+                left: -4px;
+                z-index: 5;
+                width: 17px;
+                height: 17px;
+                border-radius: 9999px;
+                background: rgba(15, 23, 42, 0.92);
+                border: 1px solid rgba(255, 255, 255, 0.28);
+                color: #e2e8f0;
+                font-size: 9px;
+                font-weight: 800;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 24px;
-                font-weight: 800;
-                color: rgba(226, 232, 240, 0.72);
-                line-height: 1;
                 pointer-events: none;
             }
-            #hfPowerArt {
+
+            /* Estilo aplicado diretamente nos 3 botões de poder (#powerSlot1/2/3 no celular e .hf-desktop-slot no PC) */
+            .hf-power-slot-btn {
+                overflow: visible !important;
+            }
+            .hf-power-slot-btn.hf-preenchido {
+                border-color: transparent !important;
+                background: transparent !important;
+            }
+            .hf-power-slot-btn.hf-ativo {
+                animation: hfPulsoAtivo 1.1s ease-in-out infinite;
+            }
+            .hf-power-slot-btn.hf-impacto {
+                animation: hfBtnImpacto 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            .hf-slot-svg {
+                position: absolute;
+                inset: -4px;
+                width: calc(100% + 8px);
+                height: calc(100% + 8px);
+                pointer-events: none;
+                transform: rotate(-90deg);
+                z-index: 4;
+            }
+            .hf-slot-flash {
+                position: absolute;
+                inset: -5px;
+                border-radius: 9999px;
+                border: 2px solid transparent;
+                pointer-events: none;
+                opacity: 0;
+                transform: scale(0.86);
+                z-index: 5;
+            }
+            .hf-slot-flash.pulso {
+                animation: hfImpactRing 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            }
+            /* Recorte circular perfeito garantindo que o desenho fique 100% DENTRO da bolinha em qualquer celular */
+            .hf-slot-clip {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                border-radius: 9999px;
+                overflow: hidden;
+                clip-path: circle(50% at 50% 50%);
+                -webkit-clip-path: circle(50% at 50% 50%);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                pointer-events: none;
+                z-index: 2;
+            }
+            .hf-slot-vazio-ring {
+                width: 62%;
+                height: 62%;
+                border-radius: 9999px;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                pointer-events: none;
+            }
+            .hf-slot-art {
+                position: absolute;
+                inset: 0;
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
@@ -259,39 +352,39 @@ export function criarSistemaPoderes(scene, {
                 pointer-events: none;
                 filter: saturate(1.12) contrast(1.04);
             }
-            #hfPowerBtn::after {
+            .hf-slot-clip::after {
                 content: '';
                 position: absolute;
                 inset: 0;
                 border-radius: 9999px;
-                background: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(0,0,0,0) 45%, rgba(2,6,23,0.72) 100%);
-                pointer-events: none;
+                background: linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(0,0,0,0) 48%, rgba(2,6,23,0.72) 100%);
                 opacity: 0;
-                transition: opacity 200ms ease;
+                transition: opacity 180ms ease;
+                pointer-events: none;
             }
-            #hfPowerBtn:not(.vazio)::after {
+            .hf-power-slot-btn.hf-preenchido .hf-slot-clip::after {
                 opacity: 1;
             }
-            #hfPowerTimer {
+            .hf-slot-timer {
                 position: absolute;
-                bottom: 3px;
+                bottom: 2px;
                 left: 50%;
                 transform: translateX(-50%);
-                z-index: 2;
-                font-size: 10px;
+                z-index: 3;
+                font-size: 9px;
                 font-weight: 900;
-                letter-spacing: 0.04em;
-                padding: 1px 6px;
+                letter-spacing: 0.03em;
+                padding: 1px 5px;
                 border-radius: 9999px;
-                background: rgba(2, 6, 23, 0.82);
+                background: rgba(2, 6, 23, 0.86);
                 border: 1px solid rgba(255, 255, 255, 0.22);
                 color: #fef08a;
                 text-shadow: 0 1px 3px rgba(0,0,0,0.9);
-                line-height: 1.25;
+                line-height: 1.2;
                 white-space: nowrap;
                 pointer-events: none;
             }
-            #hfPowerTimer:empty { display: none; }
+            .hf-slot-timer:empty { display: none; }
 
             /* Flash rápido de tela na absorção */
             #hfPickupFlash {
@@ -553,30 +646,14 @@ export function criarSistemaPoderes(scene, {
         <div id="hfPickupFlash" aria-hidden="true"></div>
         <div id="hfPowerFly" aria-hidden="true"></div>
 
-        <div id="hfPowerBtnWrap">
-            <div id="hfPowerFlashRing" aria-hidden="true"></div>
-            <svg id="hfPowerSvg" viewBox="0 0 68 68" aria-hidden="true">
-                <!-- 3 arcos finos de fundo (apagados) -->
-                <circle class="hf-arc-bg" cx="34" cy="34" r="31.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.6" stroke-linecap="round" />
-                <circle class="hf-arc-bg" cx="34" cy="34" r="31.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.6" stroke-linecap="round" />
-                <circle class="hf-arc-bg" cx="34" cy="34" r="31.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.6" stroke-linecap="round" />
-                <!-- 3 arcos finos ativos (cargas 1, 2 e 3) -->
-                <circle id="hfArc0" cx="34" cy="34" r="31.5" fill="none" stroke="#fde68a" stroke-width="2.8" stroke-linecap="round" />
-                <circle id="hfArc1" cx="34" cy="34" r="31.5" fill="none" stroke="#fde68a" stroke-width="2.8" stroke-linecap="round" />
-                <circle id="hfArc2" cx="34" cy="34" r="31.5" fill="none" stroke="#fde68a" stroke-width="2.8" stroke-linecap="round" />
-            </svg>
-            <button id="hfPowerBtn" type="button" class="vazio" title="Ativar poder coletado (Tecla E)">
-                <span id="hfPowerIcon">?</span>
-                <span id="hfPowerTimer"></span>
-            </button>
+        <div id="hfDesktopPowerDock" aria-label="Slots de poderes">
+            <button id="hfDesktopSlot1" class="hf-desktop-slot" type="button" title="Poder 1 (Tecla 1)"><span class="hf-slot-key">1</span></button>
+            <button id="hfDesktopSlot2" class="hf-desktop-slot" type="button" title="Poder 2 (Tecla 2)"><span class="hf-slot-key">2</span></button>
+            <button id="hfDesktopSlot3" class="hf-desktop-slot" type="button" title="Poder 3 (Tecla 3)"><span class="hf-slot-key">3</span></button>
         </div>
     `;
     document.body.appendChild(hudRoot);
 
-    const btnPoder = hudRoot.querySelector('#hfPowerBtn');
-    const flashRingPoder = hudRoot.querySelector('#hfPowerFlashRing');
-    const iconPoder = hudRoot.querySelector('#hfPowerIcon');
-    const timerPoder = hudRoot.querySelector('#hfPowerTimer');
     const flyCard = hudRoot.querySelector('#hfPowerFly');
     const pickupFlash = hudRoot.querySelector('#hfPickupFlash');
     const xrayLens = hudRoot.querySelector('#hfXrayLens');
@@ -587,75 +664,156 @@ export function criarSistemaPoderes(scene, {
     const dropEls = Array.from(hudRoot.querySelectorAll('.hf-drop'));
 
     // Geometria exata de 1 única linha fina dividida em 3 arcos com 3 espacinhos
-    const R = 31.5;
+    const R = 30.5;
     const CIRC = 2 * Math.PI * R;
-    const GAP = 9.5;
+    const GAP = 9.2;
     const SEG = CIRC / 3 - GAP;
-    const arcsBg = Array.from(hudRoot.querySelectorAll('.hf-arc-bg'));
-    const arcsAtivos = [0, 1, 2].map(i => hudRoot.querySelector(`#hfArc${i}`));
 
-    arcsBg.forEach((c, i) => {
-        c.setAttribute('stroke-dasharray', `${SEG} ${CIRC - SEG}`);
-        c.setAttribute('stroke-dashoffset', `${-(i * (CIRC / 3))}`);
-    });
+    function prepararBotaoSlot(btn, slotIdx, ehDesktop) {
+        if (!btn) return null;
+        btn.classList.add('hf-power-slot-btn');
+        // Mantém a badge de tecla (1/2/3) se for desktop; limpa o conteúdo placeholder interno nos slots mobile
+        const keyBadge = ehDesktop ? btn.querySelector('.hf-slot-key') : null;
+        btn.innerHTML = '';
+        if (keyBadge) btn.appendChild(keyBadge);
 
-    let ultimoIconeRenderizado = null;
-    let animacaoColetaPendente = false;
+        const flashRing = document.createElement('div');
+        flashRing.className = 'hf-slot-flash';
+        flashRing.setAttribute('aria-hidden', 'true');
 
-    function atualizarArcosUI() {
-        const info = estado.poderId ? CATALOGO_PODERES[estado.poderId] : null;
-        const mostrarPoder = Boolean(info && estado.cargasRestantes > 0 && (!animacaoColetaPendente || estado.ativo));
-        const infoVisivel = mostrarPoder ? info : null;
-        const cor = infoVisivel ? infoVisivel.cor : '#94a3b8';
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('class', 'hf-slot-svg');
+        svg.setAttribute('viewBox', '0 0 66 66');
+        svg.setAttribute('aria-hidden', 'true');
 
-        btnPoder.classList.toggle('vazio', !infoVisivel);
-        btnPoder.classList.toggle('ativo', estado.ativo);
-        btnPoder.style.boxShadow = infoVisivel
-            ? (estado.ativo
-                ? `0 0 22px ${infoVisivel.brilho}, 0 6px 18px rgba(0,0,0,0.48)`
-                : `0 0 12px ${infoVisivel.brilho}, 0 6px 18px rgba(0,0,0,0.46)`)
-            : '0 6px 18px rgba(0,0,0,0.44)';
-
-        // Renderiza a arte real WebP do poder (ou '?' sutil quando vazio)
-        const chaveIcone = infoVisivel ? infoVisivel.id : 'vazio';
-        if (ultimoIconeRenderizado !== chaveIcone) {
-            ultimoIconeRenderizado = chaveIcone;
-            if (infoVisivel) {
-                btnPoder.setAttribute('aria-label', `${infoVisivel.nome} (${estado.cargasRestantes}/3)`);
-                iconPoder.innerHTML = `<img id="hfPowerArt" src="${infoVisivel.imagem}" alt="" draggable="false" />`;
-                const imgEl = iconPoder.querySelector('#hfPowerArt');
-                if (imgEl) {
-                    imgEl.onerror = () => { iconPoder.textContent = infoVisivel.icone; };
-                }
-            } else {
-                btnPoder.setAttribute('aria-label', 'Sem poder equipado');
-                iconPoder.textContent = '?';
-            }
+        const arcsBg = [];
+        const arcsAtivos = [];
+        for (let i = 0; i < 3; i++) {
+            const bg = document.createElementNS(svgNS, 'circle');
+            bg.setAttribute('cx', '33');
+            bg.setAttribute('cy', '33');
+            bg.setAttribute('r', String(R));
+            bg.setAttribute('fill', 'none');
+            bg.setAttribute('stroke', 'rgba(255,255,255,0.16)');
+            bg.setAttribute('stroke-width', '2.4');
+            bg.setAttribute('stroke-linecap', 'round');
+            bg.setAttribute('stroke-dasharray', `${SEG} ${CIRC - SEG}`);
+            bg.setAttribute('stroke-dashoffset', `${-(i * (CIRC / 3))}`);
+            svg.appendChild(bg);
+            arcsBg.push(bg);
+        }
+        for (let i = 0; i < 3; i++) {
+            const ac = document.createElementNS(svgNS, 'circle');
+            ac.setAttribute('cx', '33');
+            ac.setAttribute('cy', '33');
+            ac.setAttribute('r', String(R));
+            ac.setAttribute('fill', 'none');
+            ac.setAttribute('stroke', '#fde68a');
+            ac.setAttribute('stroke-width', '2.6');
+            ac.setAttribute('stroke-linecap', 'round');
+            ac.style.opacity = '0';
+            svg.appendChild(ac);
+            arcsAtivos.push(ac);
         }
 
-        timerPoder.textContent = estado.ativo
-            ? `${Math.ceil(estado.tempoRestante)}s`
-            : (infoVisivel ? `${estado.cargasRestantes}/3` : '');
+        const clip = document.createElement('div');
+        clip.className = 'hf-slot-clip';
+        clip.innerHTML = '<span class="hf-slot-vazio-ring"></span>';
 
-        const fracaoAtual = estado.ativo && estado.duracaoAtual > 0
-            ? Math.max(0, Math.min(1, estado.tempoRestante / estado.duracaoAtual))
-            : 1;
+        const timer = document.createElement('span');
+        timer.className = 'hf-slot-timer';
 
-        for (let i = 0; i < 3; i++) {
-            const arc = arcsAtivos[i];
-            arc.setAttribute('stroke', cor);
-            let preenchimento = 0;
-            if (infoVisivel) {
-                if (i < estado.cargasRestantes - (estado.ativo ? 1 : 0)) {
-                    preenchimento = 1;
-                } else if (estado.ativo && i === estado.cargasRestantes - 1) {
-                    preenchimento = fracaoAtual;
+        btn.append(flashRing, svg, clip, timer);
+        btn.addEventListener('pointerdown', e => {
+            e.stopPropagation();
+            ativarPoder(slotIdx);
+        });
+
+        return { btn, flashRing, clip, timer, arcsBg, arcsAtivos, ultimoIcone: null };
+    }
+
+    // Cada um dos 3 slots conecta diretamente na bolinha mobile (#powerSlot1/2/3) E no espelho desktop (#hfDesktopSlot1/2/3)
+    const slotsUI = [0, 1, 2].map(idx => {
+        const mobileBtn = document.getElementById(`powerSlot${idx + 1}`);
+        const desktopBtn = hudRoot.querySelector(`#hfDesktopSlot${idx + 1}`);
+        const alvos = [
+            prepararBotaoSlot(mobileBtn, idx, false),
+            prepararBotaoSlot(desktopBtn, idx, true),
+        ].filter(Boolean);
+        return { idx, alvos };
+    });
+
+    function obterBotaoVisivelDoSlot(slotIdx) {
+        const ui = slotsUI[slotIdx];
+        if (!ui) return null;
+        for (const alvo of ui.alvos) {
+            const rect = alvo.btn.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) return alvo.btn;
+        }
+        return ui.alvos[0]?.btn || null;
+    }
+
+    function atualizarArcosUI() {
+        for (let slotIdx = 0; slotIdx < 3; slotIdx++) {
+            const slot = estado.slots[slotIdx];
+            const info = slot.poderId ? CATALOGO_PODERES[slot.poderId] : null;
+            const mostrarPoder = Boolean(info && slot.cargasRestantes > 0 && (!slot.animacaoPendente || slot.ativo));
+            const infoVisivel = mostrarPoder ? info : null;
+            const cor = infoVisivel ? infoVisivel.cor : '#94a3b8';
+
+            const fracaoAtual = slot.ativo && slot.duracaoAtual > 0
+                ? Math.max(0, Math.min(1, slot.tempoRestante / slot.duracaoAtual))
+                : 1;
+
+            for (const alvo of slotsUI[slotIdx].alvos) {
+                alvo.btn.classList.toggle('hf-preenchido', Boolean(infoVisivel));
+                alvo.btn.classList.toggle('hf-ativo', slot.ativo);
+                alvo.btn.style.boxShadow = infoVisivel
+                    ? (slot.ativo
+                        ? `0 0 20px ${infoVisivel.brilho}, 0 6px 16px rgba(0,0,0,0.48)`
+                        : `0 0 10px ${infoVisivel.brilho}, 0 6px 16px rgba(0,0,0,0.42)`)
+                    : '';
+
+                const chaveIcone = infoVisivel ? infoVisivel.id : 'vazio';
+                if (alvo.ultimoIcone !== chaveIcone) {
+                    alvo.ultimoIcone = chaveIcone;
+                    if (infoVisivel) {
+                        alvo.btn.setAttribute('aria-label', `${infoVisivel.nome} (${slot.cargasRestantes}/3)`);
+                        alvo.clip.innerHTML = `<img class="hf-slot-art" src="${infoVisivel.imagem}" alt="" draggable="false" />`;
+                        const imgEl = alvo.clip.querySelector('.hf-slot-art');
+                        if (imgEl) {
+                            imgEl.onerror = () => { alvo.clip.textContent = infoVisivel.icone; };
+                        }
+                    } else {
+                        alvo.btn.setAttribute('aria-label', `Espaço de poder ${slotIdx + 1} vazio`);
+                        alvo.clip.innerHTML = '<span class="hf-slot-vazio-ring"></span>';
+                    }
+                }
+
+                alvo.timer.textContent = slot.ativo
+                    ? `${Math.ceil(slot.tempoRestante)}s`
+                    : (infoVisivel ? `${slot.cargasRestantes}/3` : '');
+
+                for (let i = 0; i < 3; i++) {
+                    const bg = alvo.arcsBg[i];
+                    bg.style.opacity = infoVisivel ? '1' : '0';
+                    const arc = alvo.arcsAtivos[i];
+                    arc.setAttribute('stroke', cor);
+                    let preenchimento = 0;
+                    if (infoVisivel) {
+                        if (i < slot.cargasRestantes - (slot.ativo ? 1 : 0)) {
+                            preenchimento = 1;
+                        } else if (slot.ativo && i === slot.cargasRestantes - 1) {
+                            preenchimento = fracaoAtual;
+                        }
+                    }
+                    const len = Math.max(0.001, SEG * preenchimento);
+                    arc.style.opacity = preenchimento > 0.01 ? '1' : '0';
+                    arc.setAttribute('stroke-dasharray', `${len} ${CIRC - len}`);
+                    arc.setAttribute('stroke-dashoffset', `${-(i * (CIRC / 3))}`);
                 }
             }
-            const len = Math.max(0.001, SEG * preenchimento);
-            arc.style.opacity = preenchimento > 0.01 ? '1' : '0';
-            arc.setAttribute('stroke-dasharray', `${len} ${CIRC - len}`);
-            arc.setAttribute('stroke-dashoffset', `${-(i * (CIRC / 3))}`);
         }
     }
 
@@ -822,24 +980,35 @@ export function criarSistemaPoderes(scene, {
         pickupFlash.style.opacity = '0';
     }
 
-    function dispararImpactoBotaoPoder(info) {
-        btnPoder.classList.remove('impacto');
-        flashRingPoder.classList.remove('pulso');
-        void btnPoder.offsetWidth;
+    function dispararImpactoBotaoPoder(slotIdx, info) {
+        const ui = slotsUI[slotIdx];
+        if (!ui) return;
+        for (const alvo of ui.alvos) {
+            alvo.btn.classList.remove('hf-impacto');
+            alvo.flashRing.classList.remove('pulso');
+            void alvo.btn.offsetWidth;
 
-        flashRingPoder.style.borderColor = info.cor;
-        flashRingPoder.style.boxShadow = `0 0 26px ${info.brilho}, inset 0 0 14px ${info.brilho}`;
-        btnPoder.classList.add('impacto');
-        flashRingPoder.classList.add('pulso');
+            alvo.flashRing.style.borderColor = info.cor;
+            alvo.flashRing.style.boxShadow = `0 0 22px ${info.brilho}, inset 0 0 12px ${info.brilho}`;
+            alvo.btn.classList.add('hf-impacto');
+            alvo.flashRing.classList.add('pulso');
+        }
     }
 
     // Animação de coleta de poder em 3 etapas:
     // Etapa 1 (0ms): VFX 3D + flash rápido
-    // Etapa 2 (0ms -> 1450ms): Card GRANDE no canto superior direito com arte real WebP
-    // Etapa 3 (1450ms -> 2050ms): Sucção suave até o centro exato do #hfPowerBtn + impacto + 3 arcos
-    function animarColetaPoder3Etapas(info) {
+    // Etapa 2 (0ms -> 1650ms): Card GRANDE no canto superior direito com arte real WebP
+    // Etapa 3 (1650ms -> 2250ms): Sucção suave até o centro exato da bolinha do slot vazio (#powerSlot1/2/3)
+    function animarColetaPoder3Etapas(slotIdx, info) {
+        // Se havia uma coleta anterior em voo, finaliza o slot anterior imediatamente para não travar vazio
+        for (let i = 0; i < 3; i++) {
+            if (i !== slotIdx && estado.slots[i].animacaoPendente) {
+                estado.slots[i].animacaoPendente = false;
+            }
+        }
         cancelarTimers(timersColetaPoder);
-        animacaoColetaPendente = !estado.ativo;
+        estado.slots[slotIdx].animacaoPendente = true;
+        atualizarArcosUI();
 
         // Etapa 1: flash rápido na cor do poder
         dispararFlashTela(info.brilho);
@@ -855,7 +1024,7 @@ export function criarSistemaPoderes(scene, {
         flyCard.style.transform = 'translate3d(0, -10px, 0) scale(0.65)';
         flyCard.innerHTML = `
             <div class="hf-fly-shine"></div>
-            <div class="hf-fly-tag">PODER COLETADO</div>
+            <div class="hf-fly-tag">SLOT ${slotIdx + 1} · PODER COLETADO</div>
             <div class="hf-fly-frame">
                 <img src="${info.imagem}" alt="" draggable="false" />
             </div>
@@ -870,27 +1039,28 @@ export function criarSistemaPoderes(scene, {
         flyCard.style.opacity = '1';
         flyCard.style.transform = 'translate3d(0, 0, 0) scale(1)';
 
-        // Etapa 3 (1750ms -> 2350ms): Sucção para o centro exato do #hfPowerBtn
+        // Etapa 3 (1650ms -> 2250ms): Sucção para o centro exato da bolinha daquele slot
         const tSuccao = setTimeout(() => {
             const cardRect = flyCard.getBoundingClientRect();
-            const btnRect = btnPoder.getBoundingClientRect();
+            const btnAlvo = obterBotaoVisivelDoSlot(slotIdx);
+            const btnRect = btnAlvo ? btnAlvo.getBoundingClientRect() : { left: window.innerWidth - 60, top: window.innerHeight - 80, width: 52, height: 52 };
             const dx = (btnRect.left + btnRect.width / 2) - (cardRect.left + cardRect.width / 2);
             const dy = (btnRect.top + btnRect.height / 2) - (cardRect.top + cardRect.height / 2);
 
             flyCard.style.transition = 'transform 600ms cubic-bezier(0.38, 0.02, 0.72, 0.22), opacity 580ms ease-in';
             flyCard.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.22)`;
             flyCard.style.opacity = '0.08';
-        }, 1750);
+        }, 1650);
 
-        // Chegada no botão (~2350ms): impacto + flash luminoso + arte real + 3 arcos acesos
+        // Chegada na bolinha (~2250ms): impacto + flash luminoso + arte real DENTRO da bolinha + 3 arcos finos
         const tChegada = setTimeout(() => {
             flyCard.style.transition = 'none';
             flyCard.style.opacity = '0';
             flyCard.classList.remove('visivel');
-            animacaoColetaPendente = false;
+            estado.slots[slotIdx].animacaoPendente = false;
             atualizarArcosUI();
-            dispararImpactoBotaoPoder(info);
-        }, 2350);
+            dispararImpactoBotaoPoder(slotIdx, info);
+        }, 2250);
 
         timersColetaPoder.push(tSuccao, tChegada);
     }
@@ -937,12 +1107,14 @@ export function criarSistemaPoderes(scene, {
         timersColetaAgua.push(tVoo, tPulso, tFimToast);
     }
 
-    // --- 4. ROLETAGEM COM JUIZ ONISCIENTE (EVITA REPETIR O MESMO PODER ATUAL) ---
+    // --- 4. ROLETAGEM COM JUIZ ONISCIENTE (EVITA REPETIR PODERES JÁ EQUIPADOS NOS OUTROS SLOTS) ---
     function roletarPoder() {
-        let candidatos = LISTA_IDS;
-        if (estado.ultimoPoderSorteado && candidatos.length > 1) {
-            candidatos = candidatos.filter(id => id !== estado.ultimoPoderSorteado);
+        const jaEquipados = new Set(estado.slots.map(s => s.poderId).filter(Boolean));
+        let candidatos = LISTA_IDS.filter(id => !jaEquipados.has(id));
+        if (candidatos.length === 0) {
+            candidatos = LISTA_IDS.filter(id => id !== estado.ultimoPoderSorteado);
         }
+        if (candidatos.length === 0) candidatos = LISTA_IDS;
         const escolhido = candidatos[Math.floor(Math.random() * candidatos.length)];
         estado.ultimoPoderSorteado = escolhido;
         estado.historicoRoleta.push(escolhido);
@@ -951,16 +1123,26 @@ export function criarSistemaPoderes(scene, {
 
     let ultimaPosicaoJogador = spawnPos ? { x: spawnPos.x, y: spawnPos.y, z: spawnPos.z } : null;
 
+    function encontrarPrimeiroSlotVazio() {
+        return estado.slots.findIndex(s => !s.poderId || s.cargasRestantes <= 0);
+    }
+
     function coletarPoderMisterioso(posicaoVfx) {
+        const slotIdx = encontrarPrimeiroSlotVazio();
+        if (slotIdx === -1) return false; // 3 slots cheios -> nunca sobrescreve!
+
         const sorteado = roletarPoder();
-        estado.poderId = sorteado.id;
-        estado.cargasMaximas = sorteado.cargasMaximas;
-        estado.cargasRestantes = sorteado.cargasMaximas;
+        const slot = estado.slots[slotIdx];
+        slot.poderId = sorteado.id;
+        slot.cargasMaximas = sorteado.cargasMaximas;
+        slot.cargasRestantes = sorteado.cargasMaximas;
+        slot.ativo = false;
+        slot.tempoRestante = 0;
+        slot.duracaoAtual = sorteado.duracaoSegundos;
+
         dispararVfxAbsorcao(posicaoVfx || ultimaPosicaoJogador, sorteado.cor, 'poder');
-        animarColetaPoder3Etapas(sorteado);
-        if (estado.ativo) {
-            atualizarArcosUI();
-        }
+        animarColetaPoder3Etapas(slotIdx, sorteado);
+        return true;
     }
 
     // --- 5. ITENS COLETÁVEIS 3D NO MAPA (CARDS ? + GARRAFINHAS DE ÁGUA + HALOS NO CHÃO) ---
@@ -986,18 +1168,30 @@ export function criarSistemaPoderes(scene, {
     const texHaloCard = criarTexturaHaloChao(
         scene,
         'haloChaoCardTex',
-        'rgba(255, 196, 20, 0.95)',
-        'rgba(245, 158, 11, 0.78)',
-        'rgba(180, 96, 0, 0.30)',
+        '255, 244, 196',
+        '255, 192, 42',
+        '235, 140, 12',
     );
     const matHaloCard = new BABYLON.StandardMaterial('matHaloChaoCard', scene);
     matHaloCard.emissiveTexture = texHaloCard;
     matHaloCard.opacityTexture = texHaloCard;
-    matHaloCard.emissiveColor = new BABYLON.Color3(1.0, 0.78, 0.12);
+    matHaloCard.emissiveColor = new BABYLON.Color3(1.0, 0.78, 0.16);
     matHaloCard.disableLighting = true;
-    matHaloCard.alphaMode = BABYLON.Engine.ALPHA_COMBINE;
+    matHaloCard.disableDepthWrite = true;
+    matHaloCard.alphaMode = BABYLON.Engine.ALPHA_ADD;
     matHaloCard.backFaceCulling = false;
-    matHaloCard.alpha = 0.92;
+    matHaloCard.alpha = 0.68;
+
+    const texFeixeCard = criarTexturaFeixeSuave(scene, 'feixeCardTex', '255, 232, 145', '245, 172, 24');
+    const matFeixeCard = new BABYLON.StandardMaterial('matFeixeCard', scene);
+    matFeixeCard.emissiveTexture = texFeixeCard;
+    matFeixeCard.opacityTexture = texFeixeCard;
+    matFeixeCard.emissiveColor = new BABYLON.Color3(1.0, 0.78, 0.18);
+    matFeixeCard.disableLighting = true;
+    matFeixeCard.disableDepthWrite = true;
+    matFeixeCard.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    matFeixeCard.backFaceCulling = false;
+    matFeixeCard.alpha = 0.26;
 
     const matAguaCorpo = new BABYLON.StandardMaterial('matGarrafaAgua', scene);
     matAguaCorpo.diffuseColor = new BABYLON.Color3(0.18, 0.82, 1.0);
@@ -1017,18 +1211,30 @@ export function criarSistemaPoderes(scene, {
     const texHaloAgua = criarTexturaHaloChao(
         scene,
         'haloChaoAguaTex',
-        'rgba(32, 150, 255, 0.95)',
-        'rgba(12, 108, 255, 0.78)',
-        'rgba(0, 64, 210, 0.30)',
+        '195, 238, 255',
+        '38, 148, 255',
+        '12, 95, 245',
     );
     const matHaloAgua = new BABYLON.StandardMaterial('matHaloChaoAgua', scene);
     matHaloAgua.emissiveTexture = texHaloAgua;
     matHaloAgua.opacityTexture = texHaloAgua;
-    matHaloAgua.emissiveColor = new BABYLON.Color3(0.12, 0.56, 1.0);
+    matHaloAgua.emissiveColor = new BABYLON.Color3(0.16, 0.62, 1.0);
     matHaloAgua.disableLighting = true;
-    matHaloAgua.alphaMode = BABYLON.Engine.ALPHA_COMBINE;
+    matHaloAgua.disableDepthWrite = true;
+    matHaloAgua.alphaMode = BABYLON.Engine.ALPHA_ADD;
     matHaloAgua.backFaceCulling = false;
-    matHaloAgua.alpha = 0.92;
+    matHaloAgua.alpha = 0.68;
+
+    const texFeixeAgua = criarTexturaFeixeSuave(scene, 'feixeAguaTex', '180, 232, 255', '32, 145, 255');
+    const matFeixeAgua = new BABYLON.StandardMaterial('matFeixeAgua', scene);
+    matFeixeAgua.emissiveTexture = texFeixeAgua;
+    matFeixeAgua.opacityTexture = texFeixeAgua;
+    matFeixeAgua.emissiveColor = new BABYLON.Color3(0.16, 0.64, 1.0);
+    matFeixeAgua.disableLighting = true;
+    matFeixeAgua.disableDepthWrite = true;
+    matFeixeAgua.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    matFeixeAgua.backFaceCulling = false;
+    matFeixeAgua.alpha = 0.22;
 
     const cardsMapa = [];
     const pontosCards = [
@@ -1076,20 +1282,30 @@ export function criarSistemaPoderes(scene, {
             spark.isPickable = false;
         }
 
-        // Luzinha/halo radial suave no chão logo acima do asfalto
+        // Luz real aditiva no chão (técnica da Torre de Teletransporte) + feixe vertical suave
         const halo = BABYLON.MeshBuilder.CreateDisc(`powerCardHalo_${idx}`, {
-            radius: 1.05,
+            radius: 1.25,
             tessellation: 24,
         }, scene);
         halo.rotation.x = Math.PI / 2;
-        halo.position.set(p.x, p.y + 0.03, p.z);
+        halo.position.set(p.x, p.y + 0.025, p.z);
         halo.material = matHaloCard;
         halo.isPickable = false;
+
+        const feixe = BABYLON.MeshBuilder.CreatePlane(`powerCardFeixe_${idx}`, {
+            width: 1.15,
+            height: 1.45,
+        }, scene);
+        feixe.position.set(p.x, p.y + 0.72, p.z);
+        feixe.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+        feixe.material = matFeixeCard;
+        feixe.isPickable = false;
 
         cardsMapa.push({
             root,
             orbita,
             halo,
+            feixe,
             groundY: p.y,
             baseY: p.y + 1.08,
             fase: idx * 1.4,
@@ -1167,19 +1383,29 @@ export function criarSistemaPoderes(scene, {
         // Leve inclinação estilosa de item coletável
         root.rotation.z = 0.14;
 
-        // Luzinha/halo ciano no chão abaixo da garrafinha
+        // Luz real azul aditiva no chão (técnica da Torre de Teletransporte) + feixe vertical suave
         const halo = BABYLON.MeshBuilder.CreateDisc(`waterHalo_${idx}`, {
-            radius: 0.92,
+            radius: 1.12,
             tessellation: 24,
         }, scene);
         halo.rotation.x = Math.PI / 2;
-        halo.position.set(p.x, p.y + 0.03, p.z);
+        halo.position.set(p.x, p.y + 0.025, p.z);
         halo.material = matHaloAgua;
         halo.isPickable = false;
+
+        const feixe = BABYLON.MeshBuilder.CreatePlane(`waterFeixe_${idx}`, {
+            width: 0.96,
+            height: 1.25,
+        }, scene);
+        feixe.position.set(p.x, p.y + 0.62, p.z);
+        feixe.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+        feixe.material = matFeixeAgua;
+        feixe.isPickable = false;
 
         aguasMapa.push({
             root,
             halo,
+            feixe,
             groundY: p.y,
             baseY: p.y + 0.88,
             fase: idx * 1.9,
@@ -1201,14 +1427,28 @@ export function criarSistemaPoderes(scene, {
         xrayLens.style.transform = ligado ? 'translate(-50%, -50%) scale(1)' : 'translate(-50%, -50%) scale(0.86)';
     }
 
-    function ativarPoder() {
-        // Regra anti-duplo-clique acidental: não ativa outra carga enquanto a atual ainda está descarregando!
-        if (estado.ativo || !estado.poderId || estado.cargasRestantes <= 0) return;
-        const info = CATALOGO_PODERES[estado.poderId];
-        animacaoColetaPendente = false;
+    function ativarPoder(slotIdx) {
+        // Regra anti-duplo-clique acidental: não ativa enquanto um poder ainda está descarregando!
+        if (estado.ativo) return;
+        const idx = typeof slotIdx === 'number'
+            ? slotIdx
+            : estado.slots.findIndex(s => s.poderId && s.cargasRestantes > 0);
+        if (idx < 0 || idx > 2) return;
+        const slot = estado.slots[idx];
+        if (!slot || !slot.poderId || slot.cargasRestantes <= 0) return;
+
+        const info = CATALOGO_PODERES[slot.poderId];
+        slot.animacaoPendente = false;
+        slot.ativo = true;
+        slot.duracaoAtual = info.duracaoSegundos;
+        slot.tempoRestante = info.duracaoSegundos;
+
+        estado.slotAtivoIdx = idx;
+        estado.poderId = info.id;
         estado.ativo = true;
         estado.duracaoAtual = info.duracaoSegundos;
         estado.tempoRestante = info.duracaoSegundos;
+        estado.cargasRestantes = slot.cargasRestantes;
 
         if (info.id === 'adrenalina') {
             estado.multiplicadorVelocidade = 1.4;
@@ -1223,10 +1463,23 @@ export function criarSistemaPoderes(scene, {
     }
 
     function encerrarPoderAtual() {
+        const idx = estado.slotAtivoIdx;
+        const slot = idx >= 0 ? estado.slots[idx] : null;
         const tipo = estado.poderId;
+
         estado.ativo = false;
         estado.tempoRestante = 0;
-        estado.cargasRestantes = Math.max(0, estado.cargasRestantes - 1);
+        estado.slotAtivoIdx = -1;
+        estado.poderId = null;
+
+        if (slot) {
+            slot.ativo = false;
+            slot.tempoRestante = 0;
+            slot.cargasRestantes = Math.max(0, slot.cargasRestantes - 1);
+            if (slot.cargasRestantes <= 0) {
+                slot.poderId = null;
+            }
+        }
 
         if (tipo === 'adrenalina') {
             estado.multiplicadorVelocidade = 1;
@@ -1238,19 +1491,14 @@ export function criarSistemaPoderes(scene, {
             sincronizarLenteRaioXOverlay(false);
         }
 
-        if (estado.cargasRestantes <= 0) {
-            estado.poderId = null;
-        }
         atualizarArcosUI();
     }
 
-    btnPoder.addEventListener('pointerdown', e => {
-        e.stopPropagation();
-        ativarPoder();
-    });
-
     window.addEventListener('keydown', e => {
-        if (e.code === 'KeyE') ativarPoder();
+        if (e.code === 'Digit1') ativarPoder(0);
+        else if (e.code === 'Digit2') ativarPoder(1);
+        else if (e.code === 'Digit3') ativarPoder(2);
+        else if (e.code === 'KeyE') ativarPoder();
     });
 
     atualizarArcosUI();
@@ -1269,13 +1517,15 @@ export function criarSistemaPoderes(scene, {
         }
 
         // 1. Anima e verifica coleta dos Cards Misteriosos (?)
-        // Regra rígida: 3/3 slots cheios -> passa direto sem acontecer nada; 1/3 ou 2/3 -> preenche +1 slot vazio sem sobrescrever; 0/3 -> sorteia novo poder!
+        // Regra rígida: 3 bolinhas independentes — preenche o próximo slot vazio; se os 3 estiverem cheios, passa direto!
+        const temSlotVazio = encontrarPrimeiroSlotVazio() !== -1;
         for (const item of cardsMapa) {
             if (item.cooldown > 0) {
                 item.cooldown -= dt;
                 if (item.cooldown <= 0) {
                     item.root.setEnabled(true);
                     item.halo.setEnabled(true);
+                    item.feixe.setEnabled(true);
                 }
                 continue;
             }
@@ -1285,31 +1535,23 @@ export function criarSistemaPoderes(scene, {
             item.orbita.rotation.y -= dt * 3.1;
             item.orbita.rotation.z = Math.sin(tempo * 1.7 + item.fase) * 0.25;
 
-            // Pulso suave do halo dourado no chão sincronizado com a flutuação
-            const escHalo = 0.94 + ondaFlut * 0.12;
+            // Pulso suave da luz dourada no chão + feixe vertical
+            const escHalo = 0.94 + ondaFlut * 0.10;
             item.halo.scaling.set(escHalo, escHalo, 1);
-            item.halo.visibility = 0.80 + ondaFlut * 0.16;
+            item.halo.visibility = 0.82 + ondaFlut * 0.16;
+            item.feixe.visibility = 0.78 + ondaFlut * 0.20;
 
-            // Se os 3 slots já estão cheios, passa direto por dentro do card!
-            if (estado.cargasRestantes >= estado.cargasMaximas) continue;
+            if (!temSlotVazio) continue;
 
             const dx = playerPos.x - item.root.position.x;
             const dz = playerPos.z - item.root.position.z;
             if (dx * dx + dz * dz < 1.35 * 1.35) {
-                item.root.setEnabled(false);
-                item.halo.setEnabled(false);
-                item.cooldown = 18;
-                const posVfx = { x: item.root.position.x, y: item.groundY, z: item.root.position.z };
-                if (estado.poderId && estado.cargasRestantes > 0) {
-                    // Nunca sobrescreve o poder atual: preenche +1 slot vazio!
-                    estado.cargasRestantes = Math.min(estado.cargasMaximas, estado.cargasRestantes + 1);
-                    const infoAtual = CATALOGO_PODERES[estado.poderId];
-                    dispararVfxAbsorcao(posVfx, infoAtual.cor, 'poder');
-                    dispararFlashTela(infoAtual.brilho);
-                    atualizarArcosUI();
-                    dispararImpactoBotaoPoder(infoAtual);
-                } else {
-                    coletarPoderMisterioso(posVfx);
+                const coletou = coletarPoderMisterioso({ x: item.root.position.x, y: item.groundY, z: item.root.position.z });
+                if (coletou) {
+                    item.root.setEnabled(false);
+                    item.halo.setEnabled(false);
+                    item.feixe.setEnabled(false);
+                    item.cooldown = 18;
                 }
             }
         }
@@ -1322,6 +1564,7 @@ export function criarSistemaPoderes(scene, {
                 if (item.cooldown <= 0) {
                     item.root.setEnabled(true);
                     item.halo.setEnabled(true);
+                    item.feixe.setEnabled(true);
                 }
                 continue;
             }
@@ -1329,9 +1572,10 @@ export function criarSistemaPoderes(scene, {
             item.root.rotation.y += dt * 1.55;
             item.root.position.y = item.baseY + ondaFlut * 0.11;
 
-            const escHalo = 0.92 + ondaFlut * 0.13;
+            const escHalo = 0.92 + ondaFlut * 0.10;
             item.halo.scaling.set(escHalo, escHalo, 1);
-            item.halo.visibility = 0.80 + ondaFlut * 0.16;
+            item.halo.visibility = 0.82 + ondaFlut * 0.16;
+            item.feixe.visibility = 0.76 + ondaFlut * 0.20;
 
             if (estado.aguaGotas >= 3) continue;
 
@@ -1340,6 +1584,7 @@ export function criarSistemaPoderes(scene, {
             if (dx * dx + dz * dz < 1.28 * 1.28) {
                 item.root.setEnabled(false);
                 item.halo.setEnabled(false);
+                item.feixe.setEnabled(false);
                 item.cooldown = 20;
                 estado.aguaGotas = Math.min(3, estado.aguaGotas + 1);
                 atualizarAguaUI();
@@ -1349,12 +1594,14 @@ export function criarSistemaPoderes(scene, {
             }
         }
 
-        // 3. Atualiza shaders GLSL reais (Predador + Raio-X Lente Circular) e temporizador de 10s
+        // 3. Atualiza shaders GLSL reais (Predador + Raio-X Lente Circular) e temporizador de 10s do slot ativo
         estado.progressoInvisibilidade = controladorPredador.atualizar(dt, playerPos);
         controladorRaioX.atualizar(dt, playerPos);
 
-        if (estado.ativo) {
+        if (estado.ativo && estado.slotAtivoIdx >= 0) {
+            const slot = estado.slots[estado.slotAtivoIdx];
             estado.tempoRestante -= dt;
+            if (slot) slot.tempoRestante = estado.tempoRestante;
             if (estado.tempoRestante <= 0) {
                 encerrarPoderAtual();
             } else {
