@@ -1,17 +1,26 @@
 /**
  * Cronômetro Regressivo de Ciclo Dia ↔ Noite (7 minutos por período) — HIDEFALL.
  *
+ * - Baseado em Timestamp real (`agoraMs()`), 100% independente de FPS (15 FPS = 60 FPS).
  * - Conta sempre de trás para frente a partir de 07:00 (420 segundos).
  * - Quando o Dia chega em 00:00, ativa automaticamente o Modo Noite e reinicia 07:00.
- * - Quando a Noite chega em 00:00, volta automaticamente para o Modo Dia e reinicia 07:00.
- * - Não altera o céu procedural nem dispara eventos noturnos (zumbi/abdução) nesta etapa.
+ * - Pronto para Supabase: basta chamar `sincronizarInicioPartida(startedAtMs)` com o timestamp
+ *   da partida (`matches.started_at`) para todos os celulares exibirem o mesmo segundo exato.
  */
 
-export function criarCronometroCiclo({ duracaoSegundos = 7 * 60, onTrocarPeriodo } = {}) {
+import { agoraMs } from './relogioSincronizado.js';
+
+export function criarCronometroCiclo({
+    duracaoSegundos = 7 * 60,
+    inicioPartidaMs = null,
+    onTrocarPeriodo,
+} = {}) {
+    const duracaoMs = duracaoSegundos * 1000;
     const estado = {
         periodo: 'dia', // 'dia' | 'noite'
         tempoRestante: duracaoSegundos,
         duracaoSegundos,
+        inicioPartidaMs: inicioPartidaMs ?? agoraMs(),
         ciclosCompletos: 0,
         pausado: false,
     };
@@ -145,8 +154,18 @@ export function criarCronometroCiclo({ duracaoSegundos = 7 * 60, onTrocarPeriodo
         }
     }
 
+    function sincronizarInicioPartida(startedAtMs) {
+        if (!Number.isFinite(startedAtMs)) return;
+        estado.inicioPartidaMs = startedAtMs;
+        ultimoSegundoRender = -1;
+        atualizar(0, false);
+    }
+
     function definirPeriodo(novoPeriodo, exibirAviso = false) {
-        estado.periodo = novoPeriodo === 'noite' ? 'noite' : 'dia';
+        const alvo = novoPeriodo === 'noite' ? 'noite' : 'dia';
+        // Reposiciona o marco de início para o período escolhido começar exatamente em 07:00
+        estado.inicioPartidaMs = alvo === 'noite' ? agoraMs() - duracaoMs : agoraMs();
+        estado.periodo = alvo;
         estado.tempoRestante = estado.duracaoSegundos;
         ultimoSegundoRender = -1;
         sincronizarUI();
@@ -154,14 +173,21 @@ export function criarCronometroCiclo({ duracaoSegundos = 7 * 60, onTrocarPeriodo
         if (exibirAviso) mostrarAvisoPeriodo(estado.periodo);
     }
 
-    function atualizar(dt) {
+    function atualizar(_dt, permitirAviso = true) {
         if (estado.pausado) return;
-        estado.tempoRestante -= dt;
-        if (estado.tempoRestante <= 0) {
-            const proximo = estado.periodo === 'dia' ? 'noite' : 'dia';
-            if (proximo === 'dia') estado.ciclosCompletos++;
-            definirPeriodo(proximo, true);
-            return;
+        const decorridoMs = Math.max(0, agoraMs() - estado.inicioPartidaMs);
+        const indicePeriodo = Math.floor(decorridoMs / duracaoMs);
+        const novoPeriodo = indicePeriodo % 2 === 0 ? 'dia' : 'noite';
+        const restoMs = duracaoMs - (decorridoMs % duracaoMs);
+
+        estado.tempoRestante = restoMs / 1000;
+        estado.ciclosCompletos = Math.floor(indicePeriodo / 2);
+
+        if (novoPeriodo !== estado.periodo) {
+            estado.periodo = novoPeriodo;
+            ultimoSegundoRender = -1;
+            onTrocarPeriodo?.(estado.periodo);
+            if (permitirAviso) mostrarAvisoPeriodo(estado.periodo);
         }
         sincronizarUI();
     }
@@ -172,5 +198,6 @@ export function criarCronometroCiclo({ duracaoSegundos = 7 * 60, onTrocarPeriodo
         estado,
         atualizar,
         definirPeriodo,
+        sincronizarInicioPartida,
     };
 }

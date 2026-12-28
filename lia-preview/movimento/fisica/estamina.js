@@ -15,6 +15,8 @@
  *     - Estamina muito baixa (<= 25%) ou exausta: delay longo de 3,0s e recuperação mais lenta (+15%/s).
  */
 
+import { agoraMs } from '../cenario/relogioSincronizado.js';
+
 export const REGRAS_ESTAMINA = {
     cargasMaximasAgua: 3,
     segundosCorridaLivre: 7.0,
@@ -46,6 +48,7 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
     let ultimaPctDom = -1;
     let ultimoStatusDom = '';
     let ultimasGotasNotificadas = estado.aguaGotas;
+    let ultimoTickMs = agoraMs();
 
     function atualizarBarUI() {
         if (!barFill) return;
@@ -94,7 +97,11 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         return true;
     }
 
-    function atualizar(dt, { tentandoCorrer, movendo }) {
+    function atualizar(_dtFrame, { tentandoCorrer, movendo }) {
+        // Tempo real por Timestamp (preciso mesmo a 10-15 FPS; teto de 0.25s protege contra pausa de tela)
+        const agora = agoraMs();
+        const dt = Math.min(Math.max(0, (agora - ultimoTickMs) / 1000), 0.25);
+        ultimoTickMs = agora;
         const correndoAgora = Boolean(tentandoCorrer && movendo);
 
         if (correndoAgora) {

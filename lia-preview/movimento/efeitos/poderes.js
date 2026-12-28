@@ -8,6 +8,7 @@
  */
 
 import { criarControladorRaioX, criarControladorPredador } from './shadersPoderes.js';
+import { agoraMs } from '../cenario/relogioSincronizado.js';
 
 export const CATALOGO_PODERES = {
     adrenalina: {
@@ -1448,6 +1449,7 @@ export function criarSistemaPoderes(scene, {
         estado.ativo = true;
         estado.duracaoAtual = info.duracaoSegundos;
         estado.tempoRestante = info.duracaoSegundos;
+        estado.expiraEmMs = agoraMs() + info.duracaoSegundos * 1000;
         estado.cargasRestantes = slot.cargasRestantes;
 
         if (info.id === 'adrenalina') {
@@ -1469,6 +1471,7 @@ export function criarSistemaPoderes(scene, {
 
         estado.ativo = false;
         estado.tempoRestante = 0;
+        estado.expiraEmMs = 0;
         estado.slotAtivoIdx = -1;
         estado.poderId = null;
 
@@ -1507,6 +1510,7 @@ export function criarSistemaPoderes(scene, {
     let tempo = 0;
     function atualizar(dt, playerPos) {
         tempo += dt;
+        const agora = agoraMs();
         if (playerPos) {
             ultimaPosicaoJogador = { x: playerPos.x, y: playerPos.y, z: playerPos.z };
         }
@@ -1520,14 +1524,13 @@ export function criarSistemaPoderes(scene, {
         // Regra rígida: 3 bolinhas independentes — preenche o próximo slot vazio; se os 3 estiverem cheios, passa direto!
         const temSlotVazio = encontrarPrimeiroSlotVazio() !== -1;
         for (const item of cardsMapa) {
-            if (item.cooldown > 0) {
-                item.cooldown -= dt;
-                if (item.cooldown <= 0) {
-                    item.root.setEnabled(true);
-                    item.halo.setEnabled(true);
-                    item.feixe.setEnabled(true);
-                }
+            if (item.respawnEmMs && agora < item.respawnEmMs) {
                 continue;
+            } else if (item.respawnEmMs) {
+                item.respawnEmMs = 0;
+                item.root.setEnabled(true);
+                item.halo.setEnabled(true);
+                item.feixe.setEnabled(true);
             }
             const ondaFlut = Math.sin(tempo * 2.8 + item.fase);
             item.root.rotation.y += dt * 1.85;
@@ -1551,7 +1554,7 @@ export function criarSistemaPoderes(scene, {
                     item.root.setEnabled(false);
                     item.halo.setEnabled(false);
                     item.feixe.setEnabled(false);
-                    item.cooldown = 18;
+                    item.respawnEmMs = agora + 18_000;
                 }
             }
         }
@@ -1559,14 +1562,13 @@ export function criarSistemaPoderes(scene, {
         // 2. Anima e verifica coleta das Garrafinhas de Água
         // Regra rígida: 3/3 gotas cheias -> passa direto por dentro sem acontecer nada!
         for (const item of aguasMapa) {
-            if (item.cooldown > 0) {
-                item.cooldown -= dt;
-                if (item.cooldown <= 0) {
-                    item.root.setEnabled(true);
-                    item.halo.setEnabled(true);
-                    item.feixe.setEnabled(true);
-                }
+            if (item.respawnEmMs && agora < item.respawnEmMs) {
                 continue;
+            } else if (item.respawnEmMs) {
+                item.respawnEmMs = 0;
+                item.root.setEnabled(true);
+                item.halo.setEnabled(true);
+                item.feixe.setEnabled(true);
             }
             const ondaFlut = Math.sin(tempo * 3.1 + item.fase);
             item.root.rotation.y += dt * 1.55;
@@ -1585,7 +1587,7 @@ export function criarSistemaPoderes(scene, {
                 item.root.setEnabled(false);
                 item.halo.setEnabled(false);
                 item.feixe.setEnabled(false);
-                item.cooldown = 20;
+                item.respawnEmMs = agora + 20_000;
                 estado.aguaGotas = Math.min(3, estado.aguaGotas + 1);
                 atualizarAguaUI();
                 dispararVfxAbsorcao({ x: item.root.position.x, y: item.groundY, z: item.root.position.z }, '#1e90ff', 'agua');
@@ -1594,15 +1596,16 @@ export function criarSistemaPoderes(scene, {
             }
         }
 
-        // 3. Atualiza shaders GLSL reais (Predador + Raio-X Lente Circular) e temporizador de 10s do slot ativo
+        // 3. Atualiza shaders GLSL reais (Predador + Raio-X Lente Circular) e temporizador de 10s por Timestamp real
         estado.progressoInvisibilidade = controladorPredador.atualizar(dt, playerPos);
         controladorRaioX.atualizar(dt, playerPos);
 
         if (estado.ativo && estado.slotAtivoIdx >= 0) {
             const slot = estado.slots[estado.slotAtivoIdx];
-            estado.tempoRestante -= dt;
-            if (slot) slot.tempoRestante = estado.tempoRestante;
-            if (estado.tempoRestante <= 0) {
+            const restanteSeg = Math.max(0, (estado.expiraEmMs - agora) / 1000);
+            estado.tempoRestante = restanteSeg;
+            if (slot) slot.tempoRestante = restanteSeg;
+            if (restanteSeg <= 0) {
                 encerrarPoderAtual();
             } else {
                 atualizarArcosUI();
