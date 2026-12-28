@@ -149,7 +149,7 @@ export default function RulesBlueprintScreen() {
                         </div>
 
                         <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
-                            <h2 className="mb-3 text-base font-bold text-cyan-300">⚡ Estamina &amp; 3 Níveis de Descanso</h2>
+                            <h2 className="mb-3 text-base font-bold text-cyan-300">⚡ Estamina — Modo Aventura (Opção A)</h2>
                             <ul className="space-y-2.5 text-sm text-slate-200">
                                 <li>
                                     <strong>Duração da estamina cheia:</strong>{' '}
@@ -161,11 +161,9 @@ export default function RulesBlueprintScreen() {
                                     </li>
                                 ))}
                                 <li>
-                                    <strong>Delay de recuperação:</strong>{' '}
-                                    <span className="font-mono text-emerald-300">{GAME_RULES.estaminaEHidratacao.recuperacaoRapidaDelaySegundos}s</span>{' '}
-                                    nos níveis 1 e 2 (recupera andando ou parado) ·{' '}
-                                    <span className="font-mono text-rose-300">{GAME_RULES.estaminaEHidratacao.recuperacaoExaustoDelaySegundos}s</span>{' '}
-                                    no nível 3 exausto (somente parado).
+                                    <strong>Respirada turbo:</strong>{' '}
+                                    <span className="font-mono text-emerald-300">{GAME_RULES.estaminaEHidratacao.recuperacaoExaustoDelaySegundos}s</span>{' '}
+                                    parado puxando o ar acelera a recarga (mas andar também recarrega sempre!).
                                 </li>
                             </ul>
                         </div>

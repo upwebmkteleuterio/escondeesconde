@@ -1222,6 +1222,10 @@ function matte(hex){
                     onColetarAgua: () => {
                         sistemaEstamina.adicionarAgua(1);
                     },
+                    podeColetarAgua: () =>
+                        sistemaEstamina.estado.aguaGotas < 3 ||
+                        sistemaEstamina.estado.recuperandoFolego ||
+                        sistemaEstamina.estado.estamina < 95,
                 })
                 : null;
             if (sistemaPoderes) window.__hidefallPoderes = sistemaPoderes;
@@ -2743,6 +2747,9 @@ function matte(hex){
                 // Animação procedural dos braços, pernas, inclinação e cabelo em camadas (+ animações contextuais e vento)
                 const speedRatio = velAnimacao / playerState.moveSpeed;
                 poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo, locomocao: contextualAtivo ? null : estadoLoco, velocityY: playerState.velocityY, vento: estadoVento });
+                // Pose rápida de puxar o fôlego (inclina levemente para frente respirando fundo; cancela na hora ao andar!)
+                const alvoFolegoX = estadoEstamina.puxandoFolegoAnim ? (0.34 + Math.sin(nowSec * 7.5) * 0.055) : 0;
+                playerVisual.rotation.x = BABYLON.Scalar.Lerp(playerVisual.rotation.x, alvoFolegoX, Math.min(1, dt * 10));
                 postes.atualizar(playerRoot.position, ehNoite);
                 atmosfera.atualizar(dt, playerRoot.position, ehNoite, estadoVento);
                 torreSpawn.atualizar(dt);

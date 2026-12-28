@@ -27,14 +27,14 @@ export const REGRAS_VISAO_CAPTURA = {
     protecaoRespawnSegundos: 3.0,  // 3s de imunidade ao renascer na torre
 };
 
-// Teste 2D rápido (segmento vs AABB de prédios com altura >= 1.6m; árvores e postes não bloqueiam)
+// Teste 2D rápido (segmento vs AABB APENAS de prédios reais: largura/profundidade >= 4m e altura >= 3m; árvores, postes e bancos NUNCA bloqueiam!)
 export function segmentoBloqueadoPorPredio(ax, az, bx, bz, obstaculos) {
     if (!obstaculos || !obstaculos.length) return false;
     const dx = bx - ax;
     const dz = bz - az;
     for (let i = 0; i < obstaculos.length; i++) {
         const b = obstaculos[i];
-        if (!b || b.height < 1.6) continue;
+        if (!b || b.height < 3.0 || b.w < 4.0 || b.d < 4.0) continue;
         const minX = b.x - b.w * 0.5;
         const maxX = b.x + b.w * 0.5;
         const minZ = b.z - b.d * 0.5;

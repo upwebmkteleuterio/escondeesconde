@@ -191,6 +191,7 @@ export function criarSistemaPoderes(scene, {
     sombras,
     malhasPredios = [],
     onColetarAgua,
+    podeColetarAgua,
 }) {
     const criarSlotVazio = () => ({
         poderId: null,
@@ -1606,7 +1607,8 @@ export function criarSistemaPoderes(scene, {
             item.halo.visibility = 0.82 + ondaFlut * 0.16;
             item.feixe.visibility = 0.76 + ondaFlut * 0.20;
 
-            if (estado.aguaGotas >= 3) continue;
+            const podePegarAgua = podeColetarAgua ? podeColetarAgua() : estado.aguaGotas < 3;
+            if (!podePegarAgua) continue;
 
             const dx = playerPos.x - item.root.position.x;
             const dz = playerPos.z - item.root.position.z;

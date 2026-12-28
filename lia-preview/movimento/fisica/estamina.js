@@ -1,50 +1,53 @@
 /**
- * Motor real de Estamina & Hidratação (Água Corporal) — HIDEFALL.
+ * Motor de Estamina & Hidratação — Modo Aventura (Opção A) — HIDEFALL.
  *
- * Regras exatas implementadas (espelhadas em jogo/src/game/rules/gameRules.ts):
- * - Carência FIXA de 6 segundos correndo antes de começar a consumir — vale tanto para Água
- *   quanto para Estamina (se estiver sem água, aguarda 6s correndo antes de consumir estamina).
- * - Ordem de queima após os 6s:
+ * Regras oficiais (espelhadas em jogo/src/game/rules/gameRules.ts):
+ * - Carência FIXA de 10 segundos correndo antes de começar a consumir Água ou Estamina.
+ * - Ordem de queima após os 10s:
  *     1º consome a Água Corporal (3 gotas; 3,5s por gota);
  *     2º quando a água zera (ou se estiver sem água), passa a consumir a Estamina (6,0s cheia -> 0%).
- * - 3 Níveis de Estamina (comportamento real de descanso ao andar):
- *     - Nível 1 (Normal: > 30%): corrida 1.0x; andar ou ficar parado recarrega rápido (delay 1,2s, +28%/s).
- *     - Nível 2 (Cansado: > 15% e <= 30%): corrida desacelera (0.72x..1.0x); andar ou ficar parado
- *       ainda conta como descanso e recarrega a estamina!
- *     - Nível 3 (Exausto / último nível: <= 15% ou 0%): em 0% segurar correr vira andar pesado (0.56x);
- *       neste último nível, ANDAR continua drenando levemente e NÃO recarrega — é preciso PARAR para
- *       recuperar (delay 3,0s, recuperação lenta +15%/s até sair do nível exausto).
+ * - Andar SEMPRE descansa e recarrega estamina (fim da penalidade que drenava andando).
+ * - Quando a Estamina zera (0%) -> entra em `Recuperando Fôlego` (Opção A):
+ *     - Mesmo segurando correr, o personagem anda normalmente e a barra VAI RECARREGANDO andando (+22%/s).
+ *     - Se der uma respirada parado por 1,5s (pose de mão no joelho puxando o ar, cancelável na hora ao andar),
+ *       a recarga acelera fortemente (+44%/s parado / +34%/s ao voltar a andar).
+ *     - Ao bater 100%, a corrida destrava automaticamente e a contagem de 10s livres reinicia!
+ * - Gole de Fôlego (Garrafinha de Água): coletar água restaura +1 gota E enche 100% da estamina na hora,
+ *   tirando imediatamente do estado ofegante!
  */
 
 import { agoraMs } from '../cenario/relogioSincronizado.js';
 
 export const REGRAS_ESTAMINA = {
     cargasMaximasAgua: 3,
-    segundosCorridaLivre: 6.0,
+    segundosCorridaLivre: 10.0,
     duracaoAguaPorGotaSegundos: 3.5,
     duracaoEstaminaCheiaSegundos: 6.0,
     limiarCansacoPct: 30,
-    limiarNivelExaustoPct: 15,
-    drenoAndandoExaustoPctPorSegundo: 4.5,
-    recuperacaoRapidaDelaySegundos: 1.2,
-    recuperacaoExaustoDelaySegundos: 3.0,
-    recuperacaoRapidaPctPorSegundo: 28,
-    recuperacaoLentaPctPorSegundo: 15,
+    respiradaParadoSegundos: 1.5,
+    recargaAndandoOfegantePctPorSegundo: 22,
+    recargaAposRespiradaAndandoPctPorSegundo: 34,
+    recargaParadoFolegoPctPorSegundo: 44,
+    recargaNormalPctPorSegundo: 28,
+    delayRecargaNormalSegundos: 0.8,
 };
 
 export function criarSistemaEstamina({ onAguaMudou } = {}) {
     const barFill = document.getElementById('staminaBarFill');
 
     const estado = {
-        estamina: 100,                     // 0..100
+        estamina: 100,                                // 0..100
         aguaNivel: REGRAS_ESTAMINA.cargasMaximasAgua, // 0..3.0 contínuo
-        aguaGotas: REGRAS_ESTAMINA.cargasMaximasAgua, // inteiro 0..3 (gotas cheias/ativas)
-        tempoCorrendoLivre: 0,             // 0..6s de carência fixa antes de consumir água ou estamina
-        tempoDescansando: 0,               // tempo descansando para disparar delay de recuperação
-        exausto: false,                    // Nível 3 (<= 15% ou 0%): precisa parar para recuperar
-        recuperacaoLenta: false,           // true quando entrou no Nível 3
-        multiplicadorVelocidade: 1.0,      // aplicado à velocidade de corrida
-        status: 'normal',                  // 'normal' | 'queimando_agua' | 'cansado' | 'exausto'
+        aguaGotas: REGRAS_ESTAMINA.cargasMaximasAgua, // inteiro 0..3
+        tempoCorrendoLivre: 0,                        // 0..10s de carência fixa
+        tempoDescansando: 0,                          // tempo sem correr (para recarga normal)
+        tempoParadoFolego: 0,                         // tempo parado no modo ofegante (meta 1,5s)
+        recuperandoFolego: false,                     // Opção A: zerou -> recarrega andando/parado até 100%
+        respiradaAtivada: false,                      // true após dar 1,5s de respirada parado
+        puxandoFolegoAnim: false,                     // true enquanto está parado em recuperandoFolego (pose mão no joelho)
+        exausto: false,                               // espelho de recuperandoFolego para compatibilidade
+        multiplicadorVelocidade: 1.0,
+        status: 'normal',                             // 'normal' | 'queimando_agua' | 'cansado' | 'folego'
     };
 
     let ultimaPctDom = -1;
@@ -59,15 +62,15 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
             ultimaPctDom = pct;
             barFill.style.width = `${pct}%`;
         }
-        const statusVisual = estado.exausto
-            ? 'exausto'
+        const statusVisual = estado.recuperandoFolego
+            ? 'folego'
             : estado.estamina < REGRAS_ESTAMINA.limiarCansacoPct
                 ? 'cansado'
                 : 'normal';
         if (statusVisual !== ultimoStatusDom) {
             ultimoStatusDom = statusVisual;
-            if (statusVisual === 'exausto') {
-                barFill.className = 'h-full rounded-full bg-gradient-to-r from-rose-600 to-amber-500 animate-pulse transition-all duration-150';
+            if (statusVisual === 'folego') {
+                barFill.className = 'h-full rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 animate-pulse transition-all duration-150';
             } else if (statusVisual === 'cansado') {
                 barFill.className = 'h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150';
             } else {
@@ -85,94 +88,130 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         }
     }
 
+    /**
+     * Coleta de Água + "Gole de Fôlego":
+     * - Pode coletar se tiver menos de 3 gotas OU se estiver precisando de fôlego (estamina < 95%).
+     * - Restaura +1 gota (até 3) E recupera 100% da estamina imediatamente!
+     */
     function adicionarAgua(qtd = 1) {
-        if (estado.aguaGotas >= REGRAS_ESTAMINA.cargasMaximasAgua) return false;
-        estado.aguaNivel = Math.min(
-            REGRAS_ESTAMINA.cargasMaximasAgua,
-            Math.floor(estado.aguaNivel) + qtd,
-        );
-        if (estado.aguaNivel <= estado.aguaGotas) {
-            estado.aguaNivel = Math.min(REGRAS_ESTAMINA.cargasMaximasAgua, estado.aguaGotas + qtd);
+        const precisaAgua = estado.aguaGotas < REGRAS_ESTAMINA.cargasMaximasAgua;
+        const precisaFolego = estado.recuperandoFolego || estado.estamina < 95;
+        if (!precisaAgua && !precisaFolego) return false;
+
+        if (precisaAgua) {
+            estado.aguaNivel = Math.min(
+                REGRAS_ESTAMINA.cargasMaximasAgua,
+                Math.floor(estado.aguaNivel) + qtd,
+            );
+            if (estado.aguaNivel <= estado.aguaGotas) {
+                estado.aguaNivel = Math.min(REGRAS_ESTAMINA.cargasMaximasAgua, estado.aguaGotas + qtd);
+            }
+            sincronizarGotas();
         }
-        sincronizarGotas();
+
+        // Gole de fôlego instantâneo!
+        estado.estamina = 100;
+        estado.recuperandoFolego = false;
+        estado.exausto = false;
+        estado.respiradaAtivada = false;
+        estado.puxandoFolegoAnim = false;
+        estado.tempoParadoFolego = 0;
+        estado.tempoCorrendoLivre = 0;
+        atualizarBarUI();
         return true;
     }
 
     function atualizar(_dtFrame, { tentandoCorrer, movendo }) {
-        // Tempo real por Timestamp (preciso mesmo a 10-15 FPS; teto de 0.25s protege contra pausa de tela)
         const agora = agoraMs();
         const dt = Math.min(Math.max(0, (agora - ultimoTickMs) / 1000), 0.25);
         ultimoTickMs = agora;
 
-        const correndoAgora = Boolean(tentandoCorrer && movendo);
-        const andandoAgora = Boolean(!tentandoCorrer && movendo);
-        const noUltimoNivel = estado.exausto || estado.estamina <= REGRAS_ESTAMINA.limiarNivelExaustoPct;
+        const correndoAgora = Boolean(tentandoCorrer && movendo && !estado.recuperandoFolego);
 
-        if (correndoAgora) {
+        if (estado.recuperandoFolego) {
+            // Opção A: recarrega SEMPRE até 100% (mesmo andando ou segurando correr!)
+            if (!movendo) {
+                estado.tempoParadoFolego += dt;
+                estado.puxandoFolegoAnim = true;
+                if (estado.tempoParadoFolego >= REGRAS_ESTAMINA.respiradaParadoSegundos) {
+                    estado.respiradaAtivada = true;
+                }
+                const taxaParado = estado.respiradaAtivada
+                    ? REGRAS_ESTAMINA.recargaParadoFolegoPctPorSegundo
+                    : REGRAS_ESTAMINA.recargaAposRespiradaAndandoPctPorSegundo;
+                estado.estamina = Math.min(100, estado.estamina + dt * taxaParado);
+            } else {
+                // Ao andar, cancela imediatamente a pose de mão no joelho e continua recarregando!
+                estado.puxandoFolegoAnim = false;
+                const taxaAndando = estado.respiradaAtivada
+                    ? REGRAS_ESTAMINA.recargaAposRespiradaAndandoPctPorSegundo
+                    : REGRAS_ESTAMINA.recargaAndandoOfegantePctPorSegundo;
+                estado.estamina = Math.min(100, estado.estamina + dt * taxaAndando);
+            }
+
+            // Ao bater 100%, destrava a corrida automaticamente e reinicia os 10s livres!
+            if (estado.estamina >= 100) {
+                estado.estamina = 100;
+                estado.recuperandoFolego = false;
+                estado.exausto = false;
+                estado.respiradaAtivada = false;
+                estado.puxandoFolegoAnim = false;
+                estado.tempoParadoFolego = 0;
+                estado.tempoCorrendoLivre = 0;
+            }
+        } else if (correndoAgora) {
             estado.tempoDescansando = 0;
+            estado.puxandoFolegoAnim = false;
 
-            // Regra fixa de 6 segundos: aguarda 6s correndo antes de consumir Água OU Estamina!
-            if (estado.tempoCorrendoLivre < REGRAS_ESTAMINA.segundosCorridaLivre && !estado.exausto) {
+            // Regra fixa de 10 segundos livres antes de consumir Água OU Estamina!
+            if (estado.tempoCorrendoLivre < REGRAS_ESTAMINA.segundosCorridaLivre) {
                 estado.tempoCorrendoLivre = Math.min(
                     REGRAS_ESTAMINA.segundosCorridaLivre,
                     estado.tempoCorrendoLivre + dt,
                 );
+            } else if (estado.aguaNivel > 0) {
+                const antes = estado.aguaNivel;
+                const taxaAgua = 1 / REGRAS_ESTAMINA.duracaoAguaPorGotaSegundos;
+                estado.aguaNivel = Math.max(0, estado.aguaNivel - dt * taxaAgua);
+                sincronizarGotas();
+                // Ao zerar a última gota de água, concede nova carência de 10s antes de consumir estamina
+                if (antes > 0 && estado.aguaNivel === 0) {
+                    estado.tempoCorrendoLivre = 0;
+                }
             } else {
-                // Passou dos 6s fixos: queima 1º Água, depois Estamina
-                if (estado.aguaNivel > 0) {
-                    const taxaAgua = 1 / REGRAS_ESTAMINA.duracaoAguaPorGotaSegundos;
-                    estado.aguaNivel = Math.max(0, estado.aguaNivel - dt * taxaAgua);
-                    sincronizarGotas();
-                } else {
-                    const taxaEstamina = 100 / REGRAS_ESTAMINA.duracaoEstaminaCheiaSegundos;
-                    estado.estamina = Math.max(0, estado.estamina - dt * taxaEstamina);
-                    if (estado.estamina <= REGRAS_ESTAMINA.limiarNivelExaustoPct) {
-                        estado.exausto = true;
-                        estado.recuperacaoLenta = true;
-                    }
-                    if (estado.estamina <= 0.01) {
-                        estado.estamina = 0;
-                    }
+                const taxaEstamina = 100 / REGRAS_ESTAMINA.duracaoEstaminaCheiaSegundos;
+                estado.estamina = Math.max(0, estado.estamina - dt * taxaEstamina);
+                if (estado.estamina <= 0.01) {
+                    estado.estamina = 0;
+                    estado.recuperandoFolego = true;
+                    estado.exausto = true;
+                    estado.respiradaAtivada = false;
+                    estado.tempoParadoFolego = 0;
                 }
             }
-        } else if (andandoAgora && noUltimoNivel) {
-            // Último nível (Exausto <= 15%): andar também consome e NÃO recarrega — precisa parar para descansar!
-            estado.tempoDescansando = 0;
-            estado.estamina = Math.max(0, estado.estamina - dt * REGRAS_ESTAMINA.drenoAndandoExaustoPctPorSegundo);
         } else {
-            // Níveis 1 e 2: andar OU ficar parado conta como descanso!
-            // Nível 3 (Exausto): só entra aqui quando está PARADO!
+            // Andando ou parado fora do modo ofegante: SEMPRE descansa e recarrega!
+            estado.puxandoFolegoAnim = false;
             estado.tempoDescansando += dt;
-            const delayNecessario = (estado.exausto || estado.recuperacaoLenta)
-                ? REGRAS_ESTAMINA.recuperacaoExaustoDelaySegundos
-                : REGRAS_ESTAMINA.recuperacaoRapidaDelaySegundos;
-
-            if (estado.tempoDescansando >= delayNecessario) {
+            if (estado.tempoDescansando >= REGRAS_ESTAMINA.delayRecargaNormalSegundos) {
                 if (estado.estamina < 100) {
-                    const taxaRec = (estado.exausto || estado.recuperacaoLenta)
-                        ? REGRAS_ESTAMINA.recuperacaoLentaPctPorSegundo
-                        : REGRAS_ESTAMINA.recuperacaoRapidaPctPorSegundo;
-                    estado.estamina = Math.min(100, estado.estamina + dt * taxaRec);
-                    if (estado.exausto && estado.estamina >= REGRAS_ESTAMINA.limiarCansacoPct) {
-                        estado.exausto = false;
-                    }
-                    if (estado.estamina >= 100) {
-                        estado.recuperacaoLenta = false;
-                    }
+                    const taxa = !movendo
+                        ? REGRAS_ESTAMINA.recargaParadoFolegoPctPorSegundo
+                        : REGRAS_ESTAMINA.recargaNormalPctPorSegundo;
+                    estado.estamina = Math.min(100, estado.estamina + dt * taxa);
                 }
-                // Ao descansar (mesmo andando nos níveis 1 e 2), reseta suavemente a carência fixa de 6s
                 estado.tempoCorrendoLivre = Math.max(0, estado.tempoCorrendoLivre - dt * 2.5);
             }
         }
 
-        // Calcula multiplicador real de velocidade de corrida
-        if (estado.estamina <= 0.01) {
-            estado.multiplicadorVelocidade = 0.56;
-            estado.status = 'exausto';
-        } else if (estado.exausto || estado.estamina < REGRAS_ESTAMINA.limiarCansacoPct) {
+        // Velocidade física: no modo Recuperando Fôlego anda normalmente (sem travar!)
+        if (estado.recuperandoFolego) {
+            estado.multiplicadorVelocidade = 0.62;
+            estado.status = 'folego';
+        } else if (estado.estamina < REGRAS_ESTAMINA.limiarCansacoPct) {
             const frac = estado.estamina / REGRAS_ESTAMINA.limiarCansacoPct;
-            estado.multiplicadorVelocidade = 0.72 + 0.28 * frac;
-            estado.status = estado.exausto ? 'exausto' : 'cansado';
+            estado.multiplicadorVelocidade = 0.78 + 0.22 * frac;
+            estado.status = 'cansado';
         } else {
             estado.multiplicadorVelocidade = 1.0;
             estado.status = (correndoAgora && estado.tempoCorrendoLivre >= REGRAS_ESTAMINA.segundosCorridaLivre && estado.aguaNivel > 0)

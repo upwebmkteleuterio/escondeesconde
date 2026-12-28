@@ -68,32 +68,32 @@ export const GAME_RULES = {
 
     estaminaEHidratacao: {
         cargasMaximasAgua: 3,
-        segundosCorridaLivreAntesDeConsumir: 6,
-        regraCorridaLivre: 'Regra fixa de 6s correndo antes de iniciar o consumo — vale tanto para começar a gastar Água quanto para começar a gastar Estamina (quando estiver sem água).',
-        ordemConsumo: '1º consome a Água Corporal (até 3 gotas); quando zera (ou se estiver sem água), aguarda os 6s fixos e passa a consumir a Estamina.',
+        segundosCorridaLivreAntesDeConsumir: 10,
+        regraCorridaLivre: 'Regra fixa de 10s correndo livre antes de iniciar o consumo — vale tanto para começar a gastar Água quanto para começar a gastar Estamina (quando estiver sem água).',
+        ordemConsumo: '1º consome a Água Corporal (até 3 gotas); quando zera (ou se estiver sem água), aguarda os 10s fixos e passa a consumir a Estamina.',
         duracaoAguaPorGotaSegundos: 3.5,
         duracaoEstaminaCheiaSegundos: 6.0,
         limiarCansacoPct: 30,
-        limiarExaustaoPct: 15,
+        limiarExaustaoPct: 0,
         niveisEstamina: [
             {
-                nivel: 'Nível 1 — Normal (>30%)',
-                regra: 'Corrida em velocidade normal. Ao parar de correr e apenas andar, o personagem descansa e recupera estamina andando.',
+                nivel: 'Corrida Livre & Normal (>30%)',
+                regra: '10s livres de corrida sem gastar nada. Andar ou ficar parado SEMPRE descansa e recarrega a estamina.',
             },
             {
-                nivel: 'Nível 2 — Cansado (15%–30%)',
-                regra: 'A corrida desacelera com animação de corrida cansada. Andar ainda conta como descanso e recupera estamina sem precisar parar.',
+                nivel: 'Cansado (1%–30%)',
+                regra: 'A corrida desacelera suavemente para avisar que o fôlego está acabando. Andar já recarrega a estamina.',
             },
             {
-                nivel: 'Nível 3 — Exausto (≤15% / 0%)',
-                regra: 'Andar continua drenando levemente e NÃO recupera estamina. É obrigatório parar totalmente para recarregar (delay de 3s e recuperação lenta).',
+                nivel: 'Recuperando Fôlego (Opção A — 0% → 100%)',
+                regra: 'Ao zerar, mesmo segurando correr o personagem anda normalmente e a barra vai recarregando andando (+22%/s) até 100%, quando destrava a corrida e zera os 10s livres. Parar 1,5s puxando o ar acelera fortemente a recarga (+44%/s parado / +34%/s andando).',
             },
         ],
-        efeitoCansaco: 'Entre 15% e 30%, a corrida desacelera e entra na animação cansada, mas andar já recupera estamina.',
-        efeitoExaustao: 'Em ≤15% (último nível), andar ainda consome e não recupera; em 0%, segurar correr faz andar pesado.',
-        recuperacaoRapidaDelaySegundos: 1.2,
-        recuperacaoExaustoDelaySegundos: 3.0,
-        aguaColetavelVisivel: 'Item visível no mapa (garrafinha azul com luz azul no chão). Com 3/3 cheias, passa direto.',
+        efeitoCansaco: 'Entre 1% e 30%, a corrida desacelera levemente, mas andar já recupera estamina.',
+        efeitoExaustao: 'Ao zerar (0%), entra em Recuperando Fôlego: continua andando e recarregando até 100% (ou 1,5s parado acelera a recarga).',
+        recuperacaoRapidaDelaySegundos: 0.8,
+        recuperacaoExaustoDelaySegundos: 1.5,
+        aguaColetavelVisivel: 'Garrafinha azul com luz azul no chão. Gole de Fôlego: além de +1 gota (até 3), restaura 100% da estamina na hora e tira do estado ofegante!',
     },
 
     poderes: {

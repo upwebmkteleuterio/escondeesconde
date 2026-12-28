@@ -174,16 +174,14 @@ export function criarCerebroBot({
             }
         }
 
-        // Regra oficial dos 6s fixos + 3 níveis de descanso andando
-        const nivel3Exausto = estado.estamina <= 15;
-        if (estado.correndo && movendo) {
+        // Regra oficial dos 10s fixos + Modo Aventura (Opção A: andar sempre descansa!)
+        if (estado.correndo && movendo && estado.estamina > 0) {
             estado.tempoParado = 0;
             estado.tempoCorridaLivre += dt;
-            if (estado.tempoCorridaLivre > 6.0) {
+            if (estado.tempoCorridaLivre > 10.0) {
                 if (estado.aguaGotas > 0) {
                     const antes = estado.aguaGotas;
                     estado.aguaGotas = Math.max(0, estado.aguaGotas - dt / 3.5);
-                    // Ao zerar a água, reinicia os 6s fixos antes de começar a gastar a estamina
                     if (antes > 0 && estado.aguaGotas === 0) {
                         estado.tempoCorridaLivre = 0;
                     }
@@ -192,21 +190,13 @@ export function criarCerebroBot({
                 }
             }
         } else {
-            estado.tempoCorridaLivre = Math.max(0, estado.tempoCorridaLivre - dt * 1.5);
+            estado.tempoCorridaLivre = Math.max(0, estado.tempoCorridaLivre - dt * 2.0);
             if (!movendo) {
                 estado.tempoParado += dt;
-                const delay = nivel3Exausto ? 3.0 : 1.2;
-                if (estado.tempoParado >= delay) {
-                    estado.estamina = Math.min(100, estado.estamina + (nivel3Exausto ? 15 : 26) * dt);
-                }
+                estado.estamina = Math.min(100, estado.estamina + 42 * dt);
             } else {
-                // Andando: Níveis 1 e 2 descansam andando; Nível 3 drena leve e não recupera!
                 estado.tempoParado = 0;
-                if (nivel3Exausto) {
-                    estado.estamina = Math.max(0, estado.estamina - 4.5 * dt);
-                } else {
-                    estado.estamina = Math.min(100, estado.estamina + 16 * dt);
-                }
+                estado.estamina = Math.min(100, estado.estamina + 24 * dt);
             }
         }
     }

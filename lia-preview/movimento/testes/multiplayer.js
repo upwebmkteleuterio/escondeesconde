@@ -48,8 +48,9 @@ const perfisBots = [
 // Distâncias calibradas para celular (~1,5 quadra = ~24-27m)
 const DISTANCIA_SOMBRA_INICIO_FADE = 18;
 const DISTANCIA_SOMBRA_FIM_FADE = 27;
-const DISTANCIA_MAXIMA_VISIVEL = 62;
-const RAIO_BOT_COLISAO = 0.52;
+const DISTANCIA_MAXIMA_VISIVEL = 78;
+const RAIO_BOT_COLISAO = 0.54;
+const RAIO_SEPARACAO_PERSONAGEM = 0.84;
 
 // Teste 2D rápido (segmento vs AABB) para detectar se um prédio bloqueia a linha de visão.
 function segmentoInterceptaCaixa(ax, az, bx, bz, b) {
@@ -90,10 +91,51 @@ function estaOcluido(ax, az, bx, bz, obstaculos) {
     if (!obstaculos || !obstaculos.length) return false;
     for (let i = 0; i < obstaculos.length; i++) {
         const b = obstaculos[i];
-        if (b.height < 1.6) continue;
+        // APENAS prédios reais ocultam personagens (árvores, postes, bancos e cercas NUNCA fazem o bot sumir!)
+        if (!b || b.height < 3.0 || b.w < 4.0 || b.d < 4.0) continue;
         if (segmentoInterceptaCaixa(ax, az, bx, bz, b)) return true;
     }
     return false;
+}
+
+function pontoBloqueado(x, z, obstaculos, margem = RAIO_BOT_COLISAO + 0.14) {
+    if (!obstaculos || !obstaculos.length) return false;
+    for (let i = 0; i < obstaculos.length; i++) {
+        const b = obstaculos[i];
+        if (!b || b.height < 0.45) continue;
+        if (Math.abs(x - b.x) < b.w * 0.5 + margem && Math.abs(z - b.z) < b.d * 0.5 + margem) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Sensor frontal (2 antenas + sonda central) para contornar árvores, bancos, postes e quinas
+ * ANTES de bater neles — evita que bots fiquem presos em árvores!
+ */
+function desviarObstaculosFrente(x, z, vx, vz, obstaculos, ladoPreferido = 1) {
+    const vel = Math.hypot(vx, vz);
+    if (vel < 0.08 || !obstaculos || !obstaculos.length) return { vx, vz, desviou: false };
+    const dirX = vx / vel;
+    const dirZ = vz / vel;
+
+    const frenteCurta = pontoBloqueado(x + dirX * 1.15, z + dirZ * 1.15, obstaculos);
+    const frenteMedia = pontoBloqueado(x + dirX * 2.15, z + dirZ * 2.15, obstaculos);
+    if (!frenteCurta && !frenteMedia) return { vx, vz, desviou: false };
+
+    const angulos = [0.65 * ladoPreferido, -0.65 * ladoPreferido, 1.18 * ladoPreferido, -1.18 * ladoPreferido, 1.57 * ladoPreferido, -1.57 * ladoPreferido];
+    for (let i = 0; i < angulos.length; i++) {
+        const c = Math.cos(angulos[i]);
+        const s = Math.sin(angulos[i]);
+        const nx = dirX * c - dirZ * s;
+        const nz = dirX * s + dirZ * c;
+        if (!pontoBloqueado(x + nx * 1.25, z + nz * 1.25, obstaculos) && !pontoBloqueado(x + nx * 2.1, z + nz * 2.1, obstaculos)) {
+            return { vx: nx * vel, vz: nz * vel, desviou: true };
+        }
+    }
+    // Fallback lateral
+    return { vx: -dirZ * ladoPreferido * vel, vz: dirX * ladoPreferido * vel, desviou: true };
 }
 
 function resolverColisaoBot(x, z, obstaculos) {
@@ -103,7 +145,7 @@ function resolverColisaoBot(x, z, obstaculos) {
 
     for (let i = 0; i < obstaculos.length; i++) {
         const b = obstaculos[i];
-        if (!b || b.height < 1.0) continue;
+        if (!b || b.height < 0.45) continue;
         const hw = b.w * 0.5 + RAIO_BOT_COLISAO;
         const hd = b.d * 0.5 + RAIO_BOT_COLISAO;
         const dx = rx - b.x;
@@ -393,11 +435,60 @@ export function criarTesteMultiplayer(
                     torreSalvePos,
                 });
 
-                const prox = resolverColisaoBot(
-                    bot.root.position.x + acao.vx * dt,
-                    bot.root.position.z + acao.vz * dt,
+                const desvio = desviarObstaculosFrente(
+                    bot.root.position.x,
+                    bot.root.position.z,
+                    acao.vx,
+                    acao.vz,
+                    obstaculos,
+                    bot.ladoDesvio || (bot.id === 'bot-2' ? -1 : 1)
+                );
+
+                // Anti-travamento: se tentar andar e quase não sair do lugar por 0.55s, inverte lado de desvio e contorna!
+                const xAntes = bot.root.position.x;
+                const zAntes = bot.root.position.z;
+                let prox = resolverColisaoBot(
+                    xAntes + desvio.vx * dt,
+                    zAntes + desvio.vz * dt,
                     obstaculos
                 );
+
+                // Separação suave entre personagens (bots não entram dentro de outros bots nem dentro de você!)
+                for (let j = 0; j < bots.length; j++) {
+                    const outro = bots[j];
+                    if (outro === bot || !outro.root || !outro.root.isEnabled()) continue;
+                    const sdx = prox.x - outro.root.position.x;
+                    const sdz = prox.z - outro.root.position.z;
+                    const sdist = Math.hypot(sdx, sdz);
+                    if (sdist > 0.001 && sdist < RAIO_SEPARACAO_PERSONAGEM) {
+                        const empurrao = (RAIO_SEPARACAO_PERSONAGEM - sdist) * 0.55;
+                        prox.x += (sdx / sdist) * empurrao;
+                        prox.z += (sdz / sdist) * empurrao;
+                    }
+                }
+                if (referencia) {
+                    const pdx = prox.x - referencia.x;
+                    const pdz = prox.z - referencia.z;
+                    const pdist = Math.hypot(pdx, pdz);
+                    if (pdist > 0.001 && pdist < RAIO_SEPARACAO_PERSONAGEM) {
+                        const empurrao = (RAIO_SEPARACAO_PERSONAGEM - pdist) * 0.7;
+                        prox.x += (pdx / pdist) * empurrao;
+                        prox.z += (pdz / pdist) * empurrao;
+                    }
+                }
+                prox = resolverColisaoBot(prox.x, prox.z, obstaculos);
+
+                const deslocReal = Math.hypot(prox.x - xAntes, prox.z - zAntes);
+                if (acao.velocidade > 0.4 && deslocReal < acao.velocidade * dt * 0.25) {
+                    bot.tempoTravado = (bot.tempoTravado || 0) + dt;
+                    if (bot.tempoTravado > 0.55) {
+                        bot.tempoTravado = 0;
+                        bot.ladoDesvio = -(bot.ladoDesvio || 1);
+                    }
+                } else {
+                    bot.tempoTravado = 0;
+                }
+
                 const y = chao.guide(prox.x, prox.z);
                 bot.root.position.set(prox.x, y, prox.z);
                 if (bot.sombraDisco) bot.sombraDisco.position.set(prox.x, y + 0.025, prox.z);
@@ -415,7 +506,10 @@ export function criarTesteMultiplayer(
                     }
                 }
 
-                const diffAng = anguloMaisCurto(bot.heading, acao.headingAlvo);
+                const headingMov = desvio.desviou && Math.hypot(desvio.vx, desvio.vz) > 0.1
+                    ? Math.atan2(desvio.vx, desvio.vz)
+                    : acao.headingAlvo;
+                const diffAng = anguloMaisCurto(bot.heading, headingMov);
                 bot.heading += diffAng * Math.min(1, dt * 8.5);
                 bot.root.rotation.y = bot.heading;
 
