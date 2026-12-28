@@ -47,7 +47,10 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
         queryKey: ['servers'],
         queryFn: () => serversService.getAll(),
     });
-    const servidorAtual = servidores[0];
+    const servidorIdParam = searchParams.get('servidor');
+    const servidorAtual =
+        (servidorIdParam ? servidores.find(s => s.id === servidorIdParam) : null) ??
+        servidores[0];
 
     const { data: membros = [] } = useQuery({
         queryKey: ['server-members', servidorAtual?.id],
@@ -131,7 +134,10 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
 
     function iniciarPartida() {
         const papel = sortearPapelJusto();
-        navigate(`/cidade?partida=1&papel=${papel}`, { replace: true });
+        const srvId = servidorAtual?.id ?? 'srv-familia';
+        navigate(`/cidade?partida=1&papel=${papel}&servidor=${encodeURIComponent(srvId)}`, {
+            replace: true,
+        });
     }
 
     return (
@@ -178,8 +184,8 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
             <header className="absolute left-5 top-5 z-20 flex items-start gap-3 sm:left-8 sm:top-7">
                 <button
                     type="button"
-                    aria-label="Voltar para a tela inicial"
-                    onClick={() => navigate('/', { replace: true })}
+                    aria-label="Voltar para seleção de redes"
+                    onClick={() => navigate('/servidores', { replace: true })}
                     className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-full text-xl text-white/90 transition hover:bg-white/10"
                 >
                     ←

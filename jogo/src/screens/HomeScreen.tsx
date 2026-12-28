@@ -24,7 +24,7 @@ export default function HomeScreen() {
     }
 
     function aoClicarJogar() {
-        navigate('/lobby', { replace: true });
+        navigate('/servidores', { replace: true });
     }
 
     return (
@@ -78,7 +78,7 @@ export default function HomeScreen() {
 
                     <button
                         type="button"
-                        onClick={() => navigate('/lobby?painel=servidores')}
+                        onClick={() => navigate('/servidores', { replace: true })}
                         className="hf-pill"
                     >
                         Servidores

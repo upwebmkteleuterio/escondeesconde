@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import EndMatchModals from '@/components/EndMatchModals';
+import { matchesService, type RegistroPartida } from '@/services/matchesService';
 
 type ModoPlayground = 'playground' | 'cidade' | 'zoo';
 
@@ -20,19 +22,26 @@ const subtitulos: Record<ModoPlayground, string> = {
 };
 
 export default function Playground({ modo = 'playground' }: PlaygroundProps) {
+    const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const params = new URLSearchParams();
     if (modo !== 'playground') params.set('modo', modo);
 
     const partida = searchParams.get('partida');
     const papel = searchParams.get('papel');
+    const servidorId = searchParams.get('servidor') || 'srv-familia';
     if (partida === '1') params.set('partida', '1');
     if (papel === 'cacador' || papel === 'fugitivo') params.set('papel', papel);
+    if (servidorId) params.set('servidor', servidorId);
 
     const qs = params.toString();
     const src = qs ? `/movimento/camera.html?${qs}` : '/movimento/camera.html';
     const [reconstruirId, setReconstruirId] = useState(0);
     const [semRede, setSemRede] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+    const [fimPartida, setFimPartida] = useState<{
+        atual: RegistroPartida;
+        sessao: RegistroPartida[];
+    } | null>(null);
     const chave = `${modo}-${qs}-${reconstruirId}`;
 
     // Começa SEMPRE coberto pelo loading imediato (zero flash azul / zero controles antes da cena 3D pronta)
@@ -53,6 +62,7 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
     useEffect(() => {
         setPronto(false);
         setOcultarOverlay(false);
+        setFimPartida(null);
 
         let timerRemover: number | undefined;
         const liberar = () => {
@@ -66,6 +76,10 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
             } else if (event.data?.tipo === 'hidefall:contexto_perdido') {
                 // Recuperação automática se o Android derrubar a GPU ao apagar a tela
                 setReconstruirId(id => id + 1);
+            } else if (event.data?.tipo === 'hidefall:fim_partida' && event.data?.resultado) {
+                const atual = event.data.resultado as RegistroPartida;
+                const sessao = matchesService.registrarPartida(atual);
+                setFimPartida({ atual, sessao });
             }
         };
 
@@ -98,6 +112,17 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
                 >
                     📶 Conexão instável — reconectando sem sair da partida…
                 </div>
+            )}
+
+            {fimPartida && (
+                <EndMatchModals
+                    partidaAtual={fimPartida.atual}
+                    partidasSessao={fimPartida.sessao}
+                    onJogarNovamente={() =>
+                        navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true })
+                    }
+                    onSairDaSala={() => navigate('/', { replace: true })}
+                />
             )}
 
             {!ocultarOverlay && (

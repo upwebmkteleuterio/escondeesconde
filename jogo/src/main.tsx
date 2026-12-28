@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Menu from '@/components/Menu';
 import AvisoHorizontal from '@/components/AvisoHorizontal';
 import HomeScreen from '@/screens/HomeScreen';
+import ServersScreen from '@/screens/ServersScreen';
 import LobbyScreen from '@/screens/LobbyScreen';
 import { inicializarPwa } from '@/hooks/usePwaInstall';
 import { useUiStore } from '@/store/useUiStore';
@@ -139,6 +140,7 @@ function App() {
                     >
                         <Routes>
                             <Route path="/" element={<HomeScreen />} />
+                            <Route path="/servidores" element={<ServersScreen />} />
                             <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />
                             <Route path="/regras" element={<RulesBlueprintScreen />} />
                             <Route
@@ -178,7 +180,10 @@ const sessaoJaAtiva = (() => {
     }
 })();
 const hashAtual = window.location.hash || '#/';
-const ehRotaDeSessao = hashAtual.startsWith('#/lobby') || hashAtual.startsWith('#/cidade');
+const ehRotaDeSessao =
+    hashAtual.startsWith('#/servidores') ||
+    hashAtual.startsWith('#/lobby') ||
+    hashAtual.startsWith('#/cidade');
 if ((navegacao?.type === 'reload' && hashAtual !== '#/') || (!sessaoJaAtiva && ehRotaDeSessao)) {
     window.history.replaceState(window.history.state, '', '#/');
 }

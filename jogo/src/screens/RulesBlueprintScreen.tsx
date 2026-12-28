@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GAME_RULES } from '@/game/rules/gameRules';
 
-type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'juiz' | 'ranking' | 'supabase';
+type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'bots' | 'juiz' | 'ranking' | 'supabase';
 
 const ABAS: { id: AbaRegras; label: string }[] = [
     { id: 'vida', label: 'Vida & Captura' },
     { id: 'estamina', label: 'Estamina & Água' },
     { id: 'poderes', label: 'Poderes (3)' },
+    { id: 'bots', label: 'IA dos Bots' },
     { id: 'juiz', label: 'Juiz Onisciente' },
     { id: 'ranking', label: 'Ranking & Fim' },
     { id: 'supabase', label: 'Blueprint Supabase' },
@@ -190,6 +191,55 @@ export default function RulesBlueprintScreen() {
                                     </ul>
                                 </article>
                             ))}
+                        </div>
+                    </section>
+                )}
+
+                {/* ABA: IA DOS BOTS */}
+                {aba === 'bots' && (
+                    <section className="space-y-4">
+                        <div className="rounded-3xl border border-emerald-300/30 bg-emerald-400/10 p-5 text-sm text-emerald-100">
+                            <p className="font-bold text-emerald-200">🤖 Fair Play (Zero Trapaça) &amp; Arquitetura</p>
+                            <p className="mt-1 text-slate-100">{GAME_RULES.inteligenciaBots.arquitetura}</p>
+                            <p className="mt-1.5 text-xs text-emerald-200/95">
+                                <strong>Zero Trapaça:</strong> {GAME_RULES.inteligenciaBots.fairPlayZeroTrapaca}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-200">
+                                <strong>Tempo de Reação Humano:</strong> {GAME_RULES.inteligenciaBots.tempoReacaoHumano}
+                            </p>
+                        </div>
+
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <article className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                                <h2 className="mb-3 text-base font-bold text-sky-300">🗺️ Mapa Mental &amp; Custo × Benefício</h2>
+                                <p className="mb-3 text-xs text-slate-200">{GAME_RULES.inteligenciaBots.mapaMental}</p>
+                                <ul className="space-y-2 text-xs text-slate-200">
+                                    {GAME_RULES.inteligenciaBots.custoBeneficio.map((item, idx) => (
+                                        <li key={idx}>• {item}</li>
+                                    ))}
+                                </ul>
+                            </article>
+
+                            <article className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                                <h2 className="mb-3 text-base font-bold text-amber-300">💓 Vetor Emocional &amp; Personalidades</h2>
+                                <ul className="mb-4 space-y-2 text-xs text-slate-200">
+                                    {GAME_RULES.inteligenciaBots.vetorEmocional.map(e => (
+                                        <li key={e.nome}>
+                                            <strong className="text-amber-200">{e.nome}:</strong> {e.efeito}
+                                        </li>
+                                    ))}
+                                </ul>
+                                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                    3 Personalidades Únicas
+                                </h3>
+                                <ul className="space-y-1.5 text-xs text-slate-200">
+                                    {GAME_RULES.inteligenciaBots.personalidades.map(p => (
+                                        <li key={p.nome}>
+                                            <strong className="text-white">{p.nome}:</strong> {p.detalhes}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </article>
                         </div>
                     </section>
                 )}

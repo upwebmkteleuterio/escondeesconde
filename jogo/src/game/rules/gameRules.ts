@@ -155,6 +155,37 @@ export const GAME_RULES = {
         ],
     },
 
+    inteligenciaBots: {
+        arquitetura: 'Utility AI (Custo × Benefício) + Mapa Mental (Heatmap de 25 cruzamentos reais) + Vetor Emocional, rodando a ~3 Hz (leve para celular).',
+        fairPlayZeroTrapaca: 'O bot NÃO lê a posição do jogador através de paredes nem quando invisível. Enxerga apenas no cone frontal (110°), até 44m (2 quadras) normal ou 22m (1 quadra) com Visão Raio-X ligada.',
+        tempoReacaoHumano: '0,25s a 0,36s antes de reagir a um novo avistamento (simula reflexo humano real).',
+        mapaMental: 'Cada esquina da cidade guarda calor (0.0 acabou de visitar -> 1.0 faz tempo sem passar). O Caçador varre áreas quentes sem girar em círculos e investiga a Última Posição Conhecida (Last Known Position) quando perde alguém atrás de uma esquina.',
+        custoBeneficio: [
+            'Andar vs. Correr: respeita exatamente os 6s fixos de corrida livre e os 3 níveis de estamina (descansa andando nos níveis 1 e 2; para atrás de prédio se cair no nível 3 exausto).',
+            'Uso de Poderes: só gasta carga de Adrenalina, Raio-X ou Invisibilidade quando o ganho tático supera o custo da carga.',
+            'Cobertura Real & Torre do Salve: Fugitivos escolhem cruzamentos que colocam um prédio entre eles e o Caçador, ou arriscam a Torre quando a vida cai abaixo de 58%.',
+        ],
+        vetorEmocional: [
+            {
+                nome: 'Ansiedade / Pressão (stress)',
+                efeito: 'Sobe quando perde vida ou está perto de capturar — faz aceitar riscos maiores e usar poderes mais cedo.',
+            },
+            {
+                nome: 'Impaciência (impatience)',
+                efeito: 'Sobe quando o Caçador fica muito tempo sem avistar ninguém — acelera a busca e ativa Raio-X mais cedo.',
+            },
+            {
+                nome: 'Confiança / Ranking (confidence)',
+                efeito: 'Conectada ao desempenho na sessão: líder joga mais estratégico para manter o topo; quem está atrás arrisca mais.',
+            },
+        ],
+        personalidades: [
+            { nome: 'BRUNO · Ousado', detalhes: 'Reação rápida (0,25s), alta coragem de risco e uso mais agressivo de poderes.' },
+            { nome: 'MAYA · Estrategista', detalhes: 'Reação equilibrada (0,30s), maximiza cobertura de prédios e varredura inteligente do mapa.' },
+            { nome: 'LEO · Cauteloso', detalhes: 'Reação ponderada (0,36s), economiza água/estamina ao máximo e prioriza rotas seguras.' },
+        ],
+    },
+
     rankingEFimDePartida: {
         principioSeparacao: '2 Modais Sequenciais separados: nunca misturar Caçador e Fugitivos no mesmo modal, e nunca chamar o Caçador de "Vencedor".',
         transicaoEntreModais: 'Modal 1 (Fugitivos) aparece primeiro; ao avançar, entra o Modal 2 (Caçadores) com transição suave.',

@@ -1,18 +1,55 @@
 import { animacaoHumana } from '../personagens/animacao.js';
 import { personalizarLia, coresPadrao } from '../personagens/personalizacao.js';
+import { criarCerebroBot } from '../ia/cerebroBot.js';
 
-const patrulhas = [
-    { x: -.95, z: 2.6, raioX: .72, raioZ: 2.3, fase: 2.3, cores: { Blusa: '#d56652', Calça: '#272a40' } },
-    { x: 0, z: 3.5, raioX: .75, raioZ: 2.6, fase: 1.8, cores: { Blusa: '#588149', Calça: '#eee2cc' } },
-    { x: .95, z: 4.1, raioX: .68, raioZ: 2.4, fase: .8, cores: { Blusa: '#edaf50', Calça: '#9a89ba' } },
+// 3 Bots com personalidades únicas e pontos de nascimento em ruas reais da Cidade (cruzamentos livres!)
+const perfisBots = [
+    {
+        id: 'bot-1',
+        nome: 'BRUNO',
+        personalidade: 'ousado',
+        spawnX: -25.5,
+        spawnZ: 22,
+        x: -.95,
+        z: 2.6,
+        raioX: .72,
+        raioZ: 2.3,
+        fase: 2.3,
+        cores: { Blusa: '#edaf50', Calça: '#29596b' },
+    },
+    {
+        id: 'bot-2',
+        nome: 'MAYA',
+        personalidade: 'estrategista',
+        spawnX: 25.5,
+        spawnZ: 0,
+        x: 0,
+        z: 3.5,
+        raioX: .75,
+        raioZ: 2.6,
+        fase: 1.8,
+        cores: { Blusa: '#e18baa', Calça: '#272a40' },
+    },
+    {
+        id: 'bot-3',
+        nome: 'LEO',
+        personalidade: 'cauteloso',
+        spawnX: 0,
+        spawnZ: -22,
+        x: .95,
+        z: 4.1,
+        raioX: .68,
+        raioZ: 2.4,
+        fase: .8,
+        cores: { Blusa: '#eee2cc', Calça: '#588149' },
+    },
 ];
 
 // Distâncias calibradas para celular (~1,5 quadra = ~24-27m)
 const DISTANCIA_SOMBRA_INICIO_FADE = 18;
 const DISTANCIA_SOMBRA_FIM_FADE = 27;
-const DISTANCIA_ANIM_MEDIA = 16;
-const DISTANCIA_CABELO_MEDIO = 10;
 const DISTANCIA_MAXIMA_VISIVEL = 62;
+const RAIO_BOT_COLISAO = 0.52;
 
 // Teste 2D rápido (segmento vs AABB) para detectar se um prédio bloqueia a linha de visão.
 function segmentoInterceptaCaixa(ax, az, bx, bz, b) {
@@ -59,6 +96,37 @@ function estaOcluido(ax, az, bx, bz, obstaculos) {
     return false;
 }
 
+function resolverColisaoBot(x, z, obstaculos) {
+    let rx = Math.max(-47, Math.min(47, x));
+    let rz = Math.max(-44, Math.min(44, z));
+    if (!obstaculos || !obstaculos.length) return { x: rx, z: rz };
+
+    for (let i = 0; i < obstaculos.length; i++) {
+        const b = obstaculos[i];
+        if (!b || b.height < 1.0) continue;
+        const hw = b.w * 0.5 + RAIO_BOT_COLISAO;
+        const hd = b.d * 0.5 + RAIO_BOT_COLISAO;
+        const dx = rx - b.x;
+        const dz = rz - b.z;
+        if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+            const penX = hw - Math.abs(dx);
+            const penZ = hd - Math.abs(dz);
+            if (penX < penZ) {
+                rx = b.x + (dx >= 0 ? hw : -hw);
+            } else {
+                rz = b.z + (dz >= 0 ? hd : -hd);
+            }
+        }
+    }
+    return { x: rx, z: rz };
+}
+
+function anguloMaisCurto(atual, alvo) {
+    let diff = ((alvo - atual + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    return diff;
+}
+
 // Cria 1 textura radial suave compartilhada para a sombra circular no chão (Blob Shadow)
 function criarTexturaSombraCircular(scene) {
     const tex = new BABYLON.DynamicTexture('botBlobShadowTex', { width: 64, height: 64 }, scene, false);
@@ -75,11 +143,23 @@ function criarTexturaSombraCircular(scene) {
     return tex;
 }
 
-export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras, obstaculos = [], escuridao = null) {
+export function criarTesteMultiplayer(
+    scene,
+    chao,
+    clipes,
+    coresJogador,
+    sombras,
+    obstaculos = [],
+    escuridao = null,
+    opcoes = {}
+) {
     let modelo;
     let carregando;
     let texSombraCircular = null;
     const bots = [];
+    const modoCidade = Boolean(opcoes.modoCidade ?? (obstaculos && obstaculos.length > 6));
+    let papelJogadorAtual = opcoes.papelJogador || 'fugitivo';
+    let motorPartidaRef = opcoes.motorPartida || null;
 
     const camForwardTemp = new BABYLON.Vector3();
 
@@ -99,6 +179,26 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
         return { disco, mat };
     }
 
+    function vincularMotorPartida(motor) {
+        motorPartidaRef = motor;
+        if (!motorPartidaRef) return;
+        for (const bot of bots) {
+            motorPartidaRef.registrarParticipante({
+                id: bot.id,
+                nome: bot.nome,
+                papel: bot.papel,
+                ehLocal: false,
+            });
+            motorPartidaRef.atualizarEstadoParticipante(bot.id, {
+                x: bot.root.position.x,
+                z: bot.root.position.z,
+                heading: bot.heading,
+                invisivel: false,
+                raioXAtivo: false,
+            });
+        }
+    }
+
     async function ativar() {
         if (!modelo) {
             carregando ??= BABYLON.SceneLoader.LoadAssetContainerAsync('personagens/', 'Lia.glb', scene)
@@ -107,22 +207,46 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
         }
         if (scene.isDisposed || bots.length) return;
         try {
-            patrulhas.forEach((rota, indice) => {
+            perfisBots.forEach((rota, indice) => {
                 const instancia = modelo.instantiateModelsToScene(undefined, false, { doNotInstantiate: true });
                 const root = new BABYLON.TransformNode('botTeste' + (indice + 1), scene);
                 for (const node of instancia.rootNodes) node.parent = root;
 
+                // Se o jogador é Fugitivo, o bot 0 (BRUNO) assume o papel de Caçador; se o jogador é Caçador, os 3 bots são Fugitivos
+                const papelBot = papelJogadorAtual === 'fugitivo' && indice === 0 ? 'cacador' : 'fugitivo';
+                const startX = modoCidade ? rota.spawnX : rota.x;
+                const startZ = modoCidade ? rota.spawnZ : rota.z;
+
                 const sombraCircular = criarDiscoSombra(indice + 1);
+                const cerebro = modoCidade
+                    ? criarCerebroBot({
+                          id: rota.id,
+                          nome: rota.nome,
+                          papel: papelBot,
+                          personalidade: rota.personalidade,
+                          confiancaInicial: indice === 0 ? 0.65 : indice === 1 ? 0.55 : 0.42,
+                          spawnX: startX,
+                          spawnZ: startZ,
+                      })
+                    : null;
+
                 const bot = {
+                    id: rota.id,
+                    nome: rota.nome,
+                    papel: papelBot,
+                    personalidade: rota.personalidade,
+                    cerebro,
                     instancia,
                     root,
                     rota,
                     materiais: [],
                     angulo: rota.fase,
+                    heading: 0,
                     tempo: 0,
                     acumAnim: 0,
                     acumEscuridao: 0,
                     visivel: true,
+                    invisivelProgresso: 0, // 0 = visível -> 1 = 100% invisível em 1.5s
                     sombraDisco: sombraCircular.disco,
                     sombraMat: sombraCircular.mat,
                     sombraAlphaAtual: 1,
@@ -131,8 +255,6 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
                 const malhas = root.getChildMeshes();
                 bot.malhas = malhas;
-                // Bots NÃO entram no ShadowGenerator 3D (corta 100% da passagem de sombra skinned na GPU!)
-                // Em vez disso, usam sombra circular leve no chão com fade suave por distância.
                 for (const malha of malhas) {
                     if (malha) malha.receiveShadows = false;
                 }
@@ -151,11 +273,34 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 const cores = { ...rota.cores };
                 if (cores.Blusa === coresJogador.Blusa && cores.Calça === coresJogador.Calça) cores.Calça = '#855840';
                 personalizarLia(malhas)(cores);
-                posicionar(bot);
+
+                if (modoCidade) {
+                    const y = chao.guide(startX, startZ);
+                    root.position.set(startX, y, startZ);
+                    if (sombraCircular.disco) sombraCircular.disco.position.set(startX, y + 0.025, startZ);
+                } else {
+                    posicionarElipse(bot);
+                }
+
                 bot.posar = animacaoHumana(instancia.skeletons[0], root, clipes, chao);
                 bot.atualizarEscuridao = escuridao?.criarControladorPersonagem(malhas, false) || null;
-                // Aplica 1 pose inicial imediata para não ficar em T-pose se iniciar oculto
                 bot.posar(0.016, 2.2, true, 0, null, false, 0, { ik: false, balanco: false, qualidadeBalanco: 'off' });
+
+                if (motorPartidaRef) {
+                    motorPartidaRef.registrarParticipante({
+                        id: bot.id,
+                        nome: bot.nome,
+                        papel: bot.papel,
+                        ehLocal: false,
+                    });
+                    motorPartidaRef.atualizarEstadoParticipante(bot.id, {
+                        x: root.position.x,
+                        z: root.position.z,
+                        heading: bot.heading,
+                        invisivel: false,
+                        raioXAtivo: false,
+                    });
+                }
             });
         } catch (erro) {
             desativar();
@@ -173,13 +318,14 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
         }
     }
 
-    function posicionar(bot) {
+    function posicionarElipse(bot) {
         const { root, rota, angulo, sombraDisco } = bot;
         const x = rota.x + Math.cos(angulo) * rota.raioX;
         const z = rota.z + Math.sin(angulo) * rota.raioZ;
         const y = chao.guide(x, z);
         root.position.set(x, y, z);
-        root.rotation.y = Math.atan2(-Math.sin(angulo) * rota.raioX, Math.cos(angulo) * rota.raioZ);
+        bot.heading = Math.atan2(-Math.sin(angulo) * rota.raioX, Math.cos(angulo) * rota.raioZ);
+        root.rotation.y = bot.heading;
         if (sombraDisco) {
             sombraDisco.position.set(x, y + 0.025, z);
         }
@@ -187,7 +333,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
     const detalhesBot = { ik: false, balanco: false, qualidadeBalanco: 'off' };
 
-    function atualizar(dt, referencia = null, ehNoite = false, camera = null, bolhaSecundaria = null) {
+    function atualizar(dt, referencia = null, ehNoite = false, camera = null, bolhaSecundaria = null, torreSalvePos = null) {
         const raioBolha = Math.max(6, bolhaSecundaria?.raio ?? DISTANCIA_SOMBRA_INICIO_FADE);
         const fadeBolha = Math.max(2, bolhaSecundaria?.fade ?? (DISTANCIA_SOMBRA_FIM_FADE - DISTANCIA_SOMBRA_INICIO_FADE));
         const raioFimFade = raioBolha + fadeBolha;
@@ -203,22 +349,110 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
             camFwdZ = camForwardTemp.z / len;
         }
 
+        const listaParticipantes = motorPartidaRef ? motorPartidaRef.obterTodos() : [];
+
         for (const bot of bots) {
             bot.tempo += dt;
-            // Deslocamento na rua sempre suave em todos os frames (evita "pulinhos")
-            const corrida = .5 + .5 * Math.tanh(4 * Math.sin(bot.tempo * .9 + bot.rota.fase));
-            const velocidade = 2.15 + 1.9 * corrida;
-            const tangente = Math.hypot(Math.sin(bot.angulo) * bot.rota.raioX, Math.cos(bot.angulo) * bot.rota.raioZ);
-            bot.angulo += dt * velocidade / tangente;
-            posicionar(bot);
+            const estadoMotor = motorPartidaRef?.obterParticipante?.(bot.id) || null;
+            const capturado = Boolean(estadoMotor?.capturado);
+
+            // Se o bot fugitivo foi capturado, fica oculto/espectador até o fim da rodada
+            if (capturado) {
+                if (bot.visivel) {
+                    bot.visivel = false;
+                    bot.root.setEnabled(false);
+                    if (bot.sombraDisco) bot.sombraDisco.setEnabled(false);
+                }
+                continue;
+            }
+
+            let velocidade = 2.2;
+            let corrida = 0;
+            let invisivelAtivo = false;
+            let raioXAtivo = false;
+
+            if (bot.cerebro) {
+                const eu = estadoMotor || {
+                    id: bot.id,
+                    x: bot.root.position.x,
+                    z: bot.root.position.z,
+                    heading: bot.heading,
+                    vida: 100,
+                    sendoVisto: false,
+                    capturado: false,
+                };
+                const acao = bot.cerebro.atualizar(dt, {
+                    eu,
+                    participantes: listaParticipantes,
+                    obstaculos,
+                    torreSalvePos,
+                });
+
+                const prox = resolverColisaoBot(
+                    bot.root.position.x + acao.vx * dt,
+                    bot.root.position.z + acao.vz * dt,
+                    obstaculos
+                );
+                const y = chao.guide(prox.x, prox.z);
+                bot.root.position.set(prox.x, y, prox.z);
+                if (bot.sombraDisco) bot.sombraDisco.position.set(prox.x, y + 0.025, prox.z);
+
+                // Se um bot Fugitivo encostar na Torre do Salve, teletransporta igual ao jogador!
+                if (bot.papel === 'fugitivo' && torreSalvePos && opcoes.onBotTocarTorre) {
+                    const dxT = prox.x - torreSalvePos.x;
+                    const dzT = prox.z - torreSalvePos.z;
+                    if (dxT * dxT + dzT * dzT < 2.25) {
+                        const dest = opcoes.onBotTocarTorre(bot);
+                        if (dest) {
+                            bot.root.position.set(dest.x, dest.y, dest.z);
+                            if (bot.sombraDisco) bot.sombraDisco.position.set(dest.x, dest.y + 0.025, dest.z);
+                        }
+                    }
+                }
+
+                const diffAng = anguloMaisCurto(bot.heading, acao.headingAlvo);
+                bot.heading += diffAng * Math.min(1, dt * 8.5);
+                bot.root.rotation.y = bot.heading;
+
+                velocidade = acao.velocidade;
+                corrida = acao.correndo ? 1 : 0;
+                invisivelAtivo = acao.invisivel;
+                raioXAtivo = acao.raioXAtivo;
+            } else {
+                // Fallback no modo Playground (sem ruas da Cidade)
+                corrida = .5 + .5 * Math.tanh(4 * Math.sin(bot.tempo * .9 + bot.rota.fase));
+                velocidade = 2.15 + 1.9 * corrida;
+                const tangente = Math.hypot(Math.sin(bot.angulo) * bot.rota.raioX, Math.cos(bot.angulo) * bot.rota.raioZ);
+                bot.angulo += dt * velocidade / tangente;
+                posicionarElipse(bot);
+            }
+
+            // Transição de invisibilidade remota (para o jogador, bot some 100% em 1.5s!)
+            const alvoInvis = invisivelAtivo ? 1 : 0;
+            if (Math.abs(bot.invisivelProgresso - alvoInvis) > 0.005) {
+                const dir = alvoInvis > bot.invisivelProgresso ? 1 : -1;
+                bot.invisivelProgresso = Math.max(0, Math.min(1, bot.invisivelProgresso + dir * (dt / 1.5)));
+                const alphaVis = Math.max(0, 1 - bot.invisivelProgresso);
+                for (let m = 0; m < bot.materiais.length; m++) {
+                    bot.materiais[m].alpha = alphaVis;
+                }
+            }
+
+            if (motorPartidaRef) {
+                motorPartidaRef.atualizarEstadoParticipante(bot.id, {
+                    x: bot.root.position.x,
+                    z: bot.root.position.z,
+                    heading: bot.heading,
+                    invisivel: bot.invisivelProgresso > 0.72,
+                    raioXAtivo,
+                });
+            }
 
             const bx = bot.root.position.x;
             const bz = bot.root.position.z;
             const dist = referencia ? Math.hypot(bx - referencia.x, bz - referencia.z) : 0;
 
-            // 1. Frustum + Occlusion Culling REAL:
-            // Se o bot estiver atrás da câmera, atrás de um prédio ou muito distante,
-            // desliga renderização E pausa o esqueleto (custo ~0 GPU e ~0 CPU!).
+            // 1. Frustum + Occlusion Culling REAL + Invisibilidade 100% remota
             let atrasDaCamera = false;
             if (camPos && dist > 2.4) {
                 const toX = bx - camPos.x;
@@ -231,7 +465,8 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
             const ocluido = referencia
                 ? (dist > DISTANCIA_MAXIMA_VISIVEL || (!ignorarOclusao && estaOcluido(referencia.x, referencia.z, bx, bz, obstaculos)))
                 : false;
-            const deveMostrar = !atrasDaCamera && !ocluido;
+            const completamenteInvisivel = bot.invisivelProgresso >= 0.98;
+            const deveMostrar = !atrasDaCamera && !ocluido && !completamenteInvisivel;
 
             if (bot.visivel !== deveMostrar) {
                 bot.visivel = deveMostrar;
@@ -243,14 +478,15 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
 
             if (!deveMostrar) continue;
 
-            // 2. Sombra circular suave com FADE gradual na borda da Bolha Secundária
+            // 2. Sombra circular suave com FADE gradual na borda da Bolha Secundária (some na invisibilidade!)
             if (bot.sombraDisco && bot.sombraMat) {
                 const fatorDistancia = dist <= raioBolha
                     ? 1
                     : dist >= raioFimFade
                       ? 0
                       : 1 - (dist - raioBolha) / fadeBolha;
-                const alvoAlpha = fatorDistancia * (ehNoite ? 0.45 : 0.92);
+                const fatorVisibilidade = Math.max(0, 1 - bot.invisivelProgresso * 1.6);
+                const alvoAlpha = fatorDistancia * fatorVisibilidade * (ehNoite ? 0.45 : 0.92);
                 bot.sombraAlphaAtual += (alvoAlpha - bot.sombraAlphaAtual) * Math.min(1, dt * 6.5);
                 const mostrarSombra = bot.sombraAlphaAtual > 0.02;
                 if (bot.sombraDisco.isEnabled() !== mostrarSombra) {
@@ -261,8 +497,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 }
             }
 
-            // 3. Tudo unificado no mesmo raio da Bolha Secundária:
-            // dentro -> 30 FPS + balanço de cabelo; fora -> 15 FPS + sem balanço de cabelo
+            // 3. Tudo unificado no mesmo raio da Bolha Secundária (30 FPS dentro / 15 FPS fora)
             const dentroDaBolha = dist <= raioBolha;
             const intervaloAnim = dentroDaBolha ? (1 / 30) : (1 / 15);
             bot.acumAnim += dt;
@@ -276,7 +511,7 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 bot.posar(dtAnim, velocidade, true, corrida, null, false, 0, detalhesBot);
             }
 
-            // 4. Escurecimento em becos atualizado a ~10 Hz (suficiente para transição suave)
+            // 4. Escurecimento em becos atualizado a ~10 Hz
             bot.acumEscuridao += dt;
             if (bot.acumEscuridao >= 0.1) {
                 bot.atualizarEscuridao?.(bot.acumEscuridao, bot.root.position, ehNoite);
@@ -293,5 +528,19 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
         }));
     }
 
-    return { ativar, desativar, atualizar, obterPosicoes };
+    function obterResumoIA() {
+        return bots.map(b => ({
+            id: b.id,
+            nome: b.nome,
+            papel: b.papel,
+            personalidade: b.personalidade,
+            modo: b.cerebro?.estado.modo ?? 'elipse',
+            estamina: Math.round(b.cerebro?.estado.estamina ?? 100),
+            agua: Number((b.cerebro?.estado.aguaGotas ?? 3).toFixed(1)),
+            poderAtivo: b.cerebro?.estado.poderAtivo ?? null,
+            emocao: b.cerebro?.estado.emocao ?? null,
+        }));
+    }
+
+    return { ativar, desativar, atualizar, obterPosicoes, obterResumoIA, vincularMotorPartida };
 }
