@@ -1007,57 +1007,136 @@ function matte(hex){
             const playerRoot = new BABYLON.TransformNode("playerRoot", scene);
             playerRoot.position.set(spawnX, floorHeight(spawnX, spawnZ), spawnZ);
 
-            // Torres de Energia 3D (teletransporte de nascimento & Torre do Salve)
+            // Garante que qualquer Torre (Salve ou teletransporte) nasça ESTRITAMENTE no asfalto da rua
+            // (nunca dentro de prédio, nunca na calçada, nunca na grama).
+            function estaNaRuaLimpa(x, z, folgaPredio = 2.6) {
+                if (limitesMundo?.tipo === 'retangulo') {
+                    if (Math.abs(x) > limitesMundo.meiaLargura - 3 || Math.abs(z) > limitesMundo.meiaProfundidade - 3) {
+                        return false;
+                    }
+                }
+                // Na Fase Cidade, o asfalto fica em y <= 0.02 (calçadas/quadras/grama ficam elevados em y >= 0.10)
+                if (floorHeight(x, z) > 0.02) return false;
+                if (floorHeight.surfaceType && floorHeight.surfaceType(x, z) === 'grama') return false;
+                for (let i = 0; i < buildingData.length; i++) {
+                    const b = buildingData[i];
+                    if (Math.abs(x - b.x) < b.w * 0.5 + folgaPredio && Math.abs(z - b.z) < b.d * 0.5 + folgaPredio) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            function encontrarPontoNaRua(xAlvo, zAlvo) {
+                if (estaNaRuaLimpa(xAlvo, zAlvo)) return { x: xAlvo, y: floorHeight(xAlvo, zAlvo), z: zAlvo };
+                for (let raio = 2; raio <= 36; raio += 2) {
+                    for (let i = 0; i < 16; i++) {
+                        const ang = (i / 16) * Math.PI * 2;
+                        const cx = xAlvo + Math.cos(ang) * raio;
+                        const cz = zAlvo + Math.sin(ang) * raio;
+                        if (estaNaRuaLimpa(cx, cz)) return { x: cx, y: floorHeight(cx, cz), z: cz };
+                    }
+                }
+                return { x: spawnX, y: floorHeight(spawnX, spawnZ), z: spawnZ };
+            }
+
+            // Torres de Energia 3D (teletransporte de nascimento do jogador + bots & Torre do Salve)
             const paramsUrl = new URLSearchParams(window.location.search);
             const emPartida = paramsUrl.get('partida') === '1';
             const papelParam = paramsUrl.get('papel') === 'cacador' ? 'cacador' : 'fugitivo';
             const torreSpawn = criarTorreEnergia(scene, { tipo: papelParam, altura: 28, raioBase: 1.55 });
             const torreSalve = criarTorreEnergia(scene, { tipo: 'salve', altura: 26, raioBase: 1.45 });
+            const torresBots = [
+                criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
+                criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
+                criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
+            ];
 
             if (modoCena === 'cidade') {
-                // Torre do Salve dourada posicionada na esquina da avenida para visualização/teste ao vivo
-                const tx = spawnX - 11.5;
-                const tz = spawnZ + 18;
+                // Torre do Salve dourada posicionada estritamente na rua à frente/esquerda para ficar bem distinta
+                const pontoSalve = encontrarPontoNaRua(-18, spawnZ + 22);
                 torreSalve.ativar({
                     tipo: 'salve',
-                    posicao: { x: tx, y: floorHeight(tx, tz), z: tz },
+                    posicao: pontoSalve,
                     duracaoSegundos: 0,
                 });
             }
 
+            let telaCarregando = null;
             if (emPartida) {
+                telaCarregando = document.createElement('div');
+                telaCarregando.setAttribute('role', 'status');
+                telaCarregando.style.cssText = [
+                    'position:fixed', 'inset:0', 'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center',
+                    'gap:10px', 'z-index:60', 'background:#0b1021', 'color:#f8fafc', 'transition:opacity 0.45s ease'
+                ].join(';');
+                telaCarregando.innerHTML = `
+                    <div style="font-family:Georgia,serif;font-size:28px;font-weight:900;letter-spacing:0.14em;color:#fff;">HIDEFALL</div>
+                    <div style="font-size:13px;letter-spacing:0.16em;text-transform:uppercase;color:#fde68a;">Preparando a cidade…</div>
+                `;
+                document.body.appendChild(telaCarregando);
+            }
+
+            let entradaDisparada = false;
+            function iniciarSequenciaEntradaPartida() {
+                if (entradaDisparada || !emPartida) return;
+                entradaDisparada = true;
+
+                // 1. Remove o véu de carregamento com a cena 3D já visível na tela
+                if (telaCarregando) {
+                    telaCarregando.style.opacity = '0';
+                    setTimeout(() => telaCarregando?.remove(), 500);
+                }
+
+                // 2. Acende a torre de teletransporte em cima do jogador (dura 5.5s para dar tempo de ver bem!)
                 torreSpawn.ativar({
                     tipo: papelParam,
-                    posicao: { x: spawnX, y: floorHeight(spawnX, spawnZ), z: spawnZ },
-                    duracaoSegundos: 4.2,
+                    posicao: { x: playerRoot.position.x, y: playerRoot.position.y, z: playerRoot.position.z },
+                    duracaoSegundos: 5.5,
                 });
 
-                const banner = document.createElement('div');
-                const ehCacador = papelParam === 'cacador';
-                banner.setAttribute('role', 'status');
-                banner.style.cssText = [
-                    'position:fixed', 'inset:0', 'display:flex', 'align-items:center', 'justify-content:center',
-                    'pointer-events:none', 'z-index:50', 'transition:opacity 0.7s ease',
-                    'background:radial-gradient(circle at center, rgba(8,12,24,0.42) 0%, rgba(8,12,24,0.0) 68%)'
-                ].join(';');
-                const corDestaque = ehCacador ? '#ff6b35' : '#38bdf8';
-                const sombraDestaque = ehCacador ? 'rgba(255,90,31,0.65)' : 'rgba(56,189,248,0.65)';
-                banner.innerHTML = `
-                    <div style="text-align:center;padding:24px 36px;border-radius:999px;background:rgba(12,18,34,0.68);backdrop-filter:blur(12px);border:1.5px solid ${corDestaque};box-shadow:0 0 42px ${sombraDestaque};max-width:90vw;">
-                        <div style="font-size:12px;letter-spacing:0.28em;text-transform:uppercase;color:${corDestaque};font-weight:700;margin-bottom:6px;">
-                            ${ehCacador ? 'TELETRANSPORTE DE CAÇA' : 'TELETRANSPORTE DE FUGA'}
+                // 3. Acende as torres dos outros 3 jogadores/bots nascendo pela cidade ao fundo
+                const posicoesBots = multiplayerTeste?.obterPosicoes?.() || [];
+                const indiceBotCacador = papelParam === 'fugitivo' ? 0 : -1;
+                posicoesBots.slice(0, torresBots.length).forEach((pos, idx) => {
+                    const tipoBot = idx === indiceBotCacador ? 'cacador' : 'fugitivo';
+                    torresBots[idx].ativar({
+                        tipo: tipoBot,
+                        posicao: { x: pos.x, y: pos.y, z: pos.z },
+                        duracaoSegundos: 5.5,
+                    });
+                });
+
+                // 4. Após 0.7s vendo o feixe de energia em cena, exibe o aviso cinematográfico de papel
+                setTimeout(() => {
+                    const banner = document.createElement('div');
+                    const ehCacador = papelParam === 'cacador';
+                    banner.setAttribute('role', 'status');
+                    banner.style.cssText = [
+                        'position:fixed', 'inset:0', 'display:flex', 'align-items:center', 'justify-content:center',
+                        'pointer-events:none', 'z-index:50', 'opacity:0', 'transition:opacity 0.55s ease',
+                        'background:radial-gradient(circle at center, rgba(8,12,24,0.36) 0%, rgba(8,12,24,0.0) 66%)'
+                    ].join(';');
+                    const corDestaque = ehCacador ? '#ff6b35' : '#38bdf8';
+                    const sombraDestaque = ehCacador ? 'rgba(255,90,31,0.65)' : 'rgba(56,189,248,0.65)';
+                    banner.innerHTML = `
+                        <div style="text-align:center;padding:22px 34px;border-radius:999px;background:rgba(12,18,34,0.72);backdrop-filter:blur(12px);border:1.5px solid ${corDestaque};box-shadow:0 0 42px ${sombraDestaque};max-width:90vw;">
+                            <div style="font-size:12px;letter-spacing:0.28em;text-transform:uppercase;color:${corDestaque};font-weight:700;margin-bottom:6px;">
+                                ${ehCacador ? 'TELETRANSPORTE DE CAÇA' : 'TELETRANSPORTE DE FUGA'}
+                            </div>
+                            <div style="font-size:clamp(22px,5vw,38px);font-weight:900;letter-spacing:0.08em;color:#fff;text-shadow:0 0 24px ${sombraDestaque};">
+                                ${ehCacador ? 'VOCÊ É O CAÇADOR' : 'VOCÊ É FUGITIVO'}
+                            </div>
+                            <div style="font-size:13px;color:rgba(241,245,249,0.9);margin-top:6px;">
+                                ${ehCacador ? 'Encontre e toque nos fugitivos antes que alcancem a Torre do Salve.' : 'Esconda-se pela cidade e use a Torre Dourada para escapar se for visto.'}
+                            </div>
                         </div>
-                        <div style="font-size:clamp(24px,5vw,40px);font-weight:900;letter-spacing:0.08em;color:#fff;text-shadow:0 0 24px ${sombraDestaque};">
-                            ${ehCacador ? 'VOCÊ É O CAÇADOR' : 'VOCÊ É FUGITIVO'}
-                        </div>
-                        <div style="font-size:14px;color:rgba(241,245,249,0.88);margin-top:6px;">
-                            ${ehCacador ? 'Encontre e toque nos fugitivos antes que alcancem a Torre do Salve.' : 'Esconda-se pela cidade e use a Torre Dourada para escapar se for visto.'}
-                        </div>
-                    </div>
-                `;
-                document.body.appendChild(banner);
-                setTimeout(() => { banner.style.opacity = '0'; }, 3400);
-                setTimeout(() => { banner.remove(); }, 4200);
+                    `;
+                    document.body.appendChild(banner);
+                    requestAnimationFrame(() => { banner.style.opacity = '1'; });
+                    setTimeout(() => { banner.style.opacity = '0'; }, 3400);
+                    setTimeout(() => { banner.remove(); }, 4100);
+                }, 700);
             }
 
             const playerVisual = new BABYLON.TransformNode("playerVisual", scene);
@@ -1113,6 +1192,16 @@ function matte(hex){
                     toggleBotsBtn.disabled = false;
                 }
             });
+
+            if (emPartida && modoCena === 'cidade') {
+                try {
+                    await multiplayerTeste.ativar();
+                    toggleBotsBtn.setAttribute("aria-pressed", "true");
+                    toggleBotsBtn.textContent = "Bots: 3";
+                } catch (erro) {
+                    console.error(erro);
+                }
+            }
 
             // 3.5 CRIAÇÃO DO NPC BUSCADOR (ESCONDE-ESCONDE) + CONE DE VISÃO COM RAYCAST
             // O cone de visão é dividido em feixes que batem nas paredes dos prédios,
@@ -2497,25 +2586,23 @@ function matte(hex){
                 atmosfera.atualizar(dt, playerRoot.position, ehNoite, estadoVento);
                 torreSpawn.atualizar(dt);
                 torreSalve.atualizar(dt);
+                for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dt);
                 if (modoCena === 'cidade' && torreSalve.estaAtiva()) {
                     const dxT = playerRoot.position.x - torreSalve.root.position.x;
                     const dzT = playerRoot.position.z - torreSalve.root.position.z;
                     if (dxT * dxT + dzT * dzT < 2.25) {
-                        // Teletransporta o jogador para um ponto distante seguro com efeito de Torre Dourada
+                        // Teletransporta o jogador para um ponto distante ESTRITAMENTE na rua
                         const ang = Math.random() * Math.PI * 2;
-                        const destX = Math.max(-42, Math.min(42, spawnX + Math.cos(ang) * 24));
-                        const destZ = Math.max(-42, Math.min(42, spawnZ + Math.sin(ang) * 24));
-                        const destY = floorHeight(destX, destZ);
-                        playerRoot.position.set(destX, destY, destZ);
+                        const dest = encontrarPontoNaRua(spawnX + Math.cos(ang) * 26, spawnZ + Math.sin(ang) * 26);
+                        playerRoot.position.set(dest.x, dest.y, dest.z);
                         torreSpawn.ativar({
                             tipo: 'salve',
-                            posicao: { x: destX, y: destY, z: destZ },
-                            duracaoSegundos: 2.8,
+                            posicao: dest,
+                            duracaoSegundos: 3.2,
                         });
-                        // Reposiciona a Torre do Salve em outra esquina
-                        const nx = destX > 0 ? -12 : 12;
-                        const nz = destZ > 0 ? -16 : 16;
-                        torreSalve.posicionar(nx, floorHeight(nx, nz), nz);
+                        // Reposiciona a Torre do Salve em outra rua limpa
+                        const prox = encontrarPontoNaRua(dest.x > 0 ? -18 : 18, dest.z > 0 ? -18 : 18);
+                        torreSalve.posicionar(prox.x, prox.y, prox.z);
                     }
                 }
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
@@ -3764,9 +3851,14 @@ function matte(hex){
             // Loop de Renderização e FPS
             const fpsBadge = document.getElementById("fpsBadge");
             let ultimaLeituraFps = -Infinity;
+            let framesRenderizados = 0;
             engine.runRenderLoop(() => {
                 atualizarPosProcesso();
                 scene.render();
+                if (emPartida && !entradaDisparada) {
+                    framesRenderizados++;
+                    if (framesRenderizados >= 4) iniciarSequenciaEntradaPartida();
+                }
                 const agora = performance.now();
                 if (agora - ultimaLeituraFps >= 500 && engine.getFps() > 0) {
                     const texto = Math.round(engine.getFps()) + " FPS";

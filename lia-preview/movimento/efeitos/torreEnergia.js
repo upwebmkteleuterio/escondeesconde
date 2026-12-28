@@ -61,13 +61,14 @@ function pintarTexturaColuna(tex, tema) {
         ctx.fillRect(W * xRel - wPx * 0.5, 0, wPx, H);
     }
 
-    // 3. Máscara vertical: base muito forte (y=H) dissolvendo suavemente conforme sobe até o topo (y=0)
+    // 3. Máscara vertical: suaviza a base (0 -> 0.95) para nunca formar linha reta no chão, e dissolve suavemente até o topo
     ctx.globalCompositeOperation = 'destination-in';
     const gradY = ctx.createLinearGradient(0, H, 0, 0);
-    gradY.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-    gradY.addColorStop(0.14, 'rgba(255,255,255,0.92)');
-    gradY.addColorStop(0.4, 'rgba(255,255,255,0.52)');
-    gradY.addColorStop(0.72, 'rgba(255,255,255,0.16)');
+    gradY.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+    gradY.addColorStop(0.06, 'rgba(255,255,255,0.92)');
+    gradY.addColorStop(0.22, 'rgba(255,255,255,0.72)');
+    gradY.addColorStop(0.52, 'rgba(255,255,255,0.32)');
+    gradY.addColorStop(0.82, 'rgba(255,255,255,0.10)');
     gradY.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     ctx.fillStyle = gradY;
     ctx.fillRect(0, 0, W, H);
@@ -151,11 +152,11 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
 
     // 1. Feixe principal em billboard Y (DOUBLESIDE, sempre voltado para a câmera -> laterais suaves)
     const planoFeixe = BABYLON.MeshBuilder.CreatePlane(`torreFeixe_${uid}`, {
-        width: raioBase * 3.8,
+        width: raioBase * 2.5,
         height: altura,
         sideOrientation: BABYLON.Mesh.DOUBLESIDE,
     }, scene);
-    planoFeixe.position.y = altura * 0.5;
+    planoFeixe.position.y = altura * 0.5 - 0.15;
     planoFeixe.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
     planoFeixe.material = matColuna;
     planoFeixe.isPickable = false;
@@ -163,11 +164,11 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
 
     // 2. Halo lateral mais largo e suave por fora
     const planoHalo = BABYLON.MeshBuilder.CreatePlane(`torreHalo_${uid}`, {
-        width: raioBase * 6.8,
-        height: altura * 0.94,
+        width: raioBase * 4.2,
+        height: altura * 0.92,
         sideOrientation: BABYLON.Mesh.DOUBLESIDE,
     }, scene);
-    planoHalo.position.y = altura * 0.47;
+    planoHalo.position.y = altura * 0.46 - 0.15;
     planoHalo.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
     planoHalo.material = matHalo;
     planoHalo.isPickable = false;
@@ -175,8 +176,8 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
 
     // 3. Disco + anéis luminosos fortes no chão
     const discoChao = BABYLON.MeshBuilder.CreateGround(`torreChao_${uid}`, {
-        width: raioBase * 4.4,
-        height: raioBase * 4.4,
+        width: raioBase * 4.2,
+        height: raioBase * 4.2,
     }, scene);
     discoChao.position.y = 0.04;
     discoChao.material = matChao;
@@ -220,9 +221,9 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
 
     function aplicarIntensidade(alpha) {
         const a = Math.max(0, Math.min(1, alpha));
-        matColuna.alpha = a * 0.92;
-        matHalo.alpha = a * 0.42;
-        matChao.alpha = a * 0.98;
+        matColuna.alpha = a * 0.62;
+        matHalo.alpha = a * 0.24;
+        matChao.alpha = a * 0.92;
     }
 
     return {

@@ -155,5 +155,13 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
         }
     }
 
-    return { ativar, desativar, atualizar };
+    function obterPosicoes() {
+        return bots.map(b => ({
+            x: b.root.position.x,
+            y: b.root.position.y,
+            z: b.root.position.z,
+        }));
+    }
+
+    return { ativar, desativar, atualizar, obterPosicoes };
 }
