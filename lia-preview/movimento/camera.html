@@ -1162,35 +1162,43 @@ function matte(hex){
                     });
                 });
 
-                // 4. Após 0.7s vendo o feixe de energia em cena, exibe o aviso cinematográfico de papel
+                // 4. Após 0.7s vendo o feixe de energia em cena, exibe a faixa minimalista aprovada no topo-centro
                 setTimeout(() => {
                     const banner = document.createElement('div');
                     const ehCacador = papelParam === 'cacador';
+                    const corDestaque = ehCacador ? '#f59e0b' : '#38bdf8';
+                    const linhaCor = ehCacador ? 'rgba(245,158,11,0.75)' : 'rgba(56,189,248,0.8)';
                     banner.setAttribute('role', 'status');
                     banner.style.cssText = [
-                        'position:fixed', 'inset:0', 'display:flex', 'align-items:center', 'justify-content:center',
-                        'pointer-events:none', 'z-index:50', 'opacity:0', 'transition:opacity 0.55s ease',
-                        'background:radial-gradient(circle at center, rgba(8,12,24,0.36) 0%, rgba(8,12,24,0.0) 66%)'
+                        'position:fixed', 'top:max(50px, calc(env(safe-area-inset-top) + 42px))',
+                        'left:50%', 'transform:translateX(-50%) translateY(-6px)',
+                        'pointer-events:none', 'z-index:50', 'opacity:0',
+                        'transition:opacity 0.35s ease, transform 0.35s ease',
+                        'max-width:92vw', 'padding:7px 26px',
+                        'background:linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.86) 18%, rgba(10,16,32,0.86) 82%, rgba(10,16,32,0) 100%)',
+                        `border-top:1.5px solid ${linhaCor}`,
+                        `border-bottom:1.5px solid ${linhaCor}`,
+                        'font-family:Inter,system-ui,sans-serif',
+                        'text-align:center', 'white-space:nowrap',
                     ].join(';');
-                    const corDestaque = ehCacador ? '#ff6b35' : '#38bdf8';
-                    const sombraDestaque = ehCacador ? 'rgba(255,90,31,0.65)' : 'rgba(56,189,248,0.65)';
                     banner.innerHTML = `
-                        <div style="text-align:center;padding:22px 34px;border-radius:999px;background:rgba(12,18,34,0.72);backdrop-filter:blur(12px);border:1.5px solid ${corDestaque};box-shadow:0 0 42px ${sombraDestaque};max-width:90vw;">
-                            <div style="font-size:12px;letter-spacing:0.28em;text-transform:uppercase;color:${corDestaque};font-weight:700;margin-bottom:6px;">
-                                ${ehCacador ? 'TELETRANSPORTE DE CAÇA' : 'TELETRANSPORTE DE FUGA'}
-                            </div>
-                            <div style="font-size:clamp(22px,5vw,38px);font-weight:900;letter-spacing:0.08em;color:#fff;text-shadow:0 0 24px ${sombraDestaque};">
-                                ${ehCacador ? 'VOCÊ É O CAÇADOR' : 'VOCÊ É FUGITIVO'}
-                            </div>
-                            <div style="font-size:13px;color:rgba(241,245,249,0.9);margin-top:6px;">
-                                ${ehCacador ? 'Encontre e toque nos fugitivos antes que alcancem a Torre do Salve.' : 'Esconda-se pela cidade e use a Torre Dourada para escapar se for visto.'}
-                            </div>
-                        </div>
+                        <span style="font-size:clamp(12px,2.2vw,16px);font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${corDestaque};">
+                            ${ehCacador ? 'CAÇADOR' : 'FUGITIVO'}
+                        </span>
+                        <span style="font-size:clamp(11px,2vw,15px);font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#f8fafc;">
+                            &nbsp;—&nbsp;${ehCacador ? 'ENCONTRE OS FUGITIVOS' : 'ESCONDA-SE DO CAÇADOR'}
+                        </span>
                     `;
                     document.body.appendChild(banner);
-                    requestAnimationFrame(() => { banner.style.opacity = '1'; });
-                    setTimeout(() => { banner.style.opacity = '0'; }, 3400);
-                    setTimeout(() => { banner.remove(); }, 4100);
+                    requestAnimationFrame(() => {
+                        banner.style.opacity = '1';
+                        banner.style.transform = 'translateX(-50%) translateY(0)';
+                    });
+                    setTimeout(() => {
+                        banner.style.opacity = '0';
+                        banner.style.transform = 'translateX(-50%) translateY(-6px)';
+                    }, 3400);
+                    setTimeout(() => { banner.remove(); }, 3900);
                 }, 700);
             }
 

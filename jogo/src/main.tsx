@@ -7,6 +7,7 @@ import AvisoHorizontal from '@/components/AvisoHorizontal';
 import HomeScreen from '@/screens/HomeScreen';
 import ServersScreen from '@/screens/ServersScreen';
 import LobbyScreen from '@/screens/LobbyScreen';
+import ResultScreen from '@/screens/ResultScreen';
 import { inicializarPwa } from '@/hooks/usePwaInstall';
 import { useUiStore } from '@/store/useUiStore';
 import type { CoresPersonagem } from '@/types';
@@ -155,6 +156,7 @@ function App() {
                                 }
                             />
                             <Route path="/cidade" element={<Playground modo="cidade" />} />
+                            <Route path="/resultado" element={<ResultScreen />} />
                             <Route path="/playground" element={<Playground modo="playground" />} />
                             <Route path="/zoo" element={<Playground modo="zoo" />} />
                             <Route path="*" element={<Navigate to="/" replace />} />
@@ -183,7 +185,8 @@ const hashAtual = window.location.hash || '#/';
 const ehRotaDeSessao =
     hashAtual.startsWith('#/servidores') ||
     hashAtual.startsWith('#/lobby') ||
-    hashAtual.startsWith('#/cidade');
+    hashAtual.startsWith('#/cidade') ||
+    hashAtual.startsWith('#/resultado');
 if ((navegacao?.type === 'reload' && hashAtual !== '#/') || (!sessaoJaAtiva && ehRotaDeSessao)) {
     window.history.replaceState(window.history.state, '', '#/');
 }

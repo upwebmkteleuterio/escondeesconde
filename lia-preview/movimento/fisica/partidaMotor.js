@@ -121,7 +121,8 @@ export function criarMotorPartida({
     let iniciadaEmMs = Date.now();
     let tempoDecorrido = 0;
 
-    // Overlay leve de vinheta + toast + aviso de 10s de Limbo ao ser capturado
+    // Overlay minimalista aprovado (vinheta + pílula compacta de Limbo com barra de progresso + crachá de papel)
+    const ehCacadorLocal = papelJogador === 'cacador';
     const hudRoot = document.createElement('div');
     hudRoot.id = 'hfPartidaOverlay';
     hudRoot.innerHTML = `
@@ -145,69 +146,111 @@ export function criarMotorPartida({
             }
             #hfVisionVignette.limbo {
                 opacity: 1;
-                box-shadow: inset 0 0 120px 36px rgba(15, 23, 42, 0.78);
+                box-shadow: inset 0 0 110px 30px rgba(10, 16, 32, 0.72);
             }
             @keyframes hfPulseDanger {
                 0%, 100% { box-shadow: inset 0 0 75px 18px rgba(239, 68, 68, 0.48); }
                 50% { box-shadow: inset 0 0 115px 30px rgba(239, 68, 68, 0.78); }
             }
+            /* Crachá discreto fixo indicando quem você é (FUGITIVO ou CAÇADOR), abaixo das 3 gotas d'água */
+            #hfRoleBadge {
+                position: fixed;
+                top: max(98px, calc(env(safe-area-inset-top) + 92px));
+                left: max(14px, env(safe-area-inset-left));
+                z-index: 25;
+                pointer-events: none;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 3px 11px;
+                border-radius: 9999px;
+                background: rgba(10, 16, 32, 0.82);
+                border: 1px solid ${ehCacadorLocal ? 'rgba(245, 158, 11, 0.65)' : 'rgba(56, 189, 248, 0.65)'};
+                color: ${ehCacadorLocal ? '#fde68a' : '#bae6fd'};
+                font-family: 'Inter', system-ui, sans-serif;
+                font-size: 10px;
+                font-weight: 800;
+                letter-spacing: 0.14em;
+                text-transform: uppercase;
+            }
+            #hfRoleDot {
+                width: 6px;
+                height: 6px;
+                border-radius: 9999px;
+                background: ${ehCacadorLocal ? '#f59e0b' : '#38bdf8'};
+                box-shadow: 0 0 8px ${ehCacadorLocal ? 'rgba(245, 158, 11, 0.9)' : 'rgba(56, 189, 248, 0.9)'};
+            }
+            /* Pílula compacta aprovada: CAPTURADO · RENASCENDO EM Xs + barra fina embaixo */
             #hfLimboBanner {
                 position: fixed;
-                top: 50%;
+                bottom: max(20px, env(safe-area-inset-bottom));
                 left: 50%;
-                transform: translate(-50%, -50%) scale(0.94);
+                transform: translateX(-50%) translateY(8px);
                 z-index: 48;
                 pointer-events: none;
                 opacity: 0;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                gap: 6px;
-                padding: 18px 28px;
-                border-radius: 24px;
-                background: rgba(9, 14, 28, 0.88);
-                border: 1.5px solid rgba(248, 113, 113, 0.72);
-                box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+                gap: 5px;
+                padding: 8px 20px 7px;
+                border-radius: 9999px;
+                background: rgba(10, 15, 30, 0.90);
+                border: 1px solid rgba(244, 63, 94, 0.65);
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
                 font-family: 'Inter', system-ui, sans-serif;
-                text-align: center;
-                transition: opacity 240ms ease, transform 240ms ease;
+                white-space: nowrap;
+                transition: opacity 220ms ease, transform 220ms ease;
             }
             #hfLimboBanner.visivel {
                 opacity: 1;
-                transform: translate(-50%, -50%) scale(1);
+                transform: translateX(-50%) translateY(0);
             }
-            #hfLimboTitle {
-                font-size: 18px;
+            #hfLimboLine {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                font-size: 12px;
                 font-weight: 900;
-                letter-spacing: 0.12em;
+                letter-spacing: 0.1em;
                 text-transform: uppercase;
-                color: #fca5a5;
             }
-            #hfLimboSub {
-                font-size: 13px;
-                font-weight: 700;
-                color: #e2e8f0;
-                font-variant-numeric: tabular-nums;
+            #hfLimboTitle { color: #fb7185; }
+            #hfLimboSub { color: #f8fafc; font-variant-numeric: tabular-nums; }
+            #hfLimboTime { color: #fbbf24; }
+            #hfLimboTrack {
+                width: 170px;
+                height: 2.5px;
+                border-radius: 9999px;
+                background: rgba(255, 255, 255, 0.12);
+                overflow: hidden;
+            }
+            #hfLimboProgress {
+                height: 100%;
+                width: 100%;
+                border-radius: 9999px;
+                background: linear-gradient(90deg, #f43f5e 0%, #fbbf24 100%);
+                transition: width 120ms linear;
             }
             #hfMatchToast {
                 position: fixed;
-                top: 98px;
+                top: max(50px, calc(env(safe-area-inset-top) + 42px));
                 left: 50%;
-                transform: translateX(-50%) translateY(-8px);
+                transform: translateX(-50%) translateY(-6px);
                 z-index: 46;
                 pointer-events: none;
                 opacity: 0;
-                padding: 8px 18px;
+                padding: 5px 16px;
                 border-radius: 9999px;
-                background: rgba(10, 15, 30, 0.90);
-                border: 1.5px solid rgba(251, 191, 36, 0.65);
-                color: #fff;
+                background: rgba(10, 15, 30, 0.88);
+                border: 1px solid rgba(251, 191, 36, 0.55);
+                color: #f8fafc;
                 font-family: 'Inter', system-ui, sans-serif;
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 800;
-                letter-spacing: 0.08em;
+                letter-spacing: 0.1em;
                 text-transform: uppercase;
-                transition: opacity 260ms ease, transform 260ms ease;
+                transition: opacity 220ms ease, transform 220ms ease;
                 white-space: nowrap;
             }
             #hfMatchToast.visivel {
@@ -217,7 +260,7 @@ export function criarMotorPartida({
             #hfMatchCounterPill {
                 position: fixed;
                 top: max(12px, env(safe-area-inset-top));
-                left: calc(50% + 92px);
+                left: calc(50% + 90px);
                 z-index: 26;
                 display: inline-flex;
                 align-items: center;
@@ -228,34 +271,44 @@ export function criarMotorPartida({
                 border: 1px solid rgba(255, 255, 255, 0.16);
                 color: #e2e8f0;
                 font-family: 'Inter', system-ui, sans-serif;
-                font-size: 11px;
+                font-size: 10px;
                 font-weight: 800;
-                letter-spacing: 0.06em;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
                 pointer-events: none;
             }
             @media (max-width: 640px) {
                 #hfMatchCounterPill {
-                    top: max(46px, calc(env(safe-area-inset-top) + 34px));
+                    top: max(44px, calc(env(safe-area-inset-top) + 34px));
                     left: 50%;
                     transform: translateX(-50%);
-                    font-size: 10px;
-                    padding: 3px 10px;
+                    font-size: 9px;
+                    padding: 3px 9px;
                 }
             }
         </style>
         <div id="hfVisionVignette" aria-hidden="true"></div>
+        <div id="hfRoleBadge" aria-label="Seu papel na partida">
+            <span id="hfRoleDot" aria-hidden="true"></span>
+            <span>${ehCacadorLocal ? 'CAÇADOR' : 'FUGITIVO'}</span>
+        </div>
         <div id="hfLimboBanner" role="alert" aria-live="assertive">
-            <span id="hfLimboTitle">⚡ VOCÊ FOI CAPTURADO!</span>
-            <span id="hfLimboSub">Renascendo longe do Caçador em 10s…</span>
+            <div id="hfLimboLine">
+                <span id="hfLimboTitle">CAPTURADO</span>
+                <span style="color:rgba(255,255,255,0.4);">·</span>
+                <span id="hfLimboSub">RENASCENDO EM <span id="hfLimboTime">10s</span></span>
+            </div>
+            <div id="hfLimboTrack"><div id="hfLimboProgress"></div></div>
         </div>
         <div id="hfMatchToast" aria-live="polite"></div>
-        <div id="hfMatchCounterPill" aria-label="Status dos fugitivos">🏃 3/3 livres</div>
+        <div id="hfMatchCounterPill" aria-label="Status dos fugitivos">3/3 LIVRES</div>
     `;
     document.body.appendChild(hudRoot);
 
     const vignetteEl = hudRoot.querySelector('#hfVisionVignette');
     const limboBannerEl = hudRoot.querySelector('#hfLimboBanner');
-    const limboSubEl = hudRoot.querySelector('#hfLimboSub');
+    const limboTimeEl = hudRoot.querySelector('#hfLimboTime');
+    const limboProgressEl = hudRoot.querySelector('#hfLimboProgress');
     const toastEl = hudRoot.querySelector('#hfMatchToast');
     const counterEl = hudRoot.querySelector('#hfMatchCounterPill');
     const lifeBarEl =
@@ -335,8 +388,9 @@ export function criarMotorPartida({
         fug.tempoLimbo = REGRAS_VISAO_CAPTURA.tempoLimboSegundos;
         fug.capturasSofridas += 1;
         if (cacador) cacador.capturasFeitas += 1;
-        const motivo = porToque ? 'por toque direto!' : 'sob visão do Caçador!';
-        mostrarToast(`💨 ${fug.nome} foi capturado ${motivo}`, 'rgba(248, 113, 113, 0.85)');
+        if (!fug.ehLocal) {
+            mostrarToast(`${fug.nome} FOI CAPTURADO`, 'rgba(244, 63, 94, 0.72)');
+        }
         onJogadorCapturado?.(fug, cacador, porToque);
     }
 
@@ -413,7 +467,7 @@ export function criarMotorPartida({
                     vivosCount++;
                     onJogadorRenascer?.(fug, cacador);
                     if (fug.ehLocal) {
-                        mostrarToast('⚡ Você renasceu longe do Caçador!', 'rgba(56, 189, 248, 0.85)');
+                        mostrarToast('VOCÊ RENASCEU LONGE DO CAÇADOR', 'rgba(56, 189, 248, 0.75)');
                     }
                 }
                 continue;
@@ -461,7 +515,7 @@ export function criarMotorPartida({
             cacador.hunterSpottingSeconds += dt;
         }
 
-        // Atualiza HUD do jogador local (barra de vida + vinheta + banner de 10s no Limbo)
+        // Atualiza HUD do jogador local (barra de vida + vinheta + pílula compacta de 10s no Limbo)
         const local = participantes.get('voce');
         if (local) {
             if (local.papel === 'fugitivo') {
@@ -475,8 +529,10 @@ export function criarMotorPartida({
                     const seg = Math.max(1, Math.ceil(local.tempoLimbo));
                     if (seg !== ultimoSegLimbo) {
                         ultimoSegLimbo = seg;
-                        limboSubEl.textContent = `Renascendo longe do Caçador em ${seg}s…`;
+                        limboTimeEl.textContent = `${seg}s`;
                     }
+                    const pctLimbo = Math.max(0, Math.min(100, (local.tempoLimbo / REGRAS_VISAO_CAPTURA.tempoLimboSegundos) * 100));
+                    limboProgressEl.style.width = `${pctLimbo.toFixed(1)}%`;
                 } else {
                     ultimoSegLimbo = -1;
                 }
@@ -490,8 +546,8 @@ export function criarMotorPartida({
         const totalCapturas = cacador.capturasFeitas;
         const textoCounter =
             totalCapturas > 0
-                ? `🏃 ${vivosCount}/${fugitivos.length} · ⚡ ${totalCapturas} cap.`
-                : `🏃 ${vivosCount}/${fugitivos.length} livres`;
+                ? `${vivosCount}/${fugitivos.length} LIVRES · ${totalCapturas} CAP.`
+                : `${vivosCount}/${fugitivos.length} LIVRES`;
         if (textoCounter !== ultimoTextoCounter) {
             ultimoTextoCounter = textoCounter;
             counterEl.textContent = textoCounter;

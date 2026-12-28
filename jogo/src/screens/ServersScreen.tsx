@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
 import { serversService } from '@/services/serversService';
 
 /**
- * Tela de Seleção & Criação de Redes (Salas) — HIDEFALL (Bloco 2C).
- * Fluxo profissional: Tela Inicial -> Selecionar Rede -> Lobby -> Partida.
- * 100% desacoplada via `serversService` (pronta para trocar localStorage pelo Supabase).
+ * Tela de Seleção & Criação de Redes — HIDEFALL.
+ * - Layout 16:9 compacto pensado para celular na horizontal (barra superior fina + cards lado a lado).
+ * - Botões ENTRAR padronizados no mesmo estilo dourado da Tela Inicial (sem duas cores diferentes).
+ * - Sem selos decorativos fora do banco, sem emojis, tag de código bem discreta.
  */
 export default function ServersScreen() {
     const navigate = useNavigate();
@@ -49,7 +51,7 @@ export default function ServersScreen() {
         e.preventDefault();
         const limpo = nomeNovaSala.trim();
         if (limpo.length < 2) {
-            setFeedback('Digite um nome com pelo menos 2 letras para a nova rede.');
+            setFeedback('Digite um nome com pelo menos 2 letras.');
             return;
         }
         setFeedback(null);
@@ -57,7 +59,7 @@ export default function ServersScreen() {
     }
 
     return (
-        <main className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#0b1021] text-white select-none">
+        <main className="fixed inset-0 flex h-dvh w-full flex-col overflow-hidden bg-[#0b1021] text-white select-none">
             <img
                 src="/app/img/hidefall-home-bg.webp"
                 alt=""
@@ -66,109 +68,96 @@ export default function ServersScreen() {
             />
             <FeixesAnimados variante="home" />
             <div
-                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#070b18]/75 via-[#090f22]/70 to-[#070b18]/92"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#070b18]/72 via-[#090f22]/65 to-[#070b18]/90"
                 aria-hidden="true"
             />
 
-            {/* Topo */}
-            <header className="relative z-10 mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-8 sm:pt-6">
-                <div className="flex items-center gap-3">
-                    <button
-                        type="button"
-                        aria-label="Voltar para a tela inicial"
-                        onClick={() => navigate('/', { replace: true })}
-                        className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-lg text-white transition hover:bg-white/20"
-                    >
-                        ←
-                    </button>
-                    <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-amber-300">
-                            HIDEFALL · Multijogador &amp; Bots
-                        </p>
-                        <h1 className="text-lg font-black tracking-wide text-white sm:text-2xl">
-                            Selecionar Rede
+            <div className="relative z-10 mx-auto flex h-full w-full max-w-5xl flex-col gap-3 px-4 py-3 sm:gap-4 sm:px-8 sm:py-5">
+                {/* Barra superior super fina (1 única linha sem sobreposição em 844x390) */}
+                <header className="flex shrink-0 flex-nowrap items-center justify-between gap-2.5 rounded-2xl border border-white/15 bg-[#0e162b]/84 px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.45)] sm:gap-4 sm:px-4 sm:py-2.5">
+                    <div className="flex shrink-0 items-center gap-2.5">
+                        <BotaoVoltar
+                            onClick={() => navigate('/', { replace: true })}
+                            ariaLabel="Voltar para a tela inicial"
+                        />
+                        <h1 className="whitespace-nowrap text-xs font-black uppercase tracking-[0.14em] text-white sm:text-base">
+                            SELECIONAR REDE
                         </h1>
                     </div>
-                </div>
 
-                <button
-                    type="button"
-                    onClick={() => {
-                        setFeedback(null);
-                        setModalCriar(true);
-                    }}
-                    className="hf-pill-gold !w-auto !px-4 !py-2 !text-xs sm:!px-5 sm:!py-2.5 sm:!text-sm"
-                >
-                    + Criar Rede
-                </button>
-            </header>
-
-            {/* Área rolável principal */}
-            <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 overflow-y-auto px-4 pb-6 sm:px-8">
-                {/* Busca rápida por código */}
-                <form
-                    onSubmit={aoBuscarPorCodigo}
-                    className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/15 bg-[#0e162b]/85 p-3"
-                >
-                    <input
-                        type="text"
-                        value={codigoBusca}
-                        onChange={e => setCodigoBusca(e.target.value)}
-                        placeholder="Digite o código da rede (ex.: FAM-2026)"
-                        className="min-w-[180px] flex-1 rounded-xl border border-white/15 bg-black/35 px-3.5 py-2 text-sm text-white placeholder-slate-400 outline-none focus:border-amber-300/70"
-                    />
-                    <button
-                        type="submit"
-                        className="rounded-xl border border-amber-300/60 bg-amber-400/20 px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-amber-100 transition hover:bg-amber-400/30 sm:text-sm"
+                    <form
+                        onSubmit={aoBuscarPorCodigo}
+                        className="flex min-w-0 flex-1 max-w-[290px] items-center gap-1.5 rounded-full border border-white/15 bg-black/40 px-2.5 py-1"
                     >
-                        Entrar por Código
+                        <input
+                            type="text"
+                            value={codigoBusca}
+                            onChange={e => setCodigoBusca(e.target.value)}
+                            placeholder="Código da rede"
+                            className="min-w-0 flex-1 bg-transparent px-1 text-[11px] text-white placeholder-slate-400 outline-none sm:text-xs"
+                        />
+                        <button
+                            type="submit"
+                            className="shrink-0 whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-100 transition hover:border-amber-300/60 hover:bg-amber-400/20 sm:text-xs"
+                        >
+                            Entrar
+                        </button>
+                    </form>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setFeedback(null);
+                            setModalCriar(true);
+                        }}
+                        className="shrink-0 whitespace-nowrap rounded-full border border-amber-200/80 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 px-4 py-1.5 text-[11px] font-black uppercase tracking-wider text-[#1a1205] shadow-[0_4px_16px_rgba(251,191,36,0.35)] transition hover:brightness-105 active:scale-95 sm:px-5 sm:py-2 sm:text-xs"
+                    >
+                        + Criar Rede
                     </button>
-                </form>
+                </header>
 
                 {feedback && (
                     <div
                         role="alert"
-                        className="rounded-2xl border border-rose-400/45 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200"
+                        className="shrink-0 rounded-xl border border-rose-400/45 bg-rose-500/15 px-3.5 py-1.5 text-center text-[11px] font-semibold text-rose-200"
                     >
                         {feedback}
                     </div>
                 )}
 
-                {/* Lista de Redes */}
-                <section aria-label="Redes disponíveis" className="grid gap-3 sm:grid-cols-2">
+                {/* Grade horizontal de redes (2 colunas — cabe limpa na tela sem rolagem!) */}
+                <section
+                    aria-label="Redes disponíveis"
+                    className="my-auto grid min-h-0 flex-1 grid-cols-2 content-center gap-3 overflow-y-auto py-1 sm:gap-5"
+                >
                     {isLoading ? (
-                        <div className="col-span-full rounded-3xl border border-white/10 bg-white/5 p-6 text-center text-sm text-slate-300">
+                        <div className="col-span-full rounded-2xl border border-white/10 bg-[#0e162b]/75 p-5 text-center text-xs text-slate-300">
                             Carregando redes…
                         </div>
                     ) : (
-                        servidores.map((srv, idx) => (
+                        servidores.map(srv => (
                             <article
                                 key={srv.id}
-                                className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-[#0e162b]/85 p-5 shadow-xl transition hover:border-amber-300/50"
+                                className="flex flex-col justify-between gap-3 rounded-2xl border border-white/15 bg-[#0e162b]/82 px-4 py-3.5 shadow-[0_12px_34px_rgba(0,0,0,0.45)] transition hover:border-amber-300/50 sm:gap-5 sm:px-6 sm:py-5"
                             >
-                                <div>
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
-                                            ● Online · Bots Prontos
-                                        </span>
-                                        <span className="font-mono text-xs font-bold tracking-wider text-amber-200">
-                                            #{srv.invite_code}
-                                        </span>
-                                    </div>
-                                    <h2 className="mt-2.5 text-base font-extrabold tracking-wide text-white sm:text-lg">
+                                <div className="min-w-0">
+                                    <h2 className="truncate text-sm font-black uppercase tracking-[0.06em] text-amber-200 sm:text-lg">
                                         {srv.name}
                                     </h2>
-                                    <p className="mt-1 text-xs text-slate-300">
-                                        {idx === 0
-                                            ? 'Sala principal com 3 bots humanizados (Bruno, Maya e Leo) prontos para jogar.'
-                                            : 'Rede privada pronta para reunir família, amigos ou testar com bots.'}
+                                    <p className="mt-0.5 font-mono text-[10px] tracking-wider text-slate-400 sm:text-[11px]">
+                                        #{srv.invite_code}
                                     </p>
                                 </div>
 
-                                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
-                                    <span className="text-xs font-semibold text-slate-300">
-                                        👥 4/4 no Lobby
+                                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 sm:pt-3.5">
+                                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-200 sm:text-sm">
+                                        <span
+                                            aria-hidden="true"
+                                            className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]"
+                                        />
+                                        <span>4/4</span>
                                     </span>
+
                                     <button
                                         type="button"
                                         onClick={() =>
@@ -176,9 +165,9 @@ export default function ServersScreen() {
                                                 replace: true,
                                             })
                                         }
-                                        className="rounded-full border border-amber-300/75 bg-amber-400/20 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-100 transition hover:bg-amber-400/35"
+                                        className="hf-pill-gold !w-auto !px-4 !py-1.5 !text-[11px] sm:!px-6 sm:!py-2 sm:!text-xs"
                                     >
-                                        Entrar no Lobby →
+                                        ENTRAR
                                     </button>
                                 </div>
                             </article>
@@ -187,7 +176,7 @@ export default function ServersScreen() {
                 </section>
             </div>
 
-            {/* Modal Criar Nova Rede */}
+            {/* Modal compacto Criar Nova Rede */}
             {modalCriar && (
                 <div
                     className="fixed inset-0 z-30 flex items-center justify-center bg-[#060a16]/80 p-4"
@@ -196,42 +185,41 @@ export default function ServersScreen() {
                     <form
                         onSubmit={aoCriarSala}
                         onClick={e => e.stopPropagation()}
-                        className="w-full max-w-sm rounded-3xl border border-amber-300/30 bg-[#10182b] p-6 shadow-2xl"
+                        className="w-full max-w-sm rounded-2xl border border-amber-300/35 bg-[#10182b] p-5 shadow-2xl"
                     >
-                        <div className="mb-4 flex items-center justify-between">
-                            <h2 className="text-lg font-extrabold text-white">Criar Nova Rede</h2>
+                        <div className="mb-3 flex items-center justify-between">
+                            <h2 className="text-sm font-black uppercase tracking-wider text-white">
+                                Criar Nova Rede
+                            </h2>
                             <button
                                 type="button"
                                 aria-label="Fechar"
                                 onClick={() => setModalCriar(false)}
-                                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm text-white hover:bg-white/20"
                             >
                                 ×
                             </button>
                         </div>
-                        <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-300">
-                            Nome da Rede
-                        </label>
                         <input
                             type="text"
                             autoFocus
                             value={nomeNovaSala}
                             onChange={e => setNomeNovaSala(e.target.value)}
-                            placeholder="Ex.: Turma do Sábado"
-                            className="mb-4 w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 outline-none focus:border-amber-300/70"
+                            placeholder="Nome da rede (ex.: Turma do Sábado)"
+                            className="mb-4 w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-amber-300/70 sm:text-sm"
                         />
                         <div className="flex justify-end gap-2">
                             <button
                                 type="button"
                                 onClick={() => setModalCriar(false)}
-                                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"
+                                className="hf-pill !w-auto !px-4 !py-1.5 !text-xs"
                             >
                                 Cancelar
                             </button>
                             <button
                                 type="submit"
                                 disabled={criarSalaMutation.isPending}
-                                className="rounded-full border border-amber-300/75 bg-amber-400/25 px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-amber-100 hover:bg-amber-400/40 disabled:opacity-50"
+                                className="hf-pill-gold !w-auto !px-5 !py-1.5 !text-xs disabled:opacity-50"
                             >
                                 {criarSalaMutation.isPending ? 'Criando…' : 'Criar e Entrar'}
                             </button>

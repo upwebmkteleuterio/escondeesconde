@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import EndMatchModals from '@/components/EndMatchModals';
+import { salvarResultadoTemporario } from '@/screens/ResultScreen';
 import { matchesService, type RegistroPartida } from '@/services/matchesService';
 
 type ModoPlayground = 'playground' | 'cidade' | 'zoo';
@@ -42,10 +42,6 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
     const src = qs ? `/movimento/camera.html?${qs}` : '/movimento/camera.html';
     const [reconstruirId, setReconstruirId] = useState(0);
     const [semRede, setSemRede] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
-    const [fimPartida, setFimPartida] = useState<{
-        atual: RegistroPartida;
-        sessao: RegistroPartida[];
-    } | null>(null);
     const chave = `${modo}-${qs}-${reconstruirId}`;
 
     // Barra de Carregamento Real por Marcos (0% -> 100%) + Barreira de Prontidão (player_loaded -> match_go)
@@ -72,7 +68,6 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
         setProntosSync(null);
         setPronto(false);
         setOcultarOverlay(false);
-        setFimPartida(null);
 
         let liberado = false;
         let timerRemover: number | undefined;
@@ -108,7 +103,6 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
                 if (liberado) return;
                 setProgressoPct(100);
                 if (partida === '1') {
-                    // Protocolo Ready Barrier: no modo com bots, 4/4 sincronizam imediatamente e disparam match_go!
                     setProntosSync({ prontos: 4, total: 4 });
                     setEtapaTexto('Todos prontos (4/4) · Iniciando partida…');
                     timerMatchGo = window.setTimeout(dispararMatchGo, 260);
@@ -118,14 +112,16 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
             } else if (msg.tipo === 'hidefall:contexto_perdido') {
                 setReconstruirId(id => id + 1);
             } else if (msg.tipo === 'hidefall:fim_partida' && msg.resultado) {
+                // Encerra o motor 3D de verdade desmontando a rota da Cidade e abrindo a Tela Dedicada #/resultado!
                 const atual = msg.resultado as RegistroPartida;
                 const sessao = matchesService.registrarPartida(atual);
-                setFimPartida({ atual, sessao });
+                const payload = { atual, sessao, servidorId };
+                salvarResultadoTemporario(payload);
+                navigate('/resultado', { replace: true, state: payload });
             }
         };
 
         window.addEventListener('message', aoReceberMensagem);
-        // Timeout oficial de segurança da Barreira de Prontidão (15s)
         const fallback = window.setTimeout(dispararMatchGo, READY_BARRIER_TIMEOUT_MS);
 
         return () => {
@@ -134,7 +130,7 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
             if (timerRemover) window.clearTimeout(timerRemover);
             if (timerMatchGo) window.clearTimeout(timerMatchGo);
         };
-    }, [chave, modo, partida]);
+    }, [chave, modo, partida, navigate, servidorId]);
 
     return (
         <div className="relative h-full w-full overflow-hidden bg-[#0b1021]">
@@ -153,23 +149,8 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
                     aria-live="polite"
                     className="pointer-events-none fixed left-1/2 top-3 z-50 -translate-x-1/2 rounded-full border border-amber-300/60 bg-[#0b1021]/90 px-4 py-1.5 text-xs font-bold tracking-wide text-amber-200 shadow-[0_0_24px_rgba(251,191,36,0.35)] animate-pulse"
                 >
-                    📶 Conexão instável — reconectando sem sair da partida…
+                    Conexão instável — reconectando sem sair da partida…
                 </div>
-            )}
-
-            {fimPartida && (
-                <EndMatchModals
-                    partidaAtual={fimPartida.atual}
-                    partidasSessao={fimPartida.sessao}
-                    onNovaRodada={() =>
-                        navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true })
-                    }
-                    onNovaSequencia={() => {
-                        matchesService.iniciarNovaSessao(servidorId);
-                        navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true });
-                    }}
-                    onSairDaSala={() => navigate('/', { replace: true })}
-                />
             )}
 
             {!ocultarOverlay && (

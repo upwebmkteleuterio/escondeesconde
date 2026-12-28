@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
 import { montarCenaLobby, type ParticipanteLobby3D } from '@/game/lobbyScene';
 import { precarregarAssetsCidade } from '@/game/preloadCidade';
@@ -187,14 +188,11 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
 
             {/* Topo esquerdo: tipografia flutuante limpa (zero card de sistema) */}
             <header className="absolute left-5 top-5 z-20 flex items-start gap-3 sm:left-8 sm:top-7">
-                <button
-                    type="button"
-                    aria-label="Voltar para seleção de redes"
+                <BotaoVoltar
                     onClick={() => navigate('/servidores', { replace: true })}
-                    className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-full text-xl text-white/90 transition hover:bg-white/10"
-                >
-                    ←
-                </button>
+                    ariaLabel="Voltar para seleção de redes"
+                    className="mt-0.5"
+                />
                 <div>
                     <h1 className="text-lg font-extrabold uppercase tracking-[0.08em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.7)] sm:text-2xl">
                         {servidorAtual?.name ?? 'SALA DA FAMÍLIA'}

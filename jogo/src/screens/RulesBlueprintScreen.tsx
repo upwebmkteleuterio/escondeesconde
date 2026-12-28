@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import BotaoVoltar from '@/components/BotaoVoltar';
 import { GAME_RULES } from '@/game/rules/gameRules';
 
 type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'bots' | 'juiz' | 'ranking' | 'supabase';
@@ -23,14 +24,10 @@ export default function RulesBlueprintScreen() {
             <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
                 <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
                     <div className="flex items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => navigate('/')}
-                            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-lg hover:bg-white/15"
-                            aria-label="Voltar para o início"
-                        >
-                            ←
-                        </button>
+                        <BotaoVoltar
+                            onClick={() => navigate('/', { replace: true })}
+                            ariaLabel="Voltar para o início"
+                        />
                         <div>
                             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-amber-300">
                                 {GAME_RULES.meta.nomeJogo} · Blueprint v{GAME_RULES.meta.versaoBlueprint}
