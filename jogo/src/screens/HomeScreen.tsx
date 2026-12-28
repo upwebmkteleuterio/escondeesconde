@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FeixesAnimados from '@/components/FeixesAnimados';
-import { travarHorizontalETelaCheia, usePwaInstall } from '@/hooks/usePwaInstall';
+import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { useUiStore, type QualidadeGrafica } from '@/store/useUiStore';
 
 const OPCOES_QUALIDADE: { id: QualidadeGrafica; label: string }[] = [
@@ -23,13 +23,12 @@ export default function HomeScreen() {
         if (res === 'manual') setAjudaPwa(true);
     }
 
-    async function aoClicarJogar() {
-        await travarHorizontalETelaCheia();
+    function aoClicarJogar() {
         navigate('/lobby');
     }
 
     return (
-        <main className="relative flex h-dvh w-full items-center justify-center overflow-hidden bg-[#0b1021] text-white select-none">
+        <main className="fixed inset-0 flex h-full w-full items-center justify-center overflow-hidden bg-[#0b1021] text-white select-none">
             <img
                 src="/app/img/hidefall-home-bg.webp"
                 alt=""

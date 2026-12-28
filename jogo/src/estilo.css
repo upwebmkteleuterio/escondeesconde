@@ -7,13 +7,13 @@
     --color-surface-light: #f6f3eb;
 }
 
-:root { color: #233941; background: #f6f3eb; font: 16px system-ui, sans-serif; }
+:root { color: #233941; background: #0b1021; font: 16px system-ui, sans-serif; }
 * { box-sizing: border-box; }
-body { margin: 0; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; cursor: pointer; }
 button:focus-visible, a:focus-visible { outline: 2px solid #367384; outline-offset: 4px; }
-#root { height: 100dvh; display: flex; flex-direction: column; }
+#root { height: 100%; overflow: hidden; display: flex; flex-direction: column; }
 .barra { flex: none; position: relative; z-index: 2; padding: 7px 14px; background: #f6f3eb; border-bottom: 1px solid #23394120; }
 .botao-menu { padding: 6px 11px; border-radius: 8px; background: transparent; border: 1px solid #23394148; color: inherit; }
 .botao-menu [aria-hidden] { display: inline-block; width: 1.15em; }

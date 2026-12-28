@@ -1075,7 +1075,7 @@ function matte(hex){
             }
 
             let telaCarregando = null;
-            if (emPartida) {
+            if (emPartida && window.parent === window) {
                 telaCarregando = document.createElement('div');
                 telaCarregando.setAttribute('role', 'status');
                 telaCarregando.style.cssText = [
@@ -3879,12 +3879,19 @@ function matte(hex){
             const fpsBadge = document.getElementById("fpsBadge");
             let ultimaLeituraFps = -Infinity;
             let framesRenderizados = 0;
+            let parentNotificado = false;
             engine.runRenderLoop(() => {
                 atualizarPosProcesso();
                 scene.render();
-                if (emPartida && !entradaDisparada) {
+                if (!parentNotificado) {
                     framesRenderizados++;
-                    if (framesRenderizados >= 4) iniciarSequenciaEntradaPartida();
+                    if (framesRenderizados >= 4) {
+                        parentNotificado = true;
+                        if (window.parent !== window) {
+                            window.parent.postMessage({ tipo: 'hidefall:cena_pronta' }, '*');
+                        }
+                        if (emPartida && !entradaDisparada) iniciarSequenciaEntradaPartida();
+                    }
                 }
                 const agora = performance.now();
                 if (agora - ultimaLeituraFps >= 500 && engine.getFps() > 0) {
