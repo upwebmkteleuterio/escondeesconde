@@ -76,7 +76,18 @@ export default function RulesBlueprintScreen() {
                                     ({GAME_RULES.vidaECaptura.tempoAteCapturaPorVisaoSegundos}s até zerar).
                                 </li>
                                 <li>
+                                    <strong>Limite de alcance da visão:</strong>{' '}
+                                    <span className="font-mono text-amber-300">
+                                        {GAME_RULES.vidaECaptura.limiteVisaoQuadras} quadras ({GAME_RULES.vidaECaptura.limiteVisaoMetros}m)
+                                    </span>{' '}
+                                    — {GAME_RULES.vidaECaptura.regraLimiteVisao}
+                                </li>
+                                <li>
                                     <strong>Cobertura válida:</strong> {GAME_RULES.vidaECaptura.protecaoExigida}
+                                </li>
+                                <li>
+                                    <strong>Exceção Visão Raio-X:</strong>{' '}
+                                    <span className="text-violet-200">{GAME_RULES.vidaECaptura.regraRaioXNaVisao}</span>
                                 </li>
                                 <li>
                                     <strong>Recuperação escondido:</strong> após{' '}

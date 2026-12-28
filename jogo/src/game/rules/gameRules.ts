@@ -48,7 +48,11 @@ export const GAME_RULES = {
     vidaECaptura: {
         decaimentoPorSegundoPct: 10,
         tempoAteCapturaPorVisaoSegundos: 10,
+        limiteVisaoQuadras: 2,
+        limiteVisaoMetros: 44,
+        regraLimiteVisao: 'A contagem de visão do Caçador só vale dentro de 2 quadras (44m). Enxergar alguém mais longe na rua não drena vida nem soma segundos de visão.',
         protecaoExigida: 'Apenas paredes de prédios bloqueiam a visão (árvores e postes não protegem).',
+        regraRaioXNaVisao: 'Se o Caçador estiver com Visão Raio-X ligada, a parede NÃO corta a visão — a contagem e a perda de vida continuam normalmente!',
         tempoEscondidoParaRegenerarSegundos: 3,
         regeneracaoPorSegundoPct: 9,
         toqueDiretoCapturaInstantanea: true,
@@ -58,8 +62,8 @@ export const GAME_RULES = {
 
     estaminaEHidratacao: {
         cargasMaximasAgua: 3,
-        segundosCorridaLivreAntesDeConsumir: 2.5,
-        ordemConsumo: '1º consome a Água Corporal (até 3 gotas); quando zera, começa a consumir a Estamina.',
+        segundosCorridaLivreAntesDeConsumir: 7,
+        ordemConsumo: '1º consome a Água Corporal (até 3 gotas); quando zera (ou se estiver sem água), passa a consumir a Estamina.',
         duracaoAguaPorGotaSegundos: 3.5,
         duracaoEstaminaCheiaSegundos: 6.0,
         limiarCansacoPct: 30,
@@ -67,7 +71,7 @@ export const GAME_RULES = {
         efeitoExaustao: 'Em 0%, segurar correr faz o personagem andar pesado tentando correr (sem disparar).',
         recuperacaoRapidaDelaySegundos: 1.2,
         recuperacaoExaustoDelaySegundos: 3.0,
-        aguaColetavelVisivel: 'Item visível no mapa (garrafinha azul brilhante), diferente do card misterioso de poder.',
+        aguaColetavelVisivel: 'Item visível no mapa (garrafinha azul com luz azul no chão). Com 3/3 cheias, passa direto.',
     },
 
     poderes: {

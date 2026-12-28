@@ -854,12 +854,14 @@
         import { lerAnalogico } from './controles/analogico.js';
         import { criarEscada } from './cenario/escada.js';
         import { corrida, configurarCorrida } from './personagens/corrida.js';
-        import { alturaSegundoPuloPadrao, criarSalto } from './fisica/salto.js';
+        import { criarSalto, alturaSegundoPuloPadrao } from './fisica/salto.js';
+        import { criarSistemaEstamina } from './fisica/estamina.js';
         import { criarAnticolisao } from './camera/anticolisao.js';
         import { criarImpulso } from './efeitos/impulso.js';
         import { criarParticulasSolo } from './efeitos/particulasSolo.js';
         import { criarTorreEnergia } from './efeitos/torreEnergia.js';
         import { criarSistemaPoderes } from './efeitos/poderes.js';
+        import { criarCronometroCiclo } from './cenario/cronometroCiclo.js';
         import { criarTesteMultiplayer } from './testes/multiplayer.js';
         import { animacaoHumana } from './personagens/animacao.js';
         import { carregarAnimacoesExtras } from './personagens/animacoes/catalogo.js';
@@ -1180,16 +1182,38 @@ function matte(hex){
                 return;
             }
 
-            const sistemaPoderes = modoCena === 'cidade'
+            let sistemaPoderes = null;
+            const sistemaEstamina = criarSistemaEstamina({
+                onAguaMudou: (gotas) => {
+                    sistemaPoderes?.definirAguaGotas(gotas);
+                },
+            });
+            window.__hidefallEstamina = sistemaEstamina;
+
+            sistemaPoderes = modoCena === 'cidade'
                 ? criarSistemaPoderes(scene, {
                     encontrarPontoNaRua,
                     spawnPos: { x: spawnX, y: floorHeight(spawnX, spawnZ), z: spawnZ },
                     malhasJogador: malhasLia,
                     sombras,
                     malhasPredios: cameraObstacleMeshes,
+                    onColetarAgua: () => {
+                        sistemaEstamina.adicionarAgua(1);
+                    },
                 })
                 : null;
             if (sistemaPoderes) window.__hidefallPoderes = sistemaPoderes;
+
+            const cronometroCiclo = modoCena === 'cidade'
+                ? criarCronometroCiclo({
+                    duracaoSegundos: 7 * 60,
+                    onTrocarPeriodo: (periodo) => {
+                        clima.setModo(periodo);
+                        if (typeof atualizarUIClima === 'function') atualizarUIClima();
+                    },
+                })
+                : null;
+            if (cronometroCiclo) window.__hidefallCiclo = cronometroCiclo;
 
             const animacoesContextuais = criarAnimacoesContextuais(buildingData);
             const locomocaoAvancada = criarLocomocaoAvancada();
@@ -2418,8 +2442,13 @@ function matte(hex){
 
                 const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
                 const targetHeading = seguimento.direcao(moveX, moveY);
+                const estadoEstamina = sistemaEstamina.atualizar(dt, {
+                    tentandoCorrer: playerState.isRunningMode,
+                    movendo,
+                });
+                const multEstamina = playerState.isRunningMode ? estadoEstamina.multiplicadorVelocidade : 1;
                 const multPoder = sistemaPoderes?.estado.multiplicadorVelocidade ?? 1;
-                const desiredSpeed = playerState.moveSpeed * multPoder * inputMag;
+                const desiredSpeed = playerState.moveSpeed * multEstamina * multPoder * inputMag;
                 const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65,desiredSpeed) : desiredSpeed;
                 camera.getDirectionToRef(BABYLON.Vector3.Forward(), camForwardLoco);
                 const camYawAtual = Math.atan2(camForwardLoco.x, camForwardLoco.z);
@@ -2650,6 +2679,7 @@ function matte(hex){
                     sistemaPoderes.atualizar(dt, playerRoot.position);
                     bolhaSecundaria.raioXAtivo = Boolean(sistemaPoderes.estado.raioXAtivo);
                 }
+                cronometroCiclo?.atualizar(dt);
                 if (npcEnabled) updateNpc(dt, nowSec);
                 multiplayerTeste.atualizar(dt, playerRoot.position, ehNoite, camera, bolhaSecundaria);
                 sombras.atualizar(playerRoot.position);

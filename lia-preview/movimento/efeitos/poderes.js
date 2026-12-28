@@ -1363,10 +1363,16 @@ export function criarSistemaPoderes(scene, {
         }
     }
 
+    function definirAguaGotas(qtd) {
+        estado.aguaGotas = Math.max(0, Math.min(3, Math.round(qtd)));
+        atualizarAguaUI();
+    }
+
     return {
         estado,
         atualizar,
         ativarPoder,
         coletarPoderMisterioso,
+        definirAguaGotas,
     };
 }
