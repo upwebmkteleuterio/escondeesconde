@@ -144,6 +144,13 @@ export default function HomeScreen() {
                             <div className="flex flex-col gap-2">
                                 <button
                                     type="button"
+                                    onClick={() => navigate('/regras')}
+                                    className="rounded-full border border-amber-300/50 bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-400/25"
+                                >
+                                    📋 Regras &amp; Blueprint do Jogo
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={() => navigate('/playground')}
                                     className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-slate-100 transition hover:bg-white/15"
                                 >

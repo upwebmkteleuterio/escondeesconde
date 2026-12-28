@@ -1,0 +1,251 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { GAME_RULES } from '@/game/rules/gameRules';
+
+type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'juiz' | 'supabase';
+
+const ABAS: { id: AbaRegras; label: string }[] = [
+    { id: 'vida', label: 'Vida & Captura' },
+    { id: 'estamina', label: 'Estamina & Água' },
+    { id: 'poderes', label: 'Poderes (3)' },
+    { id: 'juiz', label: 'Juiz Onisciente' },
+    { id: 'supabase', label: 'Blueprint Supabase' },
+];
+
+export default function RulesBlueprintScreen() {
+    const navigate = useNavigate();
+    const [aba, setAba] = useState<AbaRegras>('vida');
+
+    return (
+        <main className="h-full w-full overflow-y-auto bg-[#0b1021] text-slate-100">
+            <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
+                <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+                    <div className="flex items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => navigate('/')}
+                            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-lg hover:bg-white/15"
+                            aria-label="Voltar para o início"
+                        >
+                            ←
+                        </button>
+                        <div>
+                            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-amber-300">
+                                {GAME_RULES.meta.nomeJogo} · Blueprint v{GAME_RULES.meta.versaoBlueprint}
+                            </p>
+                            <h1 className="text-xl font-extrabold tracking-wide text-white sm:text-2xl">
+                                Central Visual de Regras &amp; Banco de Dados
+                            </h1>
+                        </div>
+                    </div>
+                    <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-3.5 py-1 text-xs font-semibold text-sky-200">
+                        Ciclo Dia/Noite: {GAME_RULES.meta.cicloDiaNoiteMinutos} min
+                    </span>
+                </header>
+
+                {/* Abas de navegação */}
+                <div className="mb-6 flex flex-wrap gap-2" role="tablist">
+                    {ABAS.map(item => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={aba === item.id}
+                            onClick={() => setAba(item.id)}
+                            className={`rounded-full border px-4 py-2 text-xs font-bold tracking-wide transition sm:text-sm ${
+                                aba === item.id
+                                    ? 'border-amber-300/80 bg-amber-400/20 text-amber-100 shadow-[0_0_18px_rgba(251,191,36,0.22)]'
+                                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                            }`}
+                        >
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+
+                {/* ABA 1: VIDA & CAPTURA */}
+                {aba === 'vida' && (
+                    <section className="grid gap-4 sm:grid-cols-2">
+                        <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                            <h2 className="mb-3 text-base font-bold text-rose-300">❤️ Decaimento &amp; Regeneração</h2>
+                            <ul className="space-y-2.5 text-sm text-slate-200">
+                                <li>
+                                    <strong>Perda sob visão do Caçador:</strong>{' '}
+                                    <span className="font-mono text-rose-300">-{GAME_RULES.vidaECaptura.decaimentoPorSegundoPct}% / segundo</span>{' '}
+                                    ({GAME_RULES.vidaECaptura.tempoAteCapturaPorVisaoSegundos}s até zerar).
+                                </li>
+                                <li>
+                                    <strong>Cobertura válida:</strong> {GAME_RULES.vidaECaptura.protecaoExigida}
+                                </li>
+                                <li>
+                                    <strong>Recuperação escondido:</strong> após{' '}
+                                    <span className="font-mono text-emerald-300">{GAME_RULES.vidaECaptura.tempoEscondidoParaRegenerarSegundos}s</span>{' '}
+                                    fora de visão, regenera{' '}
+                                    <span className="font-mono text-emerald-300">+{GAME_RULES.vidaECaptura.regeneracaoPorSegundoPct}% / s</span>.
+                                </li>
+                                <li>
+                                    <strong>Toque direto (pique-pega):</strong> captura instantânea (vida zera na hora).
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                            <h2 className="mb-3 text-base font-bold text-amber-300">🏷️ Vocabulário &amp; Feedbacks</h2>
+                            <ul className="space-y-2.5 text-sm text-slate-200">
+                                <li><strong>Quem busca:</strong> {GAME_RULES.meta.vocabulario.papelBusca}</li>
+                                <li><strong>Quem se esconde:</strong> {GAME_RULES.meta.vocabulario.papelFuga}</li>
+                                <li><strong>Ação de zerar vida:</strong> {GAME_RULES.meta.vocabulario.acaoEliminar}</li>
+                                <li><strong>Sem ser capturado:</strong> {GAME_RULES.meta.vocabulario.semSerCapturado}</li>
+                                <li><strong>Alerta visual visto:</strong> {GAME_RULES.vidaECaptura.feedbackVisualVisto}</li>
+                                <li><strong>Alerta regeneração:</strong> {GAME_RULES.vidaECaptura.feedbackVisualRegenerando}</li>
+                            </ul>
+                        </div>
+                    </section>
+                )}
+
+                {/* ABA 2: ESTAMINA & ÁGUA */}
+                {aba === 'estamina' && (
+                    <section className="grid gap-4 sm:grid-cols-2">
+                        <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                            <h2 className="mb-3 text-base font-bold text-sky-300">💧 Hidratação (Água Corporal)</h2>
+                            <ul className="space-y-2.5 text-sm text-slate-200">
+                                <li>
+                                    <strong>Limite de água:</strong>{' '}
+                                    <span className="font-mono text-sky-300">{GAME_RULES.estaminaEHidratacao.cargasMaximasAgua} gotas</span>{' '}
+                                    ({GAME_RULES.estaminaEHidratacao.duracaoAguaPorGotaSegundos}s de corrida por gota).
+                                </li>
+                                <li>
+                                    <strong>Corrida livre inicial:</strong>{' '}
+                                    <span className="font-mono text-amber-300">{GAME_RULES.estaminaEHidratacao.segundosCorridaLivreAntesDeConsumir}s</span>{' '}
+                                    antes de começar a consumir água/estamina.
+                                </li>
+                                <li><strong>Ordem de queima:</strong> {GAME_RULES.estaminaEHidratacao.ordemConsumo}</li>
+                                <li><strong>Item no mapa:</strong> {GAME_RULES.estaminaEHidratacao.aguaColetavelVisivel}</li>
+                            </ul>
+                        </div>
+
+                        <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                            <h2 className="mb-3 text-base font-bold text-cyan-300">⚡ Estamina &amp; Cansaço</h2>
+                            <ul className="space-y-2.5 text-sm text-slate-200">
+                                <li>
+                                    <strong>Duração da estamina cheia:</strong>{' '}
+                                    <span className="font-mono text-cyan-300">{GAME_RULES.estaminaEHidratacao.duracaoEstaminaCheiaSegundos}s</span>.
+                                </li>
+                                <li><strong>Cansaço (&lt;{GAME_RULES.estaminaEHidratacao.limiarCansacoPct}%):</strong> {GAME_RULES.estaminaEHidratacao.efeitoCansaco}</li>
+                                <li><strong>Exaustão (0%):</strong> {GAME_RULES.estaminaEHidratacao.efeitoExaustao}</li>
+                                <li>
+                                    <strong>Recuperação:</strong>{' '}
+                                    <span className="font-mono text-emerald-300">{GAME_RULES.estaminaEHidratacao.recuperacaoRapidaDelaySegundos}s</span>{' '}
+                                    se parar antes de zerar ·{' '}
+                                    <span className="font-mono text-rose-300">{GAME_RULES.estaminaEHidratacao.recuperacaoExaustoDelaySegundos}s</span>{' '}
+                                    se zerar até exaustão.
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                )}
+
+                {/* ABA 3: PODERES */}
+                {aba === 'poderes' && (
+                    <section className="space-y-4">
+                        <div className="rounded-3xl border border-amber-300/25 bg-amber-400/10 p-4 text-sm text-amber-100">
+                            <strong>Regra global dos poderes:</strong> todos duram{' '}
+                            <span className="font-mono font-bold">{GAME_RULES.poderes.duracaoPadraoSegundos}s</span>, possuem{' '}
+                            <span className="font-mono font-bold">{GAME_RULES.poderes.cargasPadrao} cargas</span> (3 arcos em volta do botão) e bloqueiam duplo clique acidental enquanto ativos. {GAME_RULES.poderes.coletaDescricao}
+                        </div>
+
+                        <div className="grid gap-4 md:grid-cols-3">
+                            {GAME_RULES.poderes.lista.map(p => (
+                                <article key={p.id} className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                                    <div className="mb-2 flex items-center justify-between">
+                                        <span className="text-2xl">{p.icone}</span>
+                                        <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-0.5 font-mono text-xs text-amber-200">
+                                            {p.duracaoSegundos}s · {p.cargasMaximas}×
+                                        </span>
+                                    </div>
+                                    <h3 className="mb-1 text-base font-extrabold text-white">{p.nome}</h3>
+                                    <p className="mb-3 text-xs text-slate-300">{p.resumo}</p>
+                                    <ul className="space-y-1.5 text-xs text-slate-200">
+                                        {p.detalhes.map((d, idx) => (
+                                            <li key={idx}>• {d}</li>
+                                        ))}
+                                    </ul>
+                                </article>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {/* ABA 4: JUIZ ONISCIENTE */}
+                {aba === 'juiz' && (
+                    <section className="rounded-3xl border border-white/10 bg-white/5 p-6">
+                        <h2 className="mb-4 text-base font-bold text-violet-300">🧠 Algoritmo Diretor (Juiz Onisciente)</h2>
+                        <div className="space-y-3 text-sm text-slate-200">
+                            <p><strong>Onde executa:</strong> {GAME_RULES.juizOnisciente.ondeRoda}</p>
+                            <p><strong>Roleta de Caçador:</strong> {GAME_RULES.juizOnisciente.cicloJustoCacador}</p>
+                            <p><strong>Roleta de Poderes:</strong> {GAME_RULES.juizOnisciente.roletagemIndividual}</p>
+                            <div>
+                                <strong className="mb-1.5 block text-amber-200">Ações invisíveis de equilíbrio em tempo real:</strong>
+                                <ul className="space-y-1.5 pl-4 text-slate-300">
+                                    {GAME_RULES.juizOnisciente.manipulacaoDinamica.map((item, idx) => (
+                                        <li key={idx}>• {item}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
+                    </section>
+                )}
+
+                {/* ABA 5: BLUEPRINT SUPABASE */}
+                {aba === 'supabase' && (
+                    <section className="space-y-4">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="rounded-2xl border border-cyan-400/25 bg-cyan-500/10 p-4 text-xs text-cyan-100">
+                                <strong className="mb-1 block uppercase tracking-wider text-cyan-300">Tempo Real (30–60 FPS)</strong>
+                                {GAME_RULES.supabaseBlueprint.camadaTempoReal}
+                            </div>
+                            <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-4 text-xs text-emerald-100">
+                                <strong className="mb-1 block uppercase tracking-wider text-emerald-300">Persistência (Postgres)</strong>
+                                {GAME_RULES.supabaseBlueprint.camadaPersistencia}
+                            </div>
+                        </div>
+
+                        <div className="space-y-4">
+                            {GAME_RULES.supabaseBlueprint.tabelas.map(tab => (
+                                <div key={tab.nome} className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="font-mono text-base font-bold text-amber-300">{tab.nome}</h3>
+                                        <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+                                            RLS: {tab.rls}
+                                        </span>
+                                    </div>
+                                    <p className="mb-3 text-xs text-slate-300">{tab.proposito}</p>
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left text-xs">
+                                            <thead>
+                                                <tr className="border-b border-white/10 text-slate-400">
+                                                    <th className="py-1.5 pr-3">Coluna</th>
+                                                    <th className="py-1.5 pr-3">Tipo</th>
+                                                    <th className="py-1.5">Descrição</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-white/5">
+                                                {tab.colunas.map(col => (
+                                                    <tr key={col.nome}>
+                                                        <td className="py-1.5 pr-3 font-mono font-semibold text-white">{col.nome}</td>
+                                                        <td className="py-1.5 pr-3 font-mono text-sky-300">{col.tipo}</td>
+                                                        <td className="py-1.5 text-slate-300">{col.descricao}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+            </div>
+        </main>
+    );
+}

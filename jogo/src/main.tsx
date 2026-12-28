@@ -21,6 +21,7 @@ inicializarPwa();
 const LobbyScreen = lazy(() => import('@/screens/LobbyScreen'));
 const Personagem = lazy(() => import('@/screens/Personagem'));
 const Playground = lazy(() => import('@/screens/Playground'));
+const RulesBlueprintScreen = lazy(() => import('@/screens/RulesBlueprintScreen'));
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -59,6 +60,7 @@ function App() {
                     <Routes>
                         <Route path="/" element={<HomeScreen />} />
                         <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />
+                        <Route path="/regras" element={<RulesBlueprintScreen />} />
                         <Route
                             path="/personagem"
                             element={

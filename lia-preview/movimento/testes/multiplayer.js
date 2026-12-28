@@ -227,8 +227,9 @@ export function criarTesteMultiplayer(scene, chao, clipes, coresJogador, sombras
                 const dot = (toX * camFwdX + toZ * camFwdZ) / toLen;
                 atrasDaCamera = dot < -0.18;
             }
+            const ignorarOclusao = Boolean(bolhaSecundaria?.raioXAtivo);
             const ocluido = referencia
-                ? (dist > DISTANCIA_MAXIMA_VISIVEL || estaOcluido(referencia.x, referencia.z, bx, bz, obstaculos))
+                ? (dist > DISTANCIA_MAXIMA_VISIVEL || (!ignorarOclusao && estaOcluido(referencia.x, referencia.z, bx, bz, obstaculos)))
                 : false;
             const deveMostrar = !atrasDaCamera && !ocluido;
 

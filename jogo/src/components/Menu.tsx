@@ -5,8 +5,8 @@ export default function Menu() {
     const [aberto, abrir] = useState(false);
     const local = useLocation();
 
-    // Tela Inicial e Lobby já têm sua própria navegação limpa integrada ao jogo
-    const ocultar = local.pathname === '/' || local.pathname === '/lobby';
+    // Tela Inicial, Lobby e Regras já têm sua própria navegação limpa integrada ao jogo
+    const ocultar = local.pathname === '/' || local.pathname === '/lobby' || local.pathname === '/regras';
     const flutuante =
         local.pathname === '/playground' ||
         local.pathname === '/cidade' ||
