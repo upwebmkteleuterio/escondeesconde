@@ -365,6 +365,29 @@ export default function RulesBlueprintScreen() {
                                 </div>
                             </div>
                         </div>
+
+                        {/* Reconexão & Ciclo de Vida PWA */}
+                        <div className="rounded-3xl border border-sky-400/20 bg-white/5 p-5">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-base font-bold text-sky-300">
+                                    📶 Reconexão, Internet Instável &amp; Ciclo de Vida Mobile (PWA)
+                                </h2>
+                                <span className="rounded-full border border-sky-300/30 bg-sky-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-sky-200">
+                                    Lobby: {GAME_RULES.reconexaoECicloDeVida.toleranciaLobbySegundos}s · Caçador: {GAME_RULES.reconexaoECicloDeVida.toleranciaCacadorOfflineSegundos}s · Fugitivo: nunca expulso
+                                </span>
+                            </div>
+                            <div className="grid gap-2.5 md:grid-cols-2">
+                                {GAME_RULES.reconexaoECicloDeVida.regras.map(item => (
+                                    <div
+                                        key={item.onde}
+                                        className="rounded-2xl border border-white/10 bg-black/25 p-3 text-xs"
+                                    >
+                                        <p className="mb-1 font-bold text-sky-200">{item.onde}</p>
+                                        <p className="text-slate-300">{item.regra}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     </section>
                 )}
 

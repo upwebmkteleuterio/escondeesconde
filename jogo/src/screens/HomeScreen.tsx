@@ -151,6 +151,22 @@ export default function HomeScreen() {
                                 </button>
                                 <button
                                     type="button"
+                                    onClick={() => {
+                                        if ('serviceWorker' in navigator) {
+                                            navigator.serviceWorker
+                                                .getRegistration()
+                                                .then(r => r?.update())
+                                                .finally(() => window.location.reload());
+                                        } else {
+                                            window.location.reload();
+                                        }
+                                    }}
+                                    className="rounded-full border border-sky-300/45 bg-sky-400/15 px-4 py-2 text-sm font-semibold text-sky-100 transition hover:bg-sky-400/25"
+                                >
+                                    🔄 Atualizar Jogo (Puxar nova versão)
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={() => navigate('/playground')}
                                     className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-slate-100 transition hover:bg-white/15"
                                 >

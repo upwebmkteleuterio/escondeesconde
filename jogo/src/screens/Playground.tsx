@@ -31,11 +31,24 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
 
     const qs = params.toString();
     const src = qs ? `/movimento/camera.html?${qs}` : '/movimento/camera.html';
-    const chave = `${modo}-${qs}`;
+    const [reconstruirId, setReconstruirId] = useState(0);
+    const [semRede, setSemRede] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+    const chave = `${modo}-${qs}-${reconstruirId}`;
 
     // Começa SEMPRE coberto pelo loading imediato (zero flash azul / zero controles antes da cena 3D pronta)
     const [pronto, setPronto] = useState(false);
     const [ocultarOverlay, setOcultarOverlay] = useState(false);
+
+    useEffect(() => {
+        const aoFicarOffline = () => setSemRede(true);
+        const aoFicarOnline = () => setSemRede(false);
+        window.addEventListener('offline', aoFicarOffline);
+        window.addEventListener('online', aoFicarOnline);
+        return () => {
+            window.removeEventListener('offline', aoFicarOffline);
+            window.removeEventListener('online', aoFicarOnline);
+        };
+    }, []);
 
     useEffect(() => {
         setPronto(false);
@@ -50,6 +63,9 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
         const aoReceberMensagem = (event: MessageEvent) => {
             if (event.data?.tipo === 'hidefall:cena_pronta') {
                 liberar();
+            } else if (event.data?.tipo === 'hidefall:contexto_perdido') {
+                // Recuperação automática se o Android derrubar a GPU ao apagar a tela
+                setReconstruirId(id => id + 1);
             }
         };
 
@@ -73,6 +89,16 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
                 src={src}
                 allow="fullscreen; clipboard-write"
             />
+
+            {semRede && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="pointer-events-none fixed left-1/2 top-3 z-50 -translate-x-1/2 rounded-full border border-amber-300/60 bg-[#0b1021]/90 px-4 py-1.5 text-xs font-bold tracking-wide text-amber-200 shadow-[0_0_24px_rgba(251,191,36,0.35)] backdrop-blur-md animate-pulse"
+                >
+                    📶 Conexão instável — reconectando sem sair da partida…
+                </div>
+            )}
 
             {!ocultarOverlay && (
                 <div

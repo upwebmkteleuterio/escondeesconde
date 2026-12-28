@@ -3898,7 +3898,39 @@ function matte(hex){
             let ultimaLeituraFps = -Infinity;
             let framesRenderizados = 0;
             let parentNotificado = false;
+            let contextoPerdido = false;
+            let timerRecuperacaoContexto = 0;
+            const notificarRecuperacaoContexto = () => {
+                if (timerRecuperacaoContexto) clearTimeout(timerRecuperacaoContexto);
+                if (!contextoPerdido || document.hidden) return;
+                timerRecuperacaoContexto = setTimeout(() => {
+                    if (!contextoPerdido) return;
+                    if (window.parent !== window) {
+                        window.parent.postMessage({ tipo: 'hidefall:contexto_perdido' }, '*');
+                    } else {
+                        window.location.reload();
+                    }
+                }, 1400);
+            };
+            canvas.addEventListener("webglcontextlost", (e) => {
+                e.preventDefault();
+                contextoPerdido = true;
+                notificarRecuperacaoContexto();
+            }, false);
+            canvas.addEventListener("webglcontextrestored", () => {
+                contextoPerdido = false;
+                if (timerRecuperacaoContexto) clearTimeout(timerRecuperacaoContexto);
+                engine.resize();
+            }, false);
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden) {
+                    if (contextoPerdido) notificarRecuperacaoContexto();
+                    else engine.resize();
+                }
+            });
+
             engine.runRenderLoop(() => {
+                if (document.hidden || contextoPerdido) return;
                 atualizarPosProcesso();
                 scene.render();
                 if (!parentNotificado) {

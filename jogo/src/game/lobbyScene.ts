@@ -88,7 +88,8 @@ function criarBaseChao(B: any, scene: any, nome: string, pronto: boolean) {
 export async function montarCenaLobby(
     canvas: HTMLCanvasElement,
     participantes: ParticipanteLobby3D[],
-    signal: AbortSignal
+    signal: AbortSignal,
+    onContextLost?: () => void
 ): Promise<void> {
     bibliotecas ??= (async () => {
         if (!window.BABYLON) await carregarScript('babylon.js');
@@ -106,7 +107,45 @@ export async function montarCenaLobby(
     const B = window.BABYLON;
     const engine = new B.Engine(canvas, true, { alpha: true, antialias: true });
     let resize: ResizeObserver | undefined;
+    let contextoPerdido = false;
+    let timerRecuperacao: number | undefined;
+
+    const agendarRecuperacao = () => {
+        if (timerRecuperacao) window.clearTimeout(timerRecuperacao);
+        if (!contextoPerdido || document.hidden || signal.aborted) return;
+        timerRecuperacao = window.setTimeout(() => {
+            if (contextoPerdido && !signal.aborted) {
+                onContextLost?.();
+            }
+        }, 1200);
+    };
+
+    const aoPerderContexto = (e: Event) => {
+        e.preventDefault();
+        contextoPerdido = true;
+        agendarRecuperacao();
+    };
+    const aoRestaurarContexto = () => {
+        contextoPerdido = false;
+        if (timerRecuperacao) window.clearTimeout(timerRecuperacao);
+        engine.resize();
+    };
+    const aoMudarVisibilidade = () => {
+        if (!document.hidden && !signal.aborted) {
+            if (contextoPerdido) agendarRecuperacao();
+            else engine.resize();
+        }
+    };
+
+    canvas.addEventListener('webglcontextlost', aoPerderContexto, false);
+    canvas.addEventListener('webglcontextrestored', aoRestaurarContexto, false);
+    document.addEventListener('visibilitychange', aoMudarVisibilidade);
+
     const dispose = () => {
+        if (timerRecuperacao) window.clearTimeout(timerRecuperacao);
+        canvas.removeEventListener('webglcontextlost', aoPerderContexto);
+        canvas.removeEventListener('webglcontextrestored', aoRestaurarContexto);
+        document.removeEventListener('visibilitychange', aoMudarVisibilidade);
         resize?.disconnect();
         engine.dispose();
     };
@@ -206,6 +245,7 @@ export async function montarCenaLobby(
 
         let t = 0;
         engine.runRenderLoop(() => {
+            if (document.hidden || contextoPerdido) return;
             const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
             t += dt;
             for (const animar of animadores) animar(dt);

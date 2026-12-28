@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -17,6 +17,55 @@ import {
 import './estilo.css';
 
 inicializarPwa();
+
+// Se um novo deploy na Vercel mudar o hash dos arquivos enquanto o PWA estava aberto, recarrega limpo (zero tela preta)
+window.addEventListener('vite:preloadError', event => {
+    event.preventDefault();
+    window.location.reload();
+});
+
+// Verifica atualizações do PWA sempre que o jogador volta para o aplicativo
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration().then(reg => reg?.update()).catch(() => {});
+    }
+});
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { erro: boolean }> {
+    state = { erro: false };
+
+    static getDerivedStateFromError() {
+        return { erro: true };
+    }
+
+    componentDidCatch(error: unknown) {
+        console.error('Erro recuperável na tela do HIDEFALL:', error);
+    }
+
+    render() {
+        if (this.state.erro) {
+            return (
+                <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 bg-[#0b1021] p-6 text-center text-white">
+                    <span className="logo-hidefall text-4xl font-black tracking-[0.12em]">HIDEFALL</span>
+                    <p className="max-w-sm text-sm text-slate-300">
+                        Uma nova versão foi publicada ou a tela precisou ser reiniciada.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            window.location.hash = '#/';
+                            window.location.reload();
+                        }}
+                        className="rounded-full border border-amber-300/70 bg-amber-400/20 px-6 py-2.5 text-sm font-bold text-amber-100"
+                    >
+                        🔄 Recarregar Jogo
+                    </button>
+                </div>
+            );
+        }
+        return this.props.children;
+    }
+}
 
 const LobbyScreen = lazy(() => import('@/screens/LobbyScreen'));
 const Personagem = lazy(() => import('@/screens/Personagem'));
@@ -52,39 +101,55 @@ function App() {
     }
 
     return (
-        <QueryClientProvider client={queryClient}>
-            <HashRouter>
-                <AvisoHorizontal />
-                <Menu />
-                <Suspense fallback={<p className="espera" role="status">Carregando…</p>}>
-                    <Routes>
-                        <Route path="/" element={<HomeScreen />} />
-                        <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />
-                        <Route path="/regras" element={<RulesBlueprintScreen />} />
-                        <Route
-                            path="/personagem"
-                            element={
-                                <Personagem
-                                    cores={cores}
-                                    alterarCores={alterarCores}
-                                    personagem={personagem}
-                                    alterarPersonagem={alterarPersonagem}
-                                />
-                            }
-                        />
-                        <Route path="/cidade" element={<Playground modo="cidade" />} />
-                        <Route path="/playground" element={<Playground modo="playground" />} />
-                        <Route path="/zoo" element={<Playground modo="zoo" />} />
-                        <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
-                </Suspense>
-            </HashRouter>
-        </QueryClientProvider>
+        <AppErrorBoundary>
+            <QueryClientProvider client={queryClient}>
+                <HashRouter>
+                    <AvisoHorizontal />
+                    <Menu />
+                    <Suspense fallback={<p className="espera" role="status">Carregando…</p>}>
+                        <Routes>
+                            <Route path="/" element={<HomeScreen />} />
+                            <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />
+                            <Route path="/regras" element={<RulesBlueprintScreen />} />
+                            <Route
+                                path="/personagem"
+                                element={
+                                    <Personagem
+                                        cores={cores}
+                                        alterarCores={alterarCores}
+                                        personagem={personagem}
+                                        alterarPersonagem={alterarPersonagem}
+                                    />
+                                }
+                            />
+                            <Route path="/cidade" element={<Playground modo="cidade" />} />
+                            <Route path="/playground" element={<Playground modo="playground" />} />
+                            <Route path="/zoo" element={<Playground modo="zoo" />} />
+                            <Route path="*" element={<Navigate to="/" replace />} />
+                        </Routes>
+                    </Suspense>
+                </HashRouter>
+            </QueryClientProvider>
+        </AppErrorBoundary>
     );
 }
 
+// Comportamento de jogo nativo no PWA:
+// - Ao fechar e reabrir o app (cold start sem sessão ativa) ou recarregar, não fica preso em #/lobby ou #/cidade antigos;
+// - Abre sempre limpo na Tela Inicial (#/), exceto links diretos intencionais como #/regras.
 const navegacao = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-if (navegacao?.type === 'reload' && window.location.hash !== '#/') {
+const sessaoJaAtiva = (() => {
+    try {
+        const ativa = sessionStorage.getItem('hidefall.sessao_ativa') === '1';
+        sessionStorage.setItem('hidefall.sessao_ativa', '1');
+        return ativa;
+    } catch {
+        return false;
+    }
+})();
+const hashAtual = window.location.hash || '#/';
+const ehRotaDeSessao = hashAtual.startsWith('#/lobby') || hashAtual.startsWith('#/cidade');
+if ((navegacao?.type === 'reload' && hashAtual !== '#/') || (!sessaoJaAtiva && ehRotaDeSessao)) {
     window.history.replaceState(window.history.state, '', '#/');
 }
 

@@ -220,6 +220,34 @@ export const GAME_RULES = {
         ],
     },
 
+    reconexaoECicloDeVida: {
+        toleranciaLobbySegundos: 20,
+        toleranciaCacadorOfflineSegundos: 30,
+        expulsarFugitivoOffline: false,
+        regras: [
+            {
+                onde: 'Abrir o App (PWA)',
+                regra: 'Ao fechar e reabrir o aplicativo (ou recarregar), o jogo sempre abre limpo na Tela Inicial (#/) como um jogo nativo — nunca fica preso em uma tela de Lobby ou Cidade antiga.',
+            },
+            {
+                onde: 'Lobby (antes da partida)',
+                regra: 'Tolerância de 20 segundos ao apagar a tela ou minimizar. Se voltar em até 20s, continua no Lobby; passou de 20s, retorna limpo para a Tela Inicial.',
+            },
+            {
+                onde: 'Partida — Fugitivo sem internet',
+                regra: 'NUNCA é expulso por internet instável. O boneco fica parado no lugar piscando ícone de Wi-Fi e o jogador pode reconectar a qualquer momento até o fim da partida.',
+            },
+            {
+                onde: 'Partida — Caçador sem internet',
+                regra: 'Se o Caçador ficar offline por mais de 30 segundos, a partida encerra automaticamente (end_reason: host_ended) e todos retornam ao Lobby.',
+            },
+            {
+                onde: 'Proteção de Tela Preta (WebGL)',
+                regra: 'O motor 3D pausa automaticamente quando a tela apaga (visibilitychange), recupera o contexto GPU ao acordar (webglcontextlost) e recarrega limpo em caso de novo deploy na Vercel.',
+            },
+        ],
+    },
+
     supabaseBlueprint: {
         camadaTempoReal: 'Supabase Realtime (Presence + Broadcast) no canal privado servidor:<id>. Não grava posição no Postgres.',
         camadaPersistencia: 'Camada /services desacoplada (hoje localStorage, na produção troca cirúrgica para @supabase/supabase-js).',

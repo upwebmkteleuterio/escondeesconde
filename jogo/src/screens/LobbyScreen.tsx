@@ -34,6 +34,8 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
     const [searchParams] = useSearchParams();
     const queryClient = useQueryClient();
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const ocultoEmRef = useRef<number | null>(null);
+    const [canvasKey, setCanvasKey] = useState(0);
     const [copiado, setCopiado] = useState(false);
     const [painelMembros, setPainelMembros] = useState(
         () => searchParams.get('painel') === 'servidores'
@@ -71,14 +73,33 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
         [coresJogador]
     );
 
+    // Tolerância de 20s no Lobby ao apagar a tela/minimizar: passou de 20s, volta limpo para a Tela Inicial
+    useEffect(() => {
+        const aoMudarVisibilidade = () => {
+            if (document.hidden) {
+                ocultoEmRef.current = Date.now();
+            } else if (ocultoEmRef.current !== null) {
+                const tempoForaMs = Date.now() - ocultoEmRef.current;
+                ocultoEmRef.current = null;
+                if (tempoForaMs > 20_000) {
+                    navigate('/', { replace: true });
+                }
+            }
+        };
+        document.addEventListener('visibilitychange', aoMudarVisibilidade);
+        return () => document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+    }, [navigate]);
+
     useEffect(() => {
         if (!canvasRef.current) return;
         const controller = new AbortController();
-        montarCenaLobby(canvasRef.current, participantes, controller.signal).catch(err => {
+        montarCenaLobby(canvasRef.current, participantes, controller.signal, () => {
+            setCanvasKey(k => k + 1);
+        }).catch(err => {
             if (!controller.signal.aborted) console.error(err);
         });
         return () => controller.abort();
-    }, [participantes]);
+    }, [participantes, canvasKey]);
 
     const pendentes = membros.filter(m => m.status === 'pending');
 
@@ -127,6 +148,7 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
 
                 {/* Palco 3D transparente com as 4 personagens + sombra de contato + anéis no chão */}
                 <canvas
+                    key={canvasKey}
                     ref={canvasRef}
                     aria-label="Personagens reunidos no Lobby"
                     className="absolute inset-0 z-10 h-full w-full"
