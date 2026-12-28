@@ -252,7 +252,7 @@ export function criarMotorPartida({
             }
             #hfMatchToast {
                 position: fixed;
-                top: max(68px, calc(env(safe-area-inset-top) + 60px));
+                top: max(84px, calc(env(safe-area-inset-top) + 76px));
                 left: 50%;
                 transform: translateX(-50%) translateY(-6px);
                 z-index: 46;

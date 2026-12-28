@@ -44,7 +44,7 @@ function criarBaseChao(B: any, scene: any, nome: string, pronto: boolean) {
     matSombra.useAlphaFromDiffuseTexture = true;
     matSombra.disableDepthWrite = true;
 
-    const sombra = B.MeshBuilder.CreateGround(`sombra_${nome}`, { width: 0.78, height: 0.62 }, scene);
+    const sombra = B.MeshBuilder.CreateGround(`sombra_${nome}`, { width: 0.44, height: 0.36 }, scene);
     sombra.material = matSombra;
     sombra.position.y = 0.008;
     sombra.isPickable = false;
@@ -74,7 +74,7 @@ function criarBaseChao(B: any, scene: any, nome: string, pronto: boolean) {
     mat.useAlphaFromDiffuseTexture = true;
     mat.disableDepthWrite = true;
 
-    const plano = B.MeshBuilder.CreateGround(`anel_${nome}`, { width: 0.92, height: 0.92 }, scene);
+    const plano = B.MeshBuilder.CreateGround(`anel_${nome}`, { width: 0.52, height: 0.52 }, scene);
     plano.material = mat;
     plano.position.y = 0.016;
     plano.isPickable = false;
@@ -183,20 +183,49 @@ export async function montarCenaLobby(
             return;
         }
 
-        // Arco compacto dentro do vão central de concreto entre os dois pilares
-        const posicoes = [
-            { x: -1.32, z: -0.22, rotY: 0.14 },
-            { x: -0.44, z: 0.18, rotY: 0.05 },
-            { x: 0.44, z: 0.18, rotY: -0.05 },
-            { x: 1.32, z: -0.22, rotY: -0.14 },
-        ];
+        // Formação escalável (1 a 10 jogadores) sobre o piso de concreto do mirante:
+        // até 5 jogadores em arco único; 6 a 10 jogadores em duas fileiras intercaladas (frente + trás).
+        const totalVisivel = Math.min(participantes.length, 10);
+        const calcularPosicoesLobby = (total: number) => {
+            const lista: Array<{ x: number; z: number; rotY: number }> = [];
+            if (total <= 5) {
+                const espacamento = total <= 4 ? 0.78 : 0.66;
+                const inicioX = -((total - 1) * espacamento) / 2;
+                for (let i = 0; i < total; i++) {
+                    const x = inicioX + i * espacamento;
+                    const norm = total > 1 ? (i / (total - 1)) * 2 - 1 : 0;
+                    const z = -0.18 + (1 - norm * norm) * 0.24;
+                    lista.push({ x, z, rotY: -norm * 0.14 });
+                }
+                return lista;
+            }
+            const frente = Math.ceil(total / 2);
+            const tras = total - frente;
+            const espFrente = 0.68;
+            const espTras = 0.72;
+            const iniF = -((frente - 1) * espFrente) / 2;
+            const iniT = -((tras - 1) * espTras) / 2;
+            for (let i = 0; i < frente; i++) {
+                const x = iniF + i * espFrente;
+                const norm = frente > 1 ? (i / (frente - 1)) * 2 - 1 : 0;
+                lista.push({ x, z: -0.34 + (1 - norm * norm) * 0.16, rotY: -norm * 0.14 });
+            }
+            for (let i = 0; i < tras; i++) {
+                const x = iniT + i * espTras;
+                const norm = tras > 1 ? (i / (tras - 1)) * 2 - 1 : 0;
+                lista.push({ x, z: 0.34 + (1 - norm * norm) * 0.14, rotY: -norm * 0.12 });
+            }
+            return lista;
+        };
+
+        const posicoes = calcularPosicoesLobby(totalVisivel);
 
         const chao = Object.assign(() => 0, { nearSteps: () => false });
         const animadores: Array<(dt: number) => void> = [];
         const aneis: Array<{ plano: any; fase: number }> = [];
 
         const resultados = await Promise.all(
-            participantes.slice(0, 4).map(() =>
+            participantes.slice(0, totalVisivel).map(() =>
                 B.SceneLoader.ImportMeshAsync('', movimento + 'personagens/', 'Lia.glb', scene)
             )
         );
@@ -211,6 +240,7 @@ export async function montarCenaLobby(
             const root = new B.TransformNode(`lobby_${p.id}`, scene);
             root.position.set(slot.x, 0, slot.z);
             root.rotation.y = Math.PI + slot.rotY;
+            root.scaling.setAll(0.5);
 
             const clonados = new Map<any, any>();
             for (const mesh of modelo.meshes) {

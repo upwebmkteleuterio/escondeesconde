@@ -168,17 +168,17 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
 
                 {/* Nomes discretos flutuando acima das cabeças no mesmo espaço do palco */}
                 <div
-                    className="absolute inset-x-0 top-[40%] z-20 mx-auto grid w-[46%] grid-cols-4 text-center"
+                    className="absolute inset-x-0 top-[61.5%] z-20 mx-auto grid w-[42%] grid-cols-4 items-end text-center"
                     aria-hidden="true"
                 >
                     {participantes.map((p, idx) => (
                         <div key={p.id} className="flex flex-col items-center">
                             {idx === 0 && (
-                                <span className="mb-0.5 text-sm leading-none text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]">
+                                <span className="mb-0.5 text-xs leading-none text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]">
                                     ♛
                                 </span>
                             )}
-                            <span className="text-[11px] font-bold tracking-[0.14em] text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-xs">
+                            <span className="text-[10px] font-bold tracking-[0.12em] text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-[11px]">
                                 {p.nome}
                             </span>
                         </div>
