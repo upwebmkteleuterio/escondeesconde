@@ -115,38 +115,41 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
 
     return (
         <main className="relative h-dvh w-full overflow-hidden bg-[#0b1021] text-white select-none">
-            <img
-                src="/app/img/hidefall-lobby-bg.webp"
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-            />
-            <FeixesAnimados variante="lobby" />
+            {/* Palco 16:9 ancorado na base: garante que o piso de concreto e os 4 bonecos 3D fiquem sempre sincronizados no PC e no celular */}
+            <div className="pointer-events-none absolute bottom-0 left-1/2 aspect-video min-h-full min-w-full -translate-x-1/2">
+                <img
+                    src="/app/img/hidefall-lobby-bg.webp"
+                    alt=""
+                    aria-hidden="true"
+                    className="h-full w-full object-cover object-bottom"
+                />
+                <FeixesAnimados variante="lobby" />
 
-            {/* Palco 3D transparente com as 4 personagens + anéis luminosos no chão */}
-            <canvas
-                ref={canvasRef}
-                aria-label="Personagens reunidos no Lobby"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full"
-            />
+                {/* Palco 3D transparente com as 4 personagens + sombra de contato + anéis no chão */}
+                <canvas
+                    ref={canvasRef}
+                    aria-label="Personagens reunidos no Lobby"
+                    className="absolute inset-0 z-10 h-full w-full"
+                />
 
-            {/* Nomes discretos flutuando acima das cabeças (sem cards/badges pesados) */}
-            <div
-                className="pointer-events-none absolute inset-x-0 top-[25%] z-20 mx-auto grid w-[72%] max-w-[780px] grid-cols-4 text-center sm:top-[24%]"
-                aria-hidden="true"
-            >
-                {participantes.map((p, idx) => (
-                    <div key={p.id} className="flex flex-col items-center">
-                        {idx === 0 && (
-                            <span className="mb-0.5 text-base leading-none text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]">
-                                ♛
+                {/* Nomes discretos flutuando acima das cabeças no mesmo espaço do palco */}
+                <div
+                    className="absolute inset-x-0 top-[40%] z-20 mx-auto grid w-[46%] grid-cols-4 text-center"
+                    aria-hidden="true"
+                >
+                    {participantes.map((p, idx) => (
+                        <div key={p.id} className="flex flex-col items-center">
+                            {idx === 0 && (
+                                <span className="mb-0.5 text-sm leading-none text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]">
+                                    ♛
+                                </span>
+                            )}
+                            <span className="text-[11px] font-bold tracking-[0.14em] text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-xs">
+                                {p.nome}
                             </span>
-                        )}
-                        <span className="text-[11px] font-bold tracking-[0.14em] text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-xs">
-                            {p.nome}
-                        </span>
-                    </div>
-                ))}
+                        </div>
+                    ))}
+                </div>
             </div>
 
             {/* Topo esquerdo: tipografia flutuante limpa (zero card de sistema) */}

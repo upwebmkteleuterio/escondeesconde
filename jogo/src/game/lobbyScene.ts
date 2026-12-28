@@ -24,18 +24,42 @@ function carregarScript(nome: string): Promise<void> {
     });
 }
 
-function criarAnelChao(B: any, scene: any, nome: string, pronto: boolean) {
+function criarBaseChao(B: any, scene: any, nome: string, pronto: boolean) {
+    // 1. Sombra suave de contato no piso de concreto para integrar o personagem 3D ao cenário
+    const texSombra = new B.DynamicTexture(`texSombra_${nome}`, { width: 128, height: 128 }, scene, false);
+    const ctxS = texSombra.getContext();
+    ctxS.clearRect(0, 0, 128, 128);
+    const gradS = ctxS.createRadialGradient(64, 64, 6, 64, 64, 58);
+    gradS.addColorStop(0.0, 'rgba(6, 8, 18, 0.58)');
+    gradS.addColorStop(0.55, 'rgba(6, 8, 18, 0.28)');
+    gradS.addColorStop(1.0, 'rgba(6, 8, 18, 0.0)');
+    ctxS.fillStyle = gradS;
+    ctxS.fillRect(0, 0, 128, 128);
+    texSombra.hasAlpha = true;
+    texSombra.update();
+
+    const matSombra = new B.StandardMaterial(`matSombra_${nome}`, scene);
+    matSombra.disableLighting = true;
+    matSombra.diffuseTexture = texSombra;
+    matSombra.useAlphaFromDiffuseTexture = true;
+    matSombra.disableDepthWrite = true;
+
+    const sombra = B.MeshBuilder.CreateGround(`sombra_${nome}`, { width: 0.78, height: 0.62 }, scene);
+    sombra.material = matSombra;
+    sombra.position.y = 0.008;
+    sombra.isPickable = false;
+
+    // 2. Anel luminoso de status (dourado = pronto, ciano = aguardando)
     const tex = new B.DynamicTexture(`texAnel_${nome}`, { width: 128, height: 128 }, scene, false);
     const ctx = tex.getContext();
     ctx.clearRect(0, 0, 128, 128);
 
-    // Pinta diretamente na cor do status (dourado quente ou ciano vivo) para não estourar em branco
     const rgb = pronto ? '255, 198, 72' : '72, 218, 255';
     const rgbNucleo = pronto ? '255, 240, 185' : '195, 246, 255';
     const grad = ctx.createRadialGradient(64, 64, 30, 64, 64, 62);
     grad.addColorStop(0.0, `rgba(${rgb}, 0.0)`);
     grad.addColorStop(0.55, `rgba(${rgb}, 0.24)`);
-    grad.addColorStop(0.76, `rgba(${rgbNucleo}, 0.98)`);
+    grad.addColorStop(0.76, `rgba(${rgbNucleo}, 0.96)`);
     grad.addColorStop(0.86, `rgba(${rgb}, 0.72)`);
     grad.addColorStop(1.0, `rgba(${rgb}, 0.0)`);
     ctx.fillStyle = grad;
@@ -47,20 +71,19 @@ function criarAnelChao(B: any, scene: any, nome: string, pronto: boolean) {
     mat.disableLighting = true;
     mat.diffuseTexture = tex;
     mat.emissiveTexture = tex;
-    mat.opacityTexture = tex;
     mat.useAlphaFromDiffuseTexture = true;
     mat.disableDepthWrite = true;
 
-    const plano = B.MeshBuilder.CreateGround(`anel_${nome}`, { width: 1.12, height: 1.12 }, scene);
+    const plano = B.MeshBuilder.CreateGround(`anel_${nome}`, { width: 0.92, height: 0.92 }, scene);
     plano.material = mat;
-    plano.position.y = 0.018;
+    plano.position.y = 0.016;
     plano.isPickable = false;
-    return { plano, mat };
+    return { plano, sombra };
 }
 
 /**
  * Monta os 4 personagens 3D reais no palco do Lobby (você + 3 bots com cores alternadas)
- * sobre fundo transparente para compor diretamente sobre o mirante ao crepúsculo.
+ * alinhados sobre o piso de pedra do mirante em escala proporcional ao cenário.
  */
 export async function montarCenaLobby(
     canvas: HTMLCanvasElement,
@@ -92,22 +115,25 @@ export async function montarCenaLobby(
         const scene = new B.Scene(engine);
         scene.clearColor = new B.Color4(0, 0, 0, 0);
 
-        const camera = new B.FreeCamera('CameraLobby', new B.Vector3(0, 1.38, -5.9), scene);
-        camera.setTarget(new B.Vector3(0, 1.02, 0));
-        camera.fov = 0.54;
+        // Câmera mais afastada e ligeiramente elevada: encaixa os 4 bonecos em escala natural
+        // bem dentro do piso de concreto do mirante (abaixo do murinho e entre os dois pilares).
+        const camera = new B.FreeCamera('CameraLobby', new B.Vector3(0, 1.85, -7.85), scene);
+        camera.setTarget(new B.Vector3(0, 1.48, 0));
+        camera.fov = 0.50;
 
+        // Iluminação de crepúsculo mais integrada ao horizonte quente + céu noturno
         const ambiente = new B.HemisphericLight('AmbienteLobby', new B.Vector3(0, 1, 0.2), scene);
-        ambiente.intensity = 0.95;
-        ambiente.diffuse = new B.Color3(0.88, 0.92, 1.0);
-        ambiente.groundColor = new B.Color3(0.28, 0.22, 0.26);
+        ambiente.intensity = 0.78;
+        ambiente.diffuse = new B.Color3(0.76, 0.82, 0.96);
+        ambiente.groundColor = new B.Color3(0.24, 0.2, 0.24);
 
-        const luzCrepusculo = new B.DirectionalLight('CrepusculoLobby', new B.Vector3(-0.4, -0.5, 0.8), scene);
-        luzCrepusculo.intensity = 1.35;
-        luzCrepusculo.diffuse = new B.Color3(1.0, 0.86, 0.68);
+        const luzCrepusculo = new B.DirectionalLight('CrepusculoLobby', new B.Vector3(-0.35, -0.45, 0.85), scene);
+        luzCrepusculo.intensity = 1.2;
+        luzCrepusculo.diffuse = new B.Color3(1.0, 0.8, 0.58);
 
-        const luzFrente = new B.DirectionalLight('FrenteLobby', new B.Vector3(0.3, -0.4, 1.0), scene);
-        luzFrente.intensity = 0.65;
-        luzFrente.diffuse = new B.Color3(0.78, 0.9, 1.0);
+        const luzFrente = new B.DirectionalLight('FrenteLobby', new B.Vector3(0.25, -0.35, 1.0), scene);
+        luzFrente.intensity = 0.52;
+        luzFrente.diffuse = new B.Color3(0.72, 0.86, 1.0);
 
         const dadosAnimacao = await fetch(movimento + 'personagens/lia-ual.json', { signal }).then(r => {
             if (!r.ok) throw new Error('Animação do Lobby indisponível.');
@@ -118,11 +144,12 @@ export async function montarCenaLobby(
             return;
         }
 
+        // Arco compacto dentro do vão central de concreto entre os dois pilares
         const posicoes = [
-            { x: -1.62, z: -0.1, rotY: 0.14 },
-            { x: -0.54, z: 0.24, rotY: 0.05 },
-            { x: 0.54, z: 0.24, rotY: -0.05 },
-            { x: 1.62, z: -0.1, rotY: -0.14 },
+            { x: -1.32, z: -0.22, rotY: 0.14 },
+            { x: -0.44, z: 0.18, rotY: 0.05 },
+            { x: 0.44, z: 0.18, rotY: -0.05 },
+            { x: 1.32, z: -0.22, rotY: -0.14 },
         ];
 
         const chao = Object.assign(() => 0, { nearSteps: () => false });
@@ -146,14 +173,12 @@ export async function montarCenaLobby(
             root.position.set(slot.x, 0, slot.z);
             root.rotation.y = Math.PI + slot.rotY;
 
-            // Garante materiais independentes por personagem antes de aplicar cores
             const clonados = new Map<any, any>();
             for (const mesh of modelo.meshes) {
                 if (!mesh.material) continue;
                 const orig = mesh.material;
                 if (!clonados.has(orig)) {
                     const copia = orig.clone(`${orig.name}_${p.id}`);
-                    // Mantém o nome original esperado por personalizarLia ('Blusa', 'Calça')
                     copia.name = orig.name;
                     clonados.set(orig, copia);
                 }
@@ -168,10 +193,12 @@ export async function montarCenaLobby(
             pose(0.45 * idx, 0, true, 0, null, true, 0, { qualidade: 'medio' });
             animadores.push(dt => pose(dt, 0, true, 0, null, true, 0, { qualidade: 'medio' }));
 
-            const anel = criarAnelChao(B, scene, p.id, p.pronto);
-            anel.plano.position.x = slot.x;
-            anel.plano.position.z = slot.z;
-            aneis.push({ plano: anel.plano, fase: idx * 1.1 });
+            const base = criarBaseChao(B, scene, p.id, p.pronto);
+            base.plano.position.x = slot.x;
+            base.plano.position.z = slot.z;
+            base.sombra.position.x = slot.x;
+            base.sombra.position.z = slot.z;
+            aneis.push({ plano: base.plano, fase: idx * 1.1 });
         });
 
         resize = new ResizeObserver(() => engine.resize());
