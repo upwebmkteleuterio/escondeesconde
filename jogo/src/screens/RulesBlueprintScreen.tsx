@@ -86,8 +86,11 @@ export default function RulesBlueprintScreen() {
                                     <strong>Cobertura válida:</strong> {GAME_RULES.vidaECaptura.protecaoExigida}
                                 </li>
                                 <li>
-                                    <strong>Exceção Visão Raio-X:</strong>{' '}
-                                    <span className="text-violet-200">{GAME_RULES.vidaECaptura.regraRaioXNaVisao}</span>
+                                    <strong>Exceção Visão Raio-X (50% da distância):</strong>{' '}
+                                    <span className="font-mono text-violet-300">
+                                        {GAME_RULES.vidaECaptura.limiteVisaoRaioXQuadras} quadra ({GAME_RULES.vidaECaptura.limiteVisaoRaioXMetros}m)
+                                    </span>{' '}
+                                    — <span className="text-violet-200">{GAME_RULES.vidaECaptura.regraRaioXNaVisao}</span>
                                 </li>
                                 <li>
                                     <strong>Recuperação escondido:</strong> após{' '}
@@ -127,9 +130,9 @@ export default function RulesBlueprintScreen() {
                                     ({GAME_RULES.estaminaEHidratacao.duracaoAguaPorGotaSegundos}s de corrida por gota).
                                 </li>
                                 <li>
-                                    <strong>Corrida livre inicial:</strong>{' '}
+                                    <strong>Corrida livre fixa:</strong>{' '}
                                     <span className="font-mono text-amber-300">{GAME_RULES.estaminaEHidratacao.segundosCorridaLivreAntesDeConsumir}s</span>{' '}
-                                    antes de começar a consumir água/estamina.
+                                    — {GAME_RULES.estaminaEHidratacao.regraCorridaLivre}
                                 </li>
                                 <li><strong>Ordem de queima:</strong> {GAME_RULES.estaminaEHidratacao.ordemConsumo}</li>
                                 <li><strong>Item no mapa:</strong> {GAME_RULES.estaminaEHidratacao.aguaColetavelVisivel}</li>
@@ -137,20 +140,23 @@ export default function RulesBlueprintScreen() {
                         </div>
 
                         <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
-                            <h2 className="mb-3 text-base font-bold text-cyan-300">⚡ Estamina &amp; Cansaço</h2>
+                            <h2 className="mb-3 text-base font-bold text-cyan-300">⚡ Estamina &amp; 3 Níveis de Descanso</h2>
                             <ul className="space-y-2.5 text-sm text-slate-200">
                                 <li>
                                     <strong>Duração da estamina cheia:</strong>{' '}
                                     <span className="font-mono text-cyan-300">{GAME_RULES.estaminaEHidratacao.duracaoEstaminaCheiaSegundos}s</span>.
                                 </li>
-                                <li><strong>Cansaço (&lt;{GAME_RULES.estaminaEHidratacao.limiarCansacoPct}%):</strong> {GAME_RULES.estaminaEHidratacao.efeitoCansaco}</li>
-                                <li><strong>Exaustão (0%):</strong> {GAME_RULES.estaminaEHidratacao.efeitoExaustao}</li>
+                                {GAME_RULES.estaminaEHidratacao.niveisEstamina.map(item => (
+                                    <li key={item.nivel}>
+                                        <strong className="text-amber-200">{item.nivel}:</strong> {item.regra}
+                                    </li>
+                                ))}
                                 <li>
-                                    <strong>Recuperação:</strong>{' '}
+                                    <strong>Delay de recuperação:</strong>{' '}
                                     <span className="font-mono text-emerald-300">{GAME_RULES.estaminaEHidratacao.recuperacaoRapidaDelaySegundos}s</span>{' '}
-                                    se parar antes de zerar ·{' '}
+                                    nos níveis 1 e 2 (recupera andando ou parado) ·{' '}
                                     <span className="font-mono text-rose-300">{GAME_RULES.estaminaEHidratacao.recuperacaoExaustoDelaySegundos}s</span>{' '}
-                                    se zerar até exaustão.
+                                    no nível 3 exausto (somente parado).
                                 </li>
                             </ul>
                         </div>

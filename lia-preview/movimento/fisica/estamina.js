@@ -2,28 +2,30 @@
  * Motor real de Estamina & Hidratação (Água Corporal) — HIDEFALL.
  *
  * Regras exatas implementadas (espelhadas em jogo/src/game/rules/gameRules.ts):
- * - Carência de 7 segundos correndo antes de começar a consumir.
- * - Ordem de queima:
+ * - Carência FIXA de 6 segundos correndo antes de começar a consumir — vale tanto para Água
+ *   quanto para Estamina (se estiver sem água, aguarda 6s correndo antes de consumir estamina).
+ * - Ordem de queima após os 6s:
  *     1º consome a Água Corporal (3 gotas; 3,5s por gota);
  *     2º quando a água zera (ou se estiver sem água), passa a consumir a Estamina (6,0s cheia -> 0%).
- * - Desaceleração e Exaustão:
- *     - Estamina >= 30%: corrida normal (1.0x).
- *     - Estamina < 30%: desaceleração progressiva (0.72x -> 1.0x) + alerta visual âmbar.
- *     - Estamina 0%: exaustão — segurar correr faz andar pesado tentando correr (0.56x, sem disparar).
- * - Recuperação inteligente ao parar de correr:
- *     - Estamina moderada (> 25% e sem exaustão): delay curto de 1,2s e recuperação rápida (+28%/s).
- *     - Estamina muito baixa (<= 25%) ou exausta: delay longo de 3,0s e recuperação mais lenta (+15%/s).
+ * - 3 Níveis de Estamina (comportamento real de descanso ao andar):
+ *     - Nível 1 (Normal: > 30%): corrida 1.0x; andar ou ficar parado recarrega rápido (delay 1,2s, +28%/s).
+ *     - Nível 2 (Cansado: > 15% e <= 30%): corrida desacelera (0.72x..1.0x); andar ou ficar parado
+ *       ainda conta como descanso e recarrega a estamina!
+ *     - Nível 3 (Exausto / último nível: <= 15% ou 0%): em 0% segurar correr vira andar pesado (0.56x);
+ *       neste último nível, ANDAR continua drenando levemente e NÃO recarrega — é preciso PARAR para
+ *       recuperar (delay 3,0s, recuperação lenta +15%/s até sair do nível exausto).
  */
 
 import { agoraMs } from '../cenario/relogioSincronizado.js';
 
 export const REGRAS_ESTAMINA = {
     cargasMaximasAgua: 3,
-    segundosCorridaLivre: 7.0,
+    segundosCorridaLivre: 6.0,
     duracaoAguaPorGotaSegundos: 3.5,
     duracaoEstaminaCheiaSegundos: 6.0,
     limiarCansacoPct: 30,
-    limiarRecuperacaoLentaPct: 25,
+    limiarNivelExaustoPct: 15,
+    drenoAndandoExaustoPctPorSegundo: 4.5,
     recuperacaoRapidaDelaySegundos: 1.2,
     recuperacaoExaustoDelaySegundos: 3.0,
     recuperacaoRapidaPctPorSegundo: 28,
@@ -37,10 +39,10 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         estamina: 100,                     // 0..100
         aguaNivel: REGRAS_ESTAMINA.cargasMaximasAgua, // 0..3.0 contínuo
         aguaGotas: REGRAS_ESTAMINA.cargasMaximasAgua, // inteiro 0..3 (gotas cheias/ativas)
-        tempoCorrendoLivre: 0,             // 0..7s de carência antes de queimar
-        tempoDescansando: 0,               // tempo sem correr para disparar delay de recuperação
-        exausto: false,                    // travado em exaustão até recuperar > 30%
-        recuperacaoLenta: false,           // true quando forçou <= 25% ou exauriu
+        tempoCorrendoLivre: 0,             // 0..6s de carência fixa antes de consumir água ou estamina
+        tempoDescansando: 0,               // tempo descansando para disparar delay de recuperação
+        exausto: false,                    // Nível 3 (<= 15% ou 0%): precisa parar para recuperar
+        recuperacaoLenta: false,           // true quando entrou no Nível 3
         multiplicadorVelocidade: 1.0,      // aplicado à velocidade de corrida
         status: 'normal',                  // 'normal' | 'queimando_agua' | 'cansado' | 'exausto'
     };
@@ -85,7 +87,6 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
 
     function adicionarAgua(qtd = 1) {
         if (estado.aguaGotas >= REGRAS_ESTAMINA.cargasMaximasAgua) return false;
-        // Completa a gota atual/próxima até o teto de 3 gotas cheias
         estado.aguaNivel = Math.min(
             REGRAS_ESTAMINA.cargasMaximasAgua,
             Math.floor(estado.aguaNivel) + qtd,
@@ -102,19 +103,22 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         const agora = agoraMs();
         const dt = Math.min(Math.max(0, (agora - ultimoTickMs) / 1000), 0.25);
         ultimoTickMs = agora;
+
         const correndoAgora = Boolean(tentandoCorrer && movendo);
+        const andandoAgora = Boolean(!tentandoCorrer && movendo);
+        const noUltimoNivel = estado.exausto || estado.estamina <= REGRAS_ESTAMINA.limiarNivelExaustoPct;
 
         if (correndoAgora) {
             estado.tempoDescansando = 0;
 
-            // 1) Carência de 7 segundos correndo livre antes de começar a queimar água/estamina
-            if (estado.tempoCorrendoLivre < REGRAS_ESTAMINA.segundosCorridaLivre && !estado.exausto && estado.estamina >= 99.5) {
+            // Regra fixa de 6 segundos: aguarda 6s correndo antes de consumir Água OU Estamina!
+            if (estado.tempoCorrendoLivre < REGRAS_ESTAMINA.segundosCorridaLivre && !estado.exausto) {
                 estado.tempoCorrendoLivre = Math.min(
                     REGRAS_ESTAMINA.segundosCorridaLivre,
                     estado.tempoCorrendoLivre + dt,
                 );
             } else {
-                // Passou da carência de 7s (ou retomou corrida já desgastado): queima 1º Água, depois Estamina!
+                // Passou dos 6s fixos: queima 1º Água, depois Estamina
                 if (estado.aguaNivel > 0) {
                     const taxaAgua = 1 / REGRAS_ESTAMINA.duracaoAguaPorGotaSegundos;
                     estado.aguaNivel = Math.max(0, estado.aguaNivel - dt * taxaAgua);
@@ -122,18 +126,22 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
                 } else {
                     const taxaEstamina = 100 / REGRAS_ESTAMINA.duracaoEstaminaCheiaSegundos;
                     estado.estamina = Math.max(0, estado.estamina - dt * taxaEstamina);
-                    if (estado.estamina <= REGRAS_ESTAMINA.limiarRecuperacaoLentaPct) {
+                    if (estado.estamina <= REGRAS_ESTAMINA.limiarNivelExaustoPct) {
+                        estado.exausto = true;
                         estado.recuperacaoLenta = true;
                     }
                     if (estado.estamina <= 0.01) {
                         estado.estamina = 0;
-                        estado.exausto = true;
-                        estado.recuperacaoLenta = true;
                     }
                 }
             }
+        } else if (andandoAgora && noUltimoNivel) {
+            // Último nível (Exausto <= 15%): andar também consome e NÃO recarrega — precisa parar para descansar!
+            estado.tempoDescansando = 0;
+            estado.estamina = Math.max(0, estado.estamina - dt * REGRAS_ESTAMINA.drenoAndandoExaustoPctPorSegundo);
         } else {
-            // Parou de correr (andando ou parado): conta delay e recupera conforme desgaste!
+            // Níveis 1 e 2: andar OU ficar parado conta como descanso!
+            // Nível 3 (Exausto): só entra aqui quando está PARADO!
             estado.tempoDescansando += dt;
             const delayNecessario = (estado.exausto || estado.recuperacaoLenta)
                 ? REGRAS_ESTAMINA.recuperacaoExaustoDelaySegundos
@@ -151,23 +159,20 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
                     if (estado.estamina >= 100) {
                         estado.recuperacaoLenta = false;
                     }
-                } else {
-                    // Com estamina cheia e descansando, zera suavemente o contador da carência de 7s
-                    estado.tempoCorrendoLivre = Math.max(0, estado.tempoCorrendoLivre - dt * 2.5);
                 }
+                // Ao descansar (mesmo andando nos níveis 1 e 2), reseta suavemente a carência fixa de 6s
+                estado.tempoCorrendoLivre = Math.max(0, estado.tempoCorrendoLivre - dt * 2.5);
             }
         }
 
         // Calcula multiplicador real de velocidade de corrida
-        if (estado.exausto || estado.estamina <= 0.01) {
-            // Exaustão: segurar correr vira "andar pesado tentando correr" (não dispara)
+        if (estado.estamina <= 0.01) {
             estado.multiplicadorVelocidade = 0.56;
             estado.status = 'exausto';
-        } else if (estado.estamina < REGRAS_ESTAMINA.limiarCansacoPct) {
-            // Abaixo de 30%: desaceleração progressiva de 0.72x até 1.0x
+        } else if (estado.exausto || estado.estamina < REGRAS_ESTAMINA.limiarCansacoPct) {
             const frac = estado.estamina / REGRAS_ESTAMINA.limiarCansacoPct;
             estado.multiplicadorVelocidade = 0.72 + 0.28 * frac;
-            estado.status = 'cansado';
+            estado.status = estado.exausto ? 'exausto' : 'cansado';
         } else {
             estado.multiplicadorVelocidade = 1.0;
             estado.status = (correndoAgora && estado.tempoCorrendoLivre >= REGRAS_ESTAMINA.segundosCorridaLivre && estado.aguaNivel > 0)

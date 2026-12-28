@@ -234,210 +234,239 @@ export function criarControladorRaioX(scene) {
 }
 
 // ============================================================================
-// 2. PLUGIN GLSL: CAMUFLAGEM ÓPTICA PREDADOR (REFRAÇÃO REAL + PRISMA + SCANBAND)
+// 2. SHADER DEDICADO: CAMUFLAGEM ÓPTICA PREDADOR (COM SKINNING DE ESQUELETO + RTT 256px)
+//    - Usa ShaderMaterial próprio (fiel ao arquivo do usuário) em vez de recompilar PBRMaterial:
+//      compila em ~3ms (zero travamento!), não conflita com escuridao.js, funciona 100% na 1ª, 2ª, 3ª vez
+//      e usa backFaceCulling=true para nunca mostrar o interior da cabeça/pernas!
 // ============================================================================
-class PredatorCloakPlugin extends MaterialPluginBase {
-    constructor(material, estadoCompartilhado, getBgTexture) {
-        super(material, 'PredatorCloakPlugin', 230, { PREDATOR_CLOAK: false });
-        this._estado = estadoCompartilhado;
-        this._getBgTexture = getBgTexture;
-        this._habilitado = false;
+BABYLON.Effect.ShadersStore['hidefallPredatorVertexShader'] = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    #if NUM_BONE_INFLUENCERS > 0
+        attribute vec4 matricesIndices;
+        attribute vec4 matricesWeights;
+        #if NUM_BONE_INFLUENCERS > 4
+            attribute vec4 matricesIndicesExtra;
+            attribute vec4 matricesWeightsExtra;
+        #endif
+    #endif
+
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    #if NUM_BONE_INFLUENCERS > 0
+        uniform mat4 mBones[BonesPerMesh];
+    #endif
+
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNormal;
+    varying vec4 vClipPos;
+
+    void main(void) {
+        mat4 finalWorld = world;
+        #if NUM_BONE_INFLUENCERS > 0
+            mat4 influence = mBones[int(matricesIndices[0])] * matricesWeights[0];
+            #if NUM_BONE_INFLUENCERS > 1
+                influence += mBones[int(matricesIndices[1])] * matricesWeights[1];
+            #endif
+            #if NUM_BONE_INFLUENCERS > 2
+                influence += mBones[int(matricesIndices[2])] * matricesWeights[2];
+            #endif
+            #if NUM_BONE_INFLUENCERS > 3
+                influence += mBones[int(matricesIndices[3])] * matricesWeights[3];
+            #endif
+            #if NUM_BONE_INFLUENCERS > 4
+                influence += mBones[int(matricesIndicesExtra[0])] * matricesWeightsExtra[0];
+            #endif
+            #if NUM_BONE_INFLUENCERS > 5
+                influence += mBones[int(matricesIndicesExtra[1])] * matricesWeightsExtra[1];
+            #endif
+            #if NUM_BONE_INFLUENCERS > 6
+                influence += mBones[int(matricesIndicesExtra[2])] * matricesWeightsExtra[2];
+            #endif
+            #if NUM_BONE_INFLUENCERS > 7
+                influence += mBones[int(matricesIndicesExtra[3])] * matricesWeightsExtra[3];
+            #endif
+            finalWorld = world * influence;
+        #endif
+
+        vec4 wp = finalWorld * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(finalWorld) * normal);
+        vClipPos = viewProjection * wp;
+        gl_Position = vClipPos;
     }
+`;
 
-    set ativo(valor) {
-        const novo = Boolean(valor);
-        if (this._habilitado === novo) return;
-        this._habilitado = novo;
-        this._enable(novo);
-        this.markAllDefinesAsDirty();
-    }
+BABYLON.Effect.ShadersStore['hidefallPredatorFragmentShader'] = `
+    precision highp float;
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNormal;
+    varying vec4 vClipPos;
 
-    prepareDefines(defines) {
-        defines.PREDATOR_CLOAK = this._habilitado;
-    }
+    uniform sampler2D bgSampler;
+    uniform vec3 baseColor;
+    uniform vec3 cameraPos;
+    uniform vec3 camRight;
+    uniform vec3 camUp;
+    uniform vec3 sunDir;
+    uniform float playerY;
+    uniform float timeSec;
+    uniform float cloakProgress;    // 0.0 (Sólido) -> 0.50 (Predador Vidro) -> 1.0 (100% Invisível)
+    uniform float refractStrength;
+    uniform float rippleStrength;
+    uniform float fresnelStrength;
+    uniform float chromaStrength;
 
-    getClassName() {
-        return 'PredatorCloakPlugin';
-    }
+    void main(void) {
+        vec3 N = normalize(vWorldNormal);
+        vec3 V = normalize(cameraPos - vWorldPos);
+        vec3 L = normalize(sunDir);
 
-    getSamplers(samplers) {
-        samplers.push('uPredBgSampler');
-    }
+        // Iluminação base para transição suave 0.0 -> 0.50
+        float ndl = max(dot(N, L), 0.0);
+        float hemi = 0.5 + 0.5 * N.y;
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), 32.0) * 0.22;
+        vec3 solidCol = baseColor * (0.45 + 0.22 * hemi + 0.62 * ndl) + vec3(spec);
 
-    getUniforms() {
-        return {
-            ubo: [
-                { name: 'uPredCameraPos', size: 3, type: 'vec3' },
-                { name: 'uPredCamRight', size: 3, type: 'vec3' },
-                { name: 'uPredCamUp', size: 3, type: 'vec3' },
-                { name: 'uPredPlayerY', size: 1, type: 'float' },
-                { name: 'uPredTime', size: 1, type: 'float' },
-                { name: 'uPredProgress', size: 1, type: 'float' },
-                { name: 'uPredRefract', size: 1, type: 'float' },
-                { name: 'uPredRipple', size: 1, type: 'float' },
-                { name: 'uPredFresnel', size: 1, type: 'float' },
-                { name: 'uPredChroma', size: 1, type: 'float' },
-            ],
-            fragment: `
-                #ifdef PREDATOR_CLOAK
-                    uniform sampler2D uPredBgSampler;
-                    uniform vec3 uPredCameraPos;
-                    uniform vec3 uPredCamRight;
-                    uniform vec3 uPredCamUp;
-                    uniform float uPredPlayerY;
-                    uniform float uPredTime;
-                    uniform float uPredProgress;
-                    uniform float uPredRefract;
-                    uniform float uPredRipple;
-                    uniform float uPredFresnel;
-                    uniform float uPredChroma;
-                #endif
-            `,
-        };
-    }
+        // Coordenada do pixel na foto do cenário atrás do personagem
+        vec2 screenUV = (vClipPos.xy / max(0.0001, vClipPos.w)) * 0.5 + 0.5;
 
-    bindForSubMesh(uniformBuffer, _scene, _engine, subMesh) {
-        if (!this._habilitado) return;
-        const e = this._estado;
-        uniformBuffer.updateVector3('uPredCameraPos', e.cameraPos);
-        uniformBuffer.updateVector3('uPredCamRight', e.camRight);
-        uniformBuffer.updateVector3('uPredCamUp', e.camUp);
-        uniformBuffer.updateFloat('uPredPlayerY', e.playerY);
-        uniformBuffer.updateFloat('uPredTime', e.timeSec);
-        uniformBuffer.updateFloat('uPredProgress', e.cloakProgress);
-        uniformBuffer.updateFloat('uPredRefract', e.refractStrength);
-        uniformBuffer.updateFloat('uPredRipple', e.rippleStrength);
-        uniformBuffer.updateFloat('uPredFresnel', e.fresnelStrength);
-        uniformBuffer.updateFloat('uPredChroma', e.chromaStrength);
+        // Curva em 2 fases fiel ao protótipo do usuário:
+        // 0.0 -> 0.50: Sólido vira Vidro Refrativo Predador (pico em 0.50!)
+        // 0.50 -> 1.0: Distorção diminui suavemente até ficar 100% invisível!
+        float solidToGlass = smoothstep(0.0, 0.46, cloakProgress);
+        float glassToGone  = 1.0 - smoothstep(0.56, 0.99, cloakProgress);
+        float cloakEnvelope = solidToGlass * glassToGone;
 
-        const tex = this._getBgTexture();
-        if (tex && subMesh.effect) {
-            subMesh.effect.setTexture('uPredBgSampler', tex);
+        float nx = dot(N, camRight);
+        float ny = dot(N, camUp);
+
+        float w1 = sin(vWorldPos.y * 16.0 - timeSec * 4.5 + vWorldPos.x * 8.0);
+        float w2 = cos(vWorldPos.x * 14.0 + vWorldPos.z * 14.0 + timeSec * 3.8);
+        vec2 ripple = vec2(w1, w2) * 0.22 * rippleStrength;
+
+        vec2 refractOffset = (vec2(nx, ny) + ripple) * (0.052 * refractStrength * cloakEnvelope);
+
+        float ca = 0.24 * chromaStrength;
+        vec2 uvR = clamp(screenUV + refractOffset * (1.0 + ca), vec2(0.003), vec2(0.997));
+        vec2 uvG = clamp(screenUV + refractOffset,              vec2(0.003), vec2(0.997));
+        vec2 uvB = clamp(screenUV + refractOffset * (1.0 - ca), vec2(0.003), vec2(0.997));
+
+        vec3 refractedCol = vec3(
+            texture2D(bgSampler, uvR).r,
+            texture2D(bgSampler, uvG).g,
+            texture2D(bgSampler, uvB).b
+        );
+
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+        float specGlass = pow(max(dot(N, H), 0.0), 48.0) * 0.45;
+        vec3 glassHighlight = (vec3(0.72, 0.92, 1.0) * fresnel * 0.58 * fresnelStrength + vec3(specGlass * 0.55)) * cloakEnvelope;
+
+        // Faixa de energia ciana varrendo o corpo de baixo para cima na transição (0.02 -> 0.48)
+        float scanBand = 0.0;
+        if (cloakProgress > 0.02 && cloakProgress < 0.48) {
+            float scanY = playerY + mix(0.0, 1.85, cloakProgress * 2.08);
+            scanBand = exp(-pow((vWorldPos.y - scanY) * 8.5, 2.0)) * 0.80;
         }
+
+        vec3 glassCol = refractedCol + glassHighlight + vec3(0.25, 0.85, 1.0) * scanBand;
+        vec3 finalRGB = mix(solidCol, glassCol, solidToGlass);
+        gl_FragColor = vec4(finalRGB, 1.0);
     }
-
-    getCustomCode(shaderType) {
-        if (shaderType === 'vertex') {
-            return {
-                CUSTOM_VERTEX_DEFINITIONS: `
-                    #ifdef PREDATOR_CLOAK
-                        varying vec4 vPredClipPos;
-                    #endif
-                `,
-                CUSTOM_VERTEX_MAIN_END: `
-                    #ifdef PREDATOR_CLOAK
-                        vPredClipPos = gl_Position;
-                    #endif
-                `,
-            };
-        }
-        if (shaderType === 'fragment') {
-            return {
-                CUSTOM_FRAGMENT_DEFINITIONS: `
-                    #ifdef PREDATOR_CLOAK
-                        varying vec4 vPredClipPos;
-                    #endif
-                `,
-                CUSTOM_FRAGMENT_MAIN_END: `
-                    #ifdef PREDATOR_CLOAK
-                        if (uPredProgress > 0.005) {
-                            vec3 predN = normalize(vNormalW);
-                            vec3 predV = normalize(uPredCameraPos - vPositionW);
-                            vec2 predScreenUV = (vPredClipPos.xy / max(0.0001, vPredClipPos.w)) * 0.5 + 0.5;
-
-                            // Curva em 2 fases fiel ao protótipo Predador:
-                            // 0.0 -> 0.50: Sólido vira Vidro Refrativo Predador (pico em 0.50 para a visão do próprio jogador!)
-                            // 0.50 -> 1.0: Para outros jogadores, distorção reduz até 100% invisível!
-                            float solidToGlass = smoothstep(0.0, 0.46, uPredProgress);
-                            float glassToGone  = 1.0 - smoothstep(0.56, 0.99, uPredProgress);
-                            float cloakEnvelope = solidToGlass * glassToGone;
-
-                            // Normal projetada nos eixos da câmera (lente 3D no formato do corpo)
-                            float predNx = dot(predN, uPredCamRight);
-                            float predNy = dot(predN, uPredCamUp);
-
-                            // Ondulação orgânica tipo vidro / onda de calor
-                            float predW1 = sin(vPositionW.y * 16.0 - uPredTime * 4.5 + vPositionW.x * 8.0);
-                            float predW2 = cos(vPositionW.x * 14.0 + vPositionW.z * 14.0 + uPredTime * 3.8);
-                            vec2 predRipple = vec2(predW1, predW2) * 0.22 * uPredRipple;
-
-                            vec2 refractOffset = (vec2(predNx, predNy) + predRipple) * (0.052 * uPredRefract * cloakEnvelope);
-
-                            // Separação RGB (efeito prisma nas bordas do vidro!)
-                            float predCa = 0.24 * uPredChroma;
-                            vec2 uvR = clamp(predScreenUV + refractOffset * (1.0 + predCa), vec2(0.003), vec2(0.997));
-                            vec2 uvG = clamp(predScreenUV + refractOffset,                 vec2(0.003), vec2(0.997));
-                            vec2 uvB = clamp(predScreenUV + refractOffset * (1.0 - predCa), vec2(0.003), vec2(0.997));
-
-                            vec3 refractedCol = vec3(
-                                texture2D(uPredBgSampler, uvR).r,
-                                texture2D(uPredBgSampler, uvG).g,
-                                texture2D(uPredBgSampler, uvB).b
-                            );
-
-                            // Contorno Fresnel + reflexo especular de vidro
-                            float predFresnel = pow(1.0 - max(dot(predN, predV), 0.0), 2.8);
-                            vec3 predHighlight = vec3(0.72, 0.92, 1.0) * predFresnel * 0.65 * uPredFresnel * cloakEnvelope;
-
-                            // Faixa de energia ciana varrendo o corpo de baixo para cima durante a ativação (0.02 -> 0.48)
-                            float predScan = 0.0;
-                            if (uPredProgress > 0.02 && uPredProgress < 0.48) {
-                                float scanY = uPredPlayerY + mix(0.0, 1.85, uPredProgress * 2.08);
-                                predScan = exp(-pow((vPositionW.y - scanY) * 8.5, 2.0)) * 0.85;
-                            }
-
-                            vec3 glassCol = refractedCol + predHighlight + vec3(0.25, 0.85, 1.0) * predScan;
-                            gl_FragColor.rgb = mix(gl_FragColor.rgb, glassCol, solidToGlass);
-                            gl_FragColor.a = 1.0;
-                        }
-                    #endif
-                `,
-            };
-        }
-        return null;
-    }
-}
+`;
 
 export function criarControladorPredador(scene, malhasJogador, sombras) {
     const estado = {
         cameraPos: new BABYLON.Vector3(0, 2, -5),
         camRight: new BABYLON.Vector3(1, 0, 0),
         camUp: new BABYLON.Vector3(0, 1, 0),
+        sunDir: new BABYLON.Vector3(0.45, 0.82, -0.35).normalize(),
         playerY: 0,
         timeSec: 0,
         cloakProgress: 0,   // 0 = Sólido | 0.50 = Pico Predador (self) | 1.0 = 100% Invisível (outros)
         targetProgress: 0,
         refractStrength: 1.35,
         rippleStrength: 0.70,
-        fresnelStrength: 0.75,
+        fresnelStrength: 0.65,
         chromaStrength: 0.85,
     };
 
-    const setMalhasJogador = new Set((malhasJogador || []).filter(Boolean));
-    const plugins = [];
-    const materiaisUnicos = new Set();
+    const malhasValidas = (malhasJogador || []).filter(m => m && m.getTotalVertices && m.getTotalVertices() > 0);
+    const setMalhasJogador = new Set(malhasJogador || []);
 
-    // RenderTargetTexture de 512px: só liga durante a invisibilidade (0% custo quando desligado!)
-    const bgRTT = new BABYLON.RenderTargetTexture('predatorBgRTT', 512, scene, false);
+    // RTT leve de 256px (4x mais leve que 512px no celular e dá refração de vidro super suave!)
+    const bgRTT = new BABYLON.RenderTargetTexture('predatorBgRTT', 256, scene, false);
     bgRTT.refreshRate = BABYLON.RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
-    bgRTT.ignoreCameraViewport = false;
+
     let rttAnexado = false;
     let sombraOculta = false;
-    let pluginsAtivos = false;
+    let usandoMaterialPredador = false;
 
-    for (const m of setMalhasJogador) {
-        if (!m.material || materiaisUnicos.has(m.material)) continue;
-        materiaisUnicos.add(m.material);
-        if (typeof m.material.pluginManager !== 'undefined') {
-            plugins.push(new PredatorCloakPlugin(m.material, estado, () => bgRTT));
+    // Cria 1 ShaderMaterial dedicado por malha da Lia (preserva cor base e esqueleto; zero conflito com PBR!)
+    const registrosMalhas = malhasValidas.map((mesh, idx) => {
+        const matOrig = mesh.material;
+        const numBones = mesh.skeleton ? mesh.skeleton.bones.length : 0;
+        const numInfluencers = mesh.numBoneInfluencers || (numBones > 0 ? 4 : 0);
+        const defines = [];
+        if (numBones > 0 && numInfluencers > 0) {
+            defines.push(`#define NUM_BONE_INFLUENCERS ${numInfluencers}`);
+            defines.push(`#define BonesPerMesh ${numBones + 1}`);
         }
-    }
+
+        const attrs = ['position', 'normal', 'uv'];
+        if (numInfluencers > 0) {
+            attrs.push('matricesIndices', 'matricesWeights');
+            if (numInfluencers > 4) attrs.push('matricesIndicesExtra', 'matricesWeightsExtra');
+        }
+
+        const matPred = new BABYLON.ShaderMaterial(`matPredadorLia_${idx}`, scene, {
+            vertex: 'hidefallPredator',
+            fragment: 'hidefallPredator',
+        }, {
+            attributes: attrs,
+            uniforms: [
+                'world', 'viewProjection', 'mBones', 'baseColor', 'cameraPos',
+                'camRight', 'camUp', 'sunDir', 'playerY', 'timeSec', 'cloakProgress',
+                'refractStrength', 'rippleStrength', 'fresnelStrength', 'chromaStrength',
+            ],
+            samplers: ['bgSampler'],
+            defines,
+            needAlphaBlending: false,
+        });
+
+        const corBase = (matOrig && (matOrig.albedoColor || matOrig.diffuseColor))
+            ? (matOrig.albedoColor || matOrig.diffuseColor).clone()
+            : new BABYLON.Color3(0.45, 0.55, 0.65);
+
+        matPred.setTexture('bgSampler', bgRTT);
+        matPred.setColor3('baseColor', corBase);
+        matPred.setVector3('sunDir', estado.sunDir);
+        matPred.backFaceCulling = true; // Impede ver o interior da cabeça/pernas!
+
+        if (numBones > 0 && numInfluencers > 0) {
+            matPred.onBindObservable.add(boundMesh => {
+                const eff = matPred.getEffect();
+                const skel = (boundMesh && boundMesh.skeleton) || mesh.skeleton;
+                if (eff && skel) {
+                    const mats = skel.getTransformMatrices(boundMesh || mesh);
+                    if (mats) eff.setMatrices('mBones', mats);
+                }
+            });
+        }
+
+        return { mesh, matOrig, matPred };
+    });
 
     function atualizarListaFundoRTT() {
+        // Inclui apenas o cenário principal visível (exclui a Lia, colisores e partículas minúsculas)
         bgRTT.renderList = scene.meshes.filter(m => {
             if (!m || setMalhasJogador.has(m)) return false;
             if (!m.isEnabled() || !m.isVisible) return false;
-            if (m.name && m.name.includes('_colisor')) return false;
+            const n = m.name || '';
+            if (n.includes('_colisor') || n.startsWith('hfVfx') || n.includes('Halo') || n.includes('Feixe')) return false;
             return true;
         });
     }
@@ -455,10 +484,19 @@ export function criarControladorPredador(scene, malhasJogador, sombras) {
         }
     }
 
-    function definirPluginsAtivos(ativo) {
-        if (pluginsAtivos === ativo) return;
-        pluginsAtivos = ativo;
-        for (const p of plugins) p.ativo = ativo;
+    function aplicarTrocaMaterial(ativarPredador) {
+        if (usandoMaterialPredador === ativarPredador) return;
+        usandoMaterialPredador = ativarPredador;
+        for (const reg of registrosMalhas) {
+            if (ativarPredador) {
+                // Atualiza a cor base caso o jogador tenha personalizado a roupa
+                const c = reg.matOrig && (reg.matOrig.albedoColor || reg.matOrig.diffuseColor);
+                if (c) reg.matPred.setColor3('baseColor', c);
+                reg.mesh.material = reg.matPred;
+            } else {
+                reg.mesh.material = reg.matOrig;
+            }
+        }
     }
 
     /**
@@ -469,7 +507,7 @@ export function criarControladorPredador(scene, malhasJogador, sombras) {
         estado.targetProgress = ligado ? (modoRemotoInvisivel ? 1.0 : 0.50) : 0.0;
         if (ligado) {
             sincronizarRTT(true);
-            definirPluginsAtivos(true);
+            aplicarTrocaMaterial(true);
         }
     }
 
@@ -480,7 +518,7 @@ export function criarControladorPredador(scene, malhasJogador, sombras) {
         const ativoAgora = estado.cloakProgress > 0.002 || estado.targetProgress > 0.002;
         if (!ativoAgora) return 0;
 
-        // Transição suave levando 1,5 segundo exato (0 -> 0.50 para self em ~1.5s, ou 0 -> 1.0 para remoto em 1.5s)
+        // Transição suave levando 1,5s exato
         const distanciaTotal = estado.targetProgress > 0.6 ? 1.0 : 0.50;
         const vel = distanciaTotal / 1.5;
         if (Math.abs(estado.cloakProgress - estado.targetProgress) > 0.002) {
@@ -500,13 +538,12 @@ export function criarControladorPredador(scene, malhasJogador, sombras) {
 
         if (estado.cloakProgress <= 0.002 && estado.targetProgress === 0) {
             sincronizarRTT(false);
-            definirPluginsAtivos(false);
+            aplicarTrocaMaterial(false);
             return 0;
         }
 
-        // Atualiza lista do RTT a cada 0.6s para incluir bots/objetos que entraram em cena
         timerRefreshLista += dt;
-        if (timerRefreshLista >= 0.6) {
+        if (timerRefreshLista >= 0.8) {
             timerRefreshLista = 0;
             atualizarListaFundoRTT();
         }
@@ -518,6 +555,21 @@ export function criarControladorPredador(scene, malhasJogador, sombras) {
             cam.getDirectionToRef(BABYLON.Axis.X, estado.camRight);
             cam.getDirectionToRef(BABYLON.Axis.Y, estado.camUp);
         }
+
+        for (const reg of registrosMalhas) {
+            const m = reg.matPred;
+            m.setVector3('cameraPos', estado.cameraPos);
+            m.setVector3('camRight', estado.camRight);
+            m.setVector3('camUp', estado.camUp);
+            m.setFloat('playerY', estado.playerY);
+            m.setFloat('timeSec', estado.timeSec);
+            m.setFloat('cloakProgress', estado.cloakProgress);
+            m.setFloat('refractStrength', estado.refractStrength);
+            m.setFloat('rippleStrength', estado.rippleStrength);
+            m.setFloat('fresnelStrength', estado.fresnelStrength);
+            m.setFloat('chromaStrength', estado.chromaStrength);
+        }
+
         return estado.cloakProgress;
     }
 
