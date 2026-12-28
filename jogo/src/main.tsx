@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Menu from '@/components/Menu';
+import HomeScreen from '@/screens/HomeScreen';
 import { useUiStore } from '@/store/useUiStore';
 import type { CoresPersonagem } from '@/types';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../../lia-preview/movimento/personagens/personalizacao.js';
 import './estilo.css';
 
+const LobbyScreen = lazy(() => import('@/screens/LobbyScreen'));
 const Personagem = lazy(() => import('@/screens/Personagem'));
 const Playground = lazy(() => import('@/screens/Playground'));
 
@@ -50,8 +52,10 @@ function App() {
                 <Menu />
                 <Suspense fallback={<p className="espera" role="status">Carregando…</p>}>
                     <Routes>
+                        <Route path="/" element={<HomeScreen />} />
+                        <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />
                         <Route
-                            path="/"
+                            path="/personagem"
                             element={
                                 <Personagem
                                     cores={cores}

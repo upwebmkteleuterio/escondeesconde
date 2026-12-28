@@ -4,6 +4,9 @@ import { NavLink, useLocation } from 'react-router-dom';
 export default function Menu() {
     const [aberto, abrir] = useState(false);
     const local = useLocation();
+
+    // Tela Inicial e Lobby já têm sua própria navegação limpa integrada ao jogo
+    const ocultar = local.pathname === '/' || local.pathname === '/lobby';
     const flutuante =
         local.pathname === '/playground' ||
         local.pathname === '/cidade' ||
@@ -36,6 +39,8 @@ export default function Menu() {
         };
     }, [aberto]);
 
+    if (ocultar) return null;
+
     return (
         <>
             {flutuante && aberto && <div className="fundo-menu" aria-hidden="true" />}
@@ -54,6 +59,12 @@ export default function Menu() {
                 </button>
                 <nav id="navegacao" aria-label="Navegação principal" hidden={!aberto}>
                     <NavLink to="/" end onClick={() => abrir(false)}>
+                        Início (HIDEFALL)
+                    </NavLink>
+                    <NavLink to="/lobby" onClick={() => abrir(false)}>
+                        Lobby da Sala
+                    </NavLink>
+                    <NavLink to="/personagem" onClick={() => abrir(false)}>
                         Personagem
                     </NavLink>
                     <NavLink to="/cidade" onClick={() => abrir(false)}>

@@ -17,9 +17,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid #367384; outline-offs
 .barra { flex: none; position: relative; z-index: 2; padding: 7px 14px; background: #f6f3eb; border-bottom: 1px solid #23394120; }
 .botao-menu { padding: 6px 11px; border-radius: 8px; background: transparent; border: 1px solid #23394148; color: inherit; }
 .botao-menu [aria-hidden] { display: inline-block; width: 1.15em; }
-nav { position: absolute; top: calc(100% + 6px); left: 14px; width: 170px; padding: 6px; background: #233941; border-radius: 9px; box-shadow: 0 12px 32px #14212b38; }
-nav a { display: block; padding: 10px; border-radius: 6px; text-decoration: none; color: #fff9ec; }
-nav a:hover, nav a[aria-current] { background: #ffffff24; }
+.barra nav, .menu-flutuante nav { position: absolute; top: calc(100% + 6px); left: 14px; width: 170px; padding: 6px; background: #233941; border-radius: 9px; box-shadow: 0 12px 32px #14212b38; }
+.barra nav a, .menu-flutuante nav a { display: block; padding: 10px; border-radius: 6px; text-decoration: none; color: #fff9ec; }
+.barra nav a:hover, .barra nav a[aria-current], .menu-flutuante nav a:hover, .menu-flutuante nav a[aria-current] { background: #ffffff24; }
 .fundo-menu { position: fixed; inset: 0; z-index: 2; }
 .menu-flutuante {
     position: fixed;
@@ -77,4 +77,153 @@ legend { font-size: .9rem; margin-bottom: 7px; font-weight: 600; }
     .personalizacao { max-width: 340px; margin: auto; }
     h1 { font-size: 2.25rem; margin-bottom: 8px; }
     .cor { max-width: 46px; }
+}
+
+/* --- HIDEFALL · Identidade Visual (Botões translúcidos & Feixes animados) --- */
+.logo-hidefall {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(3rem, 8.5vw, 5.8rem);
+    line-height: 0.96;
+    text-shadow:
+        0 4px 28px rgba(0, 0, 0, 0.55),
+        0 0 36px rgba(255, 244, 214, 0.32);
+    letter-spacing: 0.08em;
+}
+
+.hf-pill,
+.hf-pill-gold {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 24px;
+    border-radius: 9999px;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #f8fafc;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: transform 140ms ease, background 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.hf-pill {
+    background: linear-gradient(180deg, rgba(42, 54, 76, 0.62) 0%, rgba(22, 30, 46, 0.72) 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.24);
+    box-shadow: 0 8px 24px rgba(4, 8, 20, 0.38);
+}
+
+.hf-pill:hover {
+    background: linear-gradient(180deg, rgba(58, 74, 102, 0.74) 0%, rgba(30, 42, 64, 0.82) 100%);
+    border-color: rgba(255, 255, 255, 0.42);
+    transform: translateY(-1px);
+}
+
+.hf-pill-gold {
+    background: linear-gradient(180deg, rgba(196, 146, 72, 0.62) 0%, rgba(140, 96, 40, 0.68) 100%);
+    border: 1.5px solid rgba(253, 224, 138, 0.85);
+    box-shadow:
+        0 0 26px rgba(251, 191, 36, 0.42),
+        inset 0 1px 0 rgba(255, 248, 220, 0.45);
+}
+
+.hf-pill-gold:hover {
+    background: linear-gradient(180deg, rgba(214, 162, 82, 0.75) 0%, rgba(160, 110, 46, 0.78) 100%);
+    box-shadow:
+        0 0 34px rgba(251, 191, 36, 0.62),
+        inset 0 1px 0 rgba(255, 248, 220, 0.6);
+    transform: translateY(-1px);
+}
+
+.hf-pill:active,
+.hf-pill-gold:active {
+    transform: scale(0.985);
+}
+
+.hf-dot {
+    position: absolute;
+    left: 16px;
+    width: 9px;
+    height: 9px;
+    border-radius: 9999px;
+    background: #fff7d6;
+    box-shadow: 0 0 10px #fde68a, 0 0 18px #f59e0b;
+}
+
+/* Animação leve dos feixes verticais de energia (dourado & ciano) */
+.feixe-energia {
+    position: absolute;
+    top: 0;
+    bottom: 20%;
+    width: 48px;
+    transform: translateX(-50%);
+    mix-blend-mode: screen;
+    opacity: 0.72;
+    animation: pulsoFeixe 3.6s ease-in-out infinite;
+}
+
+.feixe-ouro {
+    background: linear-gradient(
+        to top,
+        rgba(255, 220, 128, 0.55) 0%,
+        rgba(251, 191, 36, 0.24) 45%,
+        rgba(251, 191, 36, 0) 100%
+    );
+    filter: blur(8px);
+}
+
+.feixe-ciano {
+    background: linear-gradient(
+        to top,
+        rgba(125, 236, 255, 0.48) 0%,
+        rgba(56, 189, 248, 0.22) 48%,
+        rgba(56, 189, 248, 0) 100%
+    );
+    filter: blur(9px);
+    animation-delay: -1.6s;
+}
+
+.feixe-fluxo {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to top,
+        transparent 0%,
+        rgba(255, 255, 255, 0.55) 30%,
+        transparent 65%
+    );
+    animation: subirFluxo 2.8s linear infinite;
+}
+
+.feixe-faisca {
+    position: absolute;
+    bottom: 6%;
+    width: 3px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    animation: subirFaisca 3.2s ease-out infinite;
+}
+
+.feixe-faisca-1 { left: 22%; animation-delay: 0s; }
+.feixe-faisca-2 { left: 54%; animation-delay: -1.1s; height: 24px; }
+.feixe-faisca-3 { left: 78%; animation-delay: -2.2s; height: 14px; }
+
+@keyframes pulsoFeixe {
+    0%, 100% { opacity: 0.52; transform: translateX(-50%) scaleX(0.94); }
+    50% { opacity: 0.88; transform: translateX(-50%) scaleX(1.08); }
+}
+
+@keyframes subirFluxo {
+    0% { transform: translateY(35%); opacity: 0; }
+    35% { opacity: 0.65; }
+    100% { transform: translateY(-55%); opacity: 0; }
+}
+
+@keyframes subirFaisca {
+    0% { transform: translateY(0); opacity: 0; }
+    15% { opacity: 0.9; }
+    100% { transform: translateY(-280px); opacity: 0; }
 }

@@ -846,6 +846,7 @@
         import { criarAnticolisao } from './camera/anticolisao.js';
         import { criarImpulso } from './efeitos/impulso.js';
         import { criarParticulasSolo } from './efeitos/particulasSolo.js';
+        import { criarTorreEnergia } from './efeitos/torreEnergia.js';
         import { criarTesteMultiplayer } from './testes/multiplayer.js';
         import { animacaoHumana } from './personagens/animacao.js';
         import { carregarAnimacoesExtras } from './personagens/animacoes/catalogo.js';
@@ -1005,6 +1006,60 @@ function matte(hex){
 
             const playerRoot = new BABYLON.TransformNode("playerRoot", scene);
             playerRoot.position.set(spawnX, floorHeight(spawnX, spawnZ), spawnZ);
+
+            // Torres de Energia 3D (teletransporte de nascimento & Torre do Salve)
+            const paramsUrl = new URLSearchParams(window.location.search);
+            const emPartida = paramsUrl.get('partida') === '1';
+            const papelParam = paramsUrl.get('papel') === 'cacador' ? 'cacador' : 'fugitivo';
+            const torreSpawn = criarTorreEnergia(scene, { tipo: papelParam, altura: 28, raioBase: 1.55 });
+            const torreSalve = criarTorreEnergia(scene, { tipo: 'salve', altura: 26, raioBase: 1.45 });
+
+            if (modoCena === 'cidade') {
+                // Torre do Salve dourada posicionada na esquina da avenida para visualização/teste ao vivo
+                const tx = spawnX - 11.5;
+                const tz = spawnZ + 18;
+                torreSalve.ativar({
+                    tipo: 'salve',
+                    posicao: { x: tx, y: floorHeight(tx, tz), z: tz },
+                    duracaoSegundos: 0,
+                });
+            }
+
+            if (emPartida) {
+                torreSpawn.ativar({
+                    tipo: papelParam,
+                    posicao: { x: spawnX, y: floorHeight(spawnX, spawnZ), z: spawnZ },
+                    duracaoSegundos: 4.2,
+                });
+
+                const banner = document.createElement('div');
+                const ehCacador = papelParam === 'cacador';
+                banner.setAttribute('role', 'status');
+                banner.style.cssText = [
+                    'position:fixed', 'inset:0', 'display:flex', 'align-items:center', 'justify-content:center',
+                    'pointer-events:none', 'z-index:50', 'transition:opacity 0.7s ease',
+                    'background:radial-gradient(circle at center, rgba(8,12,24,0.42) 0%, rgba(8,12,24,0.0) 68%)'
+                ].join(';');
+                const corDestaque = ehCacador ? '#ff6b35' : '#38bdf8';
+                const sombraDestaque = ehCacador ? 'rgba(255,90,31,0.65)' : 'rgba(56,189,248,0.65)';
+                banner.innerHTML = `
+                    <div style="text-align:center;padding:24px 36px;border-radius:999px;background:rgba(12,18,34,0.68);backdrop-filter:blur(12px);border:1.5px solid ${corDestaque};box-shadow:0 0 42px ${sombraDestaque};max-width:90vw;">
+                        <div style="font-size:12px;letter-spacing:0.28em;text-transform:uppercase;color:${corDestaque};font-weight:700;margin-bottom:6px;">
+                            ${ehCacador ? 'TELETRANSPORTE DE CAÇA' : 'TELETRANSPORTE DE FUGA'}
+                        </div>
+                        <div style="font-size:clamp(24px,5vw,40px);font-weight:900;letter-spacing:0.08em;color:#fff;text-shadow:0 0 24px ${sombraDestaque};">
+                            ${ehCacador ? 'VOCÊ É O CAÇADOR' : 'VOCÊ É FUGITIVO'}
+                        </div>
+                        <div style="font-size:14px;color:rgba(241,245,249,0.88);margin-top:6px;">
+                            ${ehCacador ? 'Encontre e toque nos fugitivos antes que alcancem a Torre do Salve.' : 'Esconda-se pela cidade e use a Torre Dourada para escapar se for visto.'}
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(banner);
+                setTimeout(() => { banner.style.opacity = '0'; }, 3400);
+                setTimeout(() => { banner.remove(); }, 4200);
+            }
+
             const playerVisual = new BABYLON.TransformNode("playerVisual", scene);
             playerVisual.parent = playerRoot;
             let poseLia, clipesLia, atualizarEscuridaoLia;
@@ -2440,6 +2495,29 @@ function matte(hex){
                 poseLia(dt, velAnimacao, playerState.isGrounded, BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1), salto.roll, freandoAnimacao, salto.numeroPulos, { contextual: contextualAtivo, locomocao: contextualAtivo ? null : estadoLoco, velocityY: playerState.velocityY, vento: estadoVento });
                 postes.atualizar(playerRoot.position, ehNoite);
                 atmosfera.atualizar(dt, playerRoot.position, ehNoite, estadoVento);
+                torreSpawn.atualizar(dt);
+                torreSalve.atualizar(dt);
+                if (modoCena === 'cidade' && torreSalve.estaAtiva()) {
+                    const dxT = playerRoot.position.x - torreSalve.root.position.x;
+                    const dzT = playerRoot.position.z - torreSalve.root.position.z;
+                    if (dxT * dxT + dzT * dzT < 2.25) {
+                        // Teletransporta o jogador para um ponto distante seguro com efeito de Torre Dourada
+                        const ang = Math.random() * Math.PI * 2;
+                        const destX = Math.max(-42, Math.min(42, spawnX + Math.cos(ang) * 24));
+                        const destZ = Math.max(-42, Math.min(42, spawnZ + Math.sin(ang) * 24));
+                        const destY = floorHeight(destX, destZ);
+                        playerRoot.position.set(destX, destY, destZ);
+                        torreSpawn.ativar({
+                            tipo: 'salve',
+                            posicao: { x: destX, y: destY, z: destZ },
+                            duracaoSegundos: 2.8,
+                        });
+                        // Reposiciona a Torre do Salve em outra esquina
+                        const nx = destX > 0 ? -12 : 12;
+                        const nz = destZ > 0 ? -16 : 16;
+                        torreSalve.posicionar(nx, floorHeight(nx, nz), nz);
+                    }
+                }
                 atualizarPenumbra?.(playerRoot.position, ehNoite);
                 atualizarArvores?.(dt, playerRoot.position, playerState.velocityX, playerState.velocityZ, !playerState.isGrounded, floorHeight, estadoVento);
                 const tipoPisoJogador = floorHeight.surfaceType ? floorHeight.surfaceType(playerRoot.position.x, playerRoot.position.z) : 'concreto';
