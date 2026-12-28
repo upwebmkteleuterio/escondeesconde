@@ -1044,11 +1044,13 @@ function matte(hex){
             const playerRoot = new BABYLON.TransformNode("playerRoot", scene);
             playerRoot.position.set(spawnX, floorHeight(spawnX, spawnZ), spawnZ);
 
-            // Garante que qualquer Torre (Salve ou teletransporte) nasça ESTRITAMENTE no asfalto da rua
-            // (nunca dentro de prédio, nunca na calçada, nunca na grama).
-            function estaNaRuaLimpa(x, z, folgaPredio = 2.6) {
+            // Garante que qualquer Torre (Salve ou teletransporte), Card ou Água nasça ESTRITAMENTE
+            // no asfalto de uma rua DENTRO da zona jogável (nunca fora do limite invisível, nunca na calçada/grama/prédio).
+            function estaNaRuaLimpa(x, z, folgaPredio = 2.4) {
                 if (limitesMundo?.tipo === 'retangulo') {
-                    if (Math.abs(x) > limitesMundo.meiaLargura - 3 || Math.abs(z) > limitesMundo.meiaProfundidade - 3) {
+                    const limX = limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49;
+                    const limZ = limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46;
+                    if (Math.abs(x) > limX - 4.5 || Math.abs(z) > limZ - 4.5) {
                         return false;
                     }
                 }
@@ -1065,16 +1067,24 @@ function matte(hex){
             }
 
             function encontrarPontoNaRua(xAlvo, zAlvo) {
-                if (estaNaRuaLimpa(xAlvo, zAlvo)) return { x: xAlvo, y: floorHeight(xAlvo, zAlvo), z: zAlvo };
+                let cxBase = xAlvo;
+                let czBase = zAlvo;
+                if (limitesMundo?.tipo === 'retangulo') {
+                    const limX = (limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49) - 5.0;
+                    const limZ = (limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46) - 5.0;
+                    cxBase = Math.max(-limX, Math.min(limX, xAlvo));
+                    czBase = Math.max(-limZ, Math.min(limZ, zAlvo));
+                }
+                if (estaNaRuaLimpa(cxBase, czBase)) return { x: cxBase, y: floorHeight(cxBase, czBase), z: czBase };
                 for (let raio = 2; raio <= 36; raio += 2) {
                     for (let i = 0; i < 16; i++) {
                         const ang = (i / 16) * Math.PI * 2;
-                        const cx = xAlvo + Math.cos(ang) * raio;
-                        const cz = zAlvo + Math.sin(ang) * raio;
+                        const cx = cxBase + Math.cos(ang) * raio;
+                        const cz = czBase + Math.sin(ang) * raio;
                         if (estaNaRuaLimpa(cx, cz)) return { x: cx, y: floorHeight(cx, cz), z: cz };
                     }
                 }
-                return { x: spawnX, y: floorHeight(spawnX, spawnZ), z: spawnZ };
+                return { x: 0, y: floorHeight(0, 0), z: 0 };
             }
 
             // Torres de Energia 3D (teletransporte de nascimento do jogador + bots & Torre do Salve)
@@ -1090,8 +1100,16 @@ function matte(hex){
             ];
 
             if (modoCena === 'cidade') {
-                // Torre do Salve dourada posicionada estritamente na rua à frente/esquerda para ficar bem distinta
-                const pontoSalve = encontrarPontoNaRua(-18, spawnZ + 22);
+                // Torre do Salve dourada posicionada estritamente em uma rua interna da zona jogável
+                const candidatosSalve = [
+                    [0, 0],
+                    [-25.5, 0],
+                    [25.5, 0],
+                    [0, 22],
+                    [0, -22],
+                ];
+                const [sx, sz] = candidatosSalve[Math.floor(Math.random() * candidatosSalve.length)];
+                const pontoSalve = encontrarPontoNaRua(sx, sz);
                 torreSalve.ativar({
                     tipo: 'salve',
                     posicao: pontoSalve,

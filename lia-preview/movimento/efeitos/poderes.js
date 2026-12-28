@@ -1248,12 +1248,18 @@ export function criarSistemaPoderes(scene, {
     matFeixeAgua.alpha = 0.22;
 
     const cardsMapa = [];
-    const pontosCards = [
-        [0, spawnPos.z + 11],
-        [14, spawnPos.z + 16],
-        [-14, spawnPos.z - 8],
-        [16, spawnPos.z - 14],
-    ];
+    // Ruas internas reais da Cidade (sempre no asfalto aberto, obrigando a sair de trás dos prédios, nunca fora do limite!)
+    const poolRuasCards = [
+        [0, 11],
+        [0, -11],
+        [-25.5, 11],
+        [25.5, -11],
+        [-13, 0],
+        [13, 0],
+        [-13, 22],
+        [13, -22],
+    ].sort(() => Math.random() - 0.5);
+    const pontosCards = poolRuasCards.slice(0, 4);
     pontosCards.forEach(([tx, tz], idx) => {
         const p = encontrarPontoNaRua(tx, tz);
         const root = new BABYLON.TransformNode(`powerCardRoot_${idx}`, scene);
@@ -1325,11 +1331,16 @@ export function criarSistemaPoderes(scene, {
     });
 
     const aguasMapa = [];
-    const pontosAguas = [
-        [3.2, spawnPos.z + 14],
-        [-11, spawnPos.z + 10],
-        [10, spawnPos.z - 10],
-    ];
+    // Garrafinhas de água sempre no asfalto de ruas internas da zona jogável
+    const poolRuasAguas = [
+        [3.2, 22],
+        [-3.2, -22],
+        [-25.5, -11],
+        [25.5, 11],
+        [14, 22],
+        [-14, -22],
+    ].sort(() => Math.random() - 0.5);
+    const pontosAguas = poolRuasAguas.slice(0, 3);
     pontosAguas.forEach(([tx, tz], idx) => {
         const p = encontrarPontoNaRua(tx, tz);
         const root = new BABYLON.TransformNode(`waterBottleRoot_${idx}`, scene);
