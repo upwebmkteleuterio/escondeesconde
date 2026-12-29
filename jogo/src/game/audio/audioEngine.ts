@@ -7,13 +7,35 @@
  * - Pausa automaticamente quando o celular apaga a tela / aba vai para segundo plano.
  */
 
-export type SomId = 'portal-loop' | 'poder-coleta' | 'poder-absorver' | 'poder-ativar';
+export type SomId =
+    | 'portal-loop'
+    | 'poder-coleta'
+    | 'poder-absorver'
+    | 'poder-ativar'
+    | 'agua-coleta'
+    | 'contagem-vida'
+    | 'passo-1'
+    | 'passo-2'
+    | 'passo-3'
+    | 'passo-4'
+    | 'passo-5'
+    | 'passo-6';
+
+const PASSOS_IDS: SomId[] = ['passo-1', 'passo-2', 'passo-3', 'passo-4', 'passo-5', 'passo-6'];
 
 const URLS_SONS: Record<SomId, string> = {
     'portal-loop': '/app/sons/portal-loop.mp3',
     'poder-coleta': '/app/sons/poder-coleta.mp3',
     'poder-absorver': '/app/sons/poder-absorver.mp3',
     'poder-ativar': '/app/sons/poder-ativar.mp3',
+    'agua-coleta': '/app/sons/agua-coleta.mp3',
+    'contagem-vida': '/app/sons/contagem-vida.mp3',
+    'passo-1': '/app/sons/passo-1.mp3',
+    'passo-2': '/app/sons/passo-2.mp3',
+    'passo-3': '/app/sons/passo-3.mp3',
+    'passo-4': '/app/sons/passo-4.mp3',
+    'passo-5': '/app/sons/passo-5.mp3',
+    'passo-6': '/app/sons/passo-6.mp3',
 };
 
 interface FonteEspacialAtiva {
@@ -43,6 +65,9 @@ class HidefallAudioEngine {
     private ouvinteX = 0;
     private ouvinteY = 1.6;
     private ouvinteZ = 0;
+    private contagemFonte: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+    private contagemAtiva = false;
+    private ultimoIndicePasso = -1;
 
     constructor() {
         if (typeof window !== 'undefined') {
@@ -116,7 +141,17 @@ class HidefallAudioEngine {
         return this.somAtivo;
     }
 
-    async precarregar(ids: SomId[] = ['portal-loop', 'poder-coleta', 'poder-absorver', 'poder-ativar']): Promise<void> {
+    async precarregar(
+        ids: SomId[] = [
+            'portal-loop',
+            'poder-coleta',
+            'poder-absorver',
+            'poder-ativar',
+            'agua-coleta',
+            'contagem-vida',
+            ...PASSOS_IDS,
+        ]
+    ): Promise<void> {
         await Promise.all(ids.map(id => this.carregarBuffer(id)));
     }
 
@@ -363,6 +398,160 @@ class HidefallAudioEngine {
         } catch {
             // ignora erro de cleanup
         }
+    }
+
+    private escolherPassoAleatorio(): SomId {
+        let idx = Math.floor(Math.random() * PASSOS_IDS.length);
+        if (idx === this.ultimoIndicePasso) {
+            idx = (idx + 1 + Math.floor(Math.random() * (PASSOS_IDS.length - 1))) % PASSOS_IDS.length;
+        }
+        this.ultimoIndicePasso = idx;
+        return PASSOS_IDS[idx];
+    }
+
+    /**
+     * Passo do próprio jogador (2D): 6 fatias individuais com micro-variação humana (±5% pitch),
+     * sem distorção grave ao andar devagar — a velocidade controla apenas o intervalo entre cada pé!
+     */
+    tocarPassoLocal(correndo: boolean): void {
+        if (!this.somAtivo) return;
+        const id = this.escolherPassoAleatorio();
+        const pitchHumano = 0.95 + Math.random() * 0.1;
+        const volBase = correndo ? 0.54 : 0.3;
+        const volHumano = volBase * (0.9 + Math.random() * 0.2);
+        this.tocarSfx(id, volHumano, pitchHumano);
+    }
+
+    /**
+     * Passo 3D espacial de outro jogador/bot (SÓ audível muito perto: < 4.8m!).
+     */
+    tocarPasso3D(pos: { x: number; y: number; z: number }, correndo: boolean): void {
+        if (!this.somAtivo) return;
+        const dist = Math.hypot(pos.x - this.ouvinteX, pos.z - this.ouvinteZ);
+        const maxDist = 4.8;
+        if (dist >= maxDist) return;
+
+        const ctx = this.ctx;
+        if (!ctx || !this.masterGain || ctx.state !== 'running') return;
+        const id = this.escolherPassoAleatorio();
+        const buf = this.buffers.get(id);
+        if (!buf) return;
+
+        const t = Math.max(0, Math.min(1, 1 - (dist - 0.9) / (maxDist - 0.9)));
+        const volBase = correndo ? 0.78 : 0.42;
+        const vol = Math.pow(t, 1.35) * volBase * (0.9 + Math.random() * 0.2);
+        if (vol < 0.02) return;
+
+        const agora = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = 0.94 + Math.random() * 0.12;
+
+        const panner = ctx.createPanner();
+        panner.panningModel = 'HRTF';
+        panner.distanceModel = 'linear';
+        panner.refDistance = 1.0;
+        panner.maxDistance = 1000.0;
+        panner.rolloffFactor = 0.0;
+        if (panner.positionX) {
+            panner.positionX.setValueAtTime(pos.x, agora);
+            panner.positionY.setValueAtTime(pos.y + 0.15, agora);
+            panner.positionZ.setValueAtTime(-pos.z, agora);
+        }
+
+        const gain = ctx.createGain();
+        gain.gain.value = vol;
+
+        src.connect(panner);
+        panner.connect(gain);
+        gain.connect(this.masterGain);
+        src.onended = () => {
+            try {
+                src.disconnect();
+                panner.disconnect();
+                gain.disconnect();
+            } catch {
+                // já desconectado
+            }
+        };
+        src.start(agora);
+    }
+
+    /**
+     * Som cinemático de contagem regressiva (relógio):
+     * toca APENAS enquanto o fugitivo está sendo visto e abaixo de 6s de vida (< 60%);
+     * para na hora se ele se esconder ou for capturado!
+     */
+    atualizarContagemVida(ativo: boolean, urgencia01 = 0.5): void {
+        if (!ativo || !this.somAtivo) {
+            if (this.contagemAtiva || this.contagemFonte) {
+                this.pararContagemVida();
+            }
+            return;
+        }
+        const volAlvo = 0.52 + Math.max(0, Math.min(1, urgencia01)) * 0.4;
+        if (this.contagemFonte && this.ctx) {
+            this.contagemFonte.gain.gain.setTargetAtTime(volAlvo, this.ctx.currentTime, 0.08);
+            return;
+        }
+        if (this.contagemAtiva) return;
+        this.contagemAtiva = true;
+
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain) {
+            this.contagemAtiva = false;
+            return;
+        }
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+
+        this.carregarBuffer('contagem-vida').then(buf => {
+            if (!buf || !this.ctx || !this.masterGain || !this.contagemAtiva || this.contagemFonte) return;
+            const agora = this.ctx.currentTime;
+            const source = this.ctx.createBufferSource();
+            source.buffer = buf;
+            source.loop = true;
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.001, agora);
+            gain.gain.linearRampToValueAtTime(volAlvo, agora + 0.14);
+
+            source.connect(gain);
+            gain.connect(this.masterGain);
+            source.start(agora);
+            this.contagemFonte = { source, gain };
+        }).catch(() => {
+            this.contagemAtiva = false;
+        });
+    }
+
+    pararContagemVida(): void {
+        this.contagemAtiva = false;
+        if (!this.contagemFonte) return;
+        const fonte = this.contagemFonte;
+        this.contagemFonte = null;
+        try {
+            if (this.ctx) {
+                fonte.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+            }
+            window.setTimeout(() => {
+                try {
+                    fonte.source.stop();
+                    fonte.source.disconnect();
+                    fonte.gain.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            }, 140);
+        } catch {
+            // ignora cleanup
+        }
+    }
+
+    pararTodosLoops(): void {
+        this.pararPortal3D();
+        this.pararContagemVida();
     }
 }
 

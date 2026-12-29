@@ -660,6 +660,18 @@ export function criarTesteMultiplayer(
                 corrida = acao.correndo ? 1 : 0;
                 invisivelAtivo = acao.invisivel;
                 raioXAtivo = acao.raioXAtivo;
+
+                // Passos por cadência sincronizada à velocidade real do bot (áudio 3D só dispara se < 4.8m!)
+                if (velocidade > 0.65 && typeof extras?.onPassoBot === 'function') {
+                    const intervaloPasso = Math.max(0.2, Math.min(0.54, 1.32 / Math.max(1.5, velocidade)));
+                    bot.passoAcum = (bot.passoAcum || 0) + dtBot;
+                    if (bot.passoAcum >= intervaloPasso) {
+                        bot.passoAcum -= intervaloPasso;
+                        extras.onPassoBot(bot.root.position, corrida > 0.5);
+                    }
+                } else {
+                    bot.passoAcum = 0.14;
+                }
             } else {
                 // Fallback no modo Playground (sem ruas da Cidade)
                 corrida = .5 + .5 * Math.tanh(4 * Math.sin(bot.tempo * .9 + bot.rota.fase));

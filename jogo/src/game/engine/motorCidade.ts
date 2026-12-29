@@ -560,6 +560,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   malhasPredios: cameraObstacleMeshes,
                   onColetarAgua: () => {
                       sistemaEstamina.adicionarAgua(1);
+                      audioEngine.tocarSfx('agua-coleta', 0.85);
                   },
                   podeColetarAgua: () =>
                       sistemaEstamina.estado.aguaGotas < 3 ||
@@ -1332,6 +1333,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                         });
                     }
                 },
+                onPassoBot: (posBot: { x: number; y: number; z: number }, correndoBot: boolean) => {
+                    audioEngine.tocarPasso3D(posBot, correndoBot);
+                },
             }
         );
         sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite, velocidadesPadrao);
@@ -1362,6 +1366,31 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 torreSalve.estaAtiva(),
                 torreSalve.estaAtiva() ? torreSalve.root.position : null
             );
+
+            // Passos do jogador por cadência sincronizada à velocidade real (sem distorção de pitch!)
+            if (!noLimboLocal && playerState.isGrounded && actualSpeed > 0.65 && salto.roll === null) {
+                const intervaloPasso = Math.max(0.2, Math.min(0.54, 1.32 / Math.max(1.5, actualSpeed)));
+                (playerState as any)._passoAcum = ((playerState as any)._passoAcum ?? 0.14) + dt;
+                if ((playerState as any)._passoAcum >= intervaloPasso) {
+                    (playerState as any)._passoAcum -= intervaloPasso;
+                    audioEngine.tocarPassoLocal(playerState.isRunningMode);
+                }
+            } else {
+                (playerState as any)._passoAcum = 0.14;
+            }
+
+            // Relógio cinemático de urgência: toca só quando sendo visto e com vida < 60% (últimos ~5-6s)
+            const euPartida = motorPartida?.obterParticipante?.('voce');
+            const alertaContagem = Boolean(
+                euPartida &&
+                    !euPartida.capturado &&
+                    euPartida.papel === 'fugitivo' &&
+                    euPartida.sendoVisto &&
+                    euPartida.vida < 60 &&
+                    euPartida.vida > 0
+            );
+            const urgencia = alertaContagem ? Math.max(0, Math.min(1, (60 - euPartida.vida) / 60)) : 0;
+            audioEngine.atualizarContagemVida(alertaContagem, urgencia);
         }
         if (atualizarEscuridaoLia) {
             const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
@@ -1636,7 +1665,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         dispose: () => {
             if (disposed) return;
             disposed = true;
-            audioEngine.pararPortal3D();
+            audioEngine.pararTodosLoops();
             if (timerRecuperacaoContexto) window.clearTimeout(timerRecuperacaoContexto);
             limparTimeouts();
             for (const fn of cleanups) fn();
