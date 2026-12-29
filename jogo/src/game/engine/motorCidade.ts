@@ -1,0 +1,1465 @@
+/**
+ * Motor 3D Modular da Fase Cidade / Playground / Asset Zoo (HIDEFALL).
+ * Refatoração completa de `lia-preview/movimento/camera.html` para TypeScript modular,
+ * rodando Babylon.js diretamente no React (sem `<iframe>`), com 100% de paridade
+ * de regras, física, shaders, controles, cache (`lia_camera_settings_v1`) e limpeza de memória.
+ */
+
+import { carregarBabylon, importarModuloMovimento } from './babylonLoader';
+import { criarPosProcessoUE5 } from './posProcesso';
+import { criarControlesEntrada } from './controlesEntrada';
+import { criarSistemaNpcEAudicao } from './npcEAudicao';
+import { criarPainelECache } from './painelECache';
+import type { InstanciaMotorCidade, OpcoesMotorCidade } from './tipos';
+
+function shortestAngleDiff(fromAngle: number, toAngle: number): number {
+    let diff = (toAngle - fromAngle + Math.PI) % (Math.PI * 2);
+    if (diff < 0) diff += Math.PI * 2;
+    return diff - Math.PI;
+}
+
+const IDS_DOM_DINAMICOS_JOGO = [
+    'hidefallPowerHud',
+    'hfXrayLens',
+    'hfPowerCollectBanner',
+    'hfWaterToast',
+    'hfClockPill',
+    'hfMatchHudRoot',
+    'hfRoleEntryBanner',
+];
+
+function limparDomDinamicoJogo(): void {
+    for (const id of IDS_DOM_DINAMICOS_JOGO) {
+        document.getElementById(id)?.remove();
+    }
+}
+
+export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<InstanciaMotorCidade> {
+    const {
+        canvas,
+        modo: modoCena,
+        emPartida,
+        papelJogador: papelParam,
+        servidorId: servidorParam,
+        signal,
+        onProgressoCarga,
+        onCenaPronta,
+        onContextoPerdido,
+        onEventoCaptura,
+        onCheckpointPartida,
+        onFimPartida,
+    } = opcoes;
+
+    const notificarProgresso = (pct: number, etapa: string) => {
+        if (!signal.aborted) onProgressoCarga?.(pct, etapa);
+    };
+
+    const cleanups: Array<() => void> = [];
+    const on = (
+        el: EventTarget | null | undefined,
+        type: string,
+        handler: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions
+    ) => {
+        if (!el) return;
+        el.addEventListener(type, handler, options);
+        cleanups.push(() => el.removeEventListener(type, handler, options));
+    };
+
+    const timeoutsAtivos = new Set<number>();
+    const agendarTimeout = (fn: () => void, ms: number): number => {
+        const id = window.setTimeout(() => {
+            timeoutsAtivos.delete(id);
+            if (!signal.aborted) fn();
+        }, ms);
+        timeoutsAtivos.add(id);
+        return id;
+    };
+
+    const limparTimeouts = () => {
+        for (const id of timeoutsAtivos) window.clearTimeout(id);
+        timeoutsAtivos.clear();
+    };
+
+    const noopInstancia: InstanciaMotorCidade = {
+        dispararMatchGo: () => {},
+        encerrarPartida: () => {},
+        dispose: () => {
+            limparTimeouts();
+            limparDomDinamicoJogo();
+        },
+    };
+
+    notificarProgresso(10, 'Carregando motor 3D Babylon.js…');
+    const BABYLON = await carregarBabylon();
+    if (signal.aborted) return noopInstancia;
+
+    notificarProgresso(16, 'Carregando módulos do mundo 3D…');
+    const [
+        { criarOclusaoDoPiso },
+        { criarSombrasDiurnas },
+        { criarCeuComNuvens },
+        { criarAsfalto },
+        { criarPrediosPlayground },
+        { criarSistemaClima },
+        { criarSistemaAtmosfera },
+        { criarSistemaVento },
+        { criarSistemaEscuridao },
+        { criarSistemaPostes },
+        { criarFaseCidade },
+        { sortearSpawnsPolarizados, encontrarSpawnMaisDistante },
+        { criarAssetZoo },
+        { lerCores, personalizarLia, lerPersonagem, obterPersonagem, aplicarEstiloAnime },
+        { criarSeguimento },
+        { lerAnalogico },
+        { criarEscada },
+        { corrida, configurarCorrida },
+        { criarSalto, alturaSegundoPuloPadrao },
+        { criarSistemaEstamina },
+        { criarMotorPartida },
+        { criarAnticolisao },
+        { criarImpulso },
+        { criarParticulasSolo },
+        { criarTorreEnergia },
+        { criarFumacaCaptura },
+        { criarSistemaPoderes },
+        { criarCronometroCiclo },
+        { criarTesteMultiplayer },
+        { animacaoHumana },
+        { carregarAnimacoesExtras },
+        { criarAnimacoesContextuais },
+        { criarLocomocaoAvancada },
+    ] = await Promise.all([
+        importarModuloMovimento('cenario/oclusao.js'),
+        importarModuloMovimento('cenario/sombras.js'),
+        importarModuloMovimento('cenario/nuvens.js'),
+        importarModuloMovimento('cenario/asfalto.js'),
+        importarModuloMovimento('cenario/predios.js'),
+        importarModuloMovimento('cenario/clima.js'),
+        importarModuloMovimento('cenario/atmosfera.js'),
+        importarModuloMovimento('cenario/vento.js'),
+        importarModuloMovimento('cenario/escuridao.js'),
+        importarModuloMovimento('cenario/postes.js'),
+        importarModuloMovimento('cenario/cidade.js'),
+        importarModuloMovimento('cenario/spawnsPolarizados.js'),
+        importarModuloMovimento('cenario/zoo.js'),
+        importarModuloMovimento('personagens/personalizacao.js'),
+        importarModuloMovimento('camera/seguimento.js'),
+        importarModuloMovimento('controles/analogico.js'),
+        importarModuloMovimento('cenario/escada.js'),
+        importarModuloMovimento('personagens/corrida.js'),
+        importarModuloMovimento('fisica/salto.js'),
+        importarModuloMovimento('fisica/estamina.js'),
+        importarModuloMovimento('fisica/partidaMotor.js'),
+        importarModuloMovimento('camera/anticolisao.js'),
+        importarModuloMovimento('efeitos/impulso.js'),
+        importarModuloMovimento('efeitos/particulasSolo.js'),
+        importarModuloMovimento('efeitos/torreEnergia.js'),
+        importarModuloMovimento('efeitos/fumacaCaptura.js'),
+        importarModuloMovimento('efeitos/poderes.js'),
+        importarModuloMovimento('cenario/cronometroCiclo.js'),
+        importarModuloMovimento('testes/multiplayer.js'),
+        importarModuloMovimento('personagens/animacao.js'),
+        importarModuloMovimento('personagens/animacoes/catalogo.js'),
+        importarModuloMovimento('personagens/animacoes/contextuais.js'),
+        importarModuloMovimento('personagens/animacoes/locomocao.js'),
+    ]);
+
+    if (signal.aborted) return noopInstancia;
+
+    // Garante DOM limpo antes de montar os widgets dinâmicos (poderes, relógio, placar)
+    limparDomDinamicoJogo();
+
+    // ============================================================================
+    // 1. INICIALIZAÇÃO DO MOTOR BABYLON.JS E CENA URBANA (GRAMA, RUAS E PRÉDIOS)
+    // ============================================================================
+    const engine = new BABYLON.Engine(canvas, true, {
+        preserveDrawingBuffer: false,
+        stencil: false,
+        antialias: true,
+        adaptToDeviceRatio: true,
+        powerPreference: 'high-performance',
+    });
+
+    let disposed = false;
+    const QUALITY_MODES = [
+        { id: 'hd', label: 'HD Nativo', dpr: 2.5, scale: (dpr: number) => 1 / Math.min(dpr, 2.5) },
+        { id: 'equilibrado', label: 'Equilibrado', dpr: 1.55, scale: (dpr: number) => 1 / Math.min(dpr, 1.55) },
+        { id: 'medio', label: 'Médio (1×)', dpr: 1.0, scale: () => 1.0 },
+        { id: 'leve', label: 'Modo Leve', dpr: 0.8, scale: () => 1.25 },
+    ];
+    let qualityModeIdx = 0;
+    let isHighQuality = true;
+
+    function applyGraphicsQuality(modeOrBool: boolean | string | number) {
+        if (typeof modeOrBool === 'boolean') {
+            qualityModeIdx = modeOrBool ? 0 : 3;
+        } else if (typeof modeOrBool === 'string') {
+            const idx = QUALITY_MODES.findIndex((m) => m.id === modeOrBool);
+            qualityModeIdx = idx >= 0 ? idx : 0;
+        } else if (typeof modeOrBool === 'number') {
+            qualityModeIdx = ((modeOrBool % QUALITY_MODES.length) + QUALITY_MODES.length) % QUALITY_MODES.length;
+        }
+        const mode = QUALITY_MODES[qualityModeIdx];
+        isHighQuality = qualityModeIdx === 0;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        engine.setHardwareScalingLevel(mode.scale(dpr));
+        return mode;
+    }
+    applyGraphicsQuality('hd');
+
+    const scene = new BABYLON.Scene(engine);
+    on(window, 'pagehide', (event: Event) => {
+        const pe = event as PageTransitionEvent;
+        if (!pe.persisted && !disposed) engine.dispose();
+    });
+    scene.clearColor = new BABYLON.Color4(0.48, 0.72, 0.95, 1.0);
+    scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+    scene.fogDensity = 0.0065;
+    scene.fogColor = new BABYLON.Color3(0.58, 0.78, 0.96);
+
+    // Iluminação Solar + Hemisférica
+    const hemiLight = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
+    hemiLight.intensity = 0.54;
+    hemiLight.groundColor = new BABYLON.Color3(0.22, 0.30, 0.25);
+
+    const dirLight = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(-0.82, -1, 0.40).normalize(), scene);
+    dirLight.position = new BABYLON.Vector3(30, 50, -30);
+    dirLight.intensity = 1.36;
+
+    // ============================================================================
+    // 2. CONSTRUÇÃO DO MUNDO: GRAMA, AVENIDAS CRUZADAS, CALÇADAS E PRÉDIOS
+    // ============================================================================
+    const cameraObstacleMeshes: any[] = [];
+    const buildingData: any[] = [];
+    const sombras = criarSombrasDiurnas(dirLight, scene);
+    const renovarNuvens = criarCeuComNuvens(scene);
+    const toggleDayShadowsBtn = document.getElementById('toggleDayShadowsBtn');
+
+    function matte(hex: string) {
+        const material = new BABYLON.StandardMaterial(hex, scene);
+        material.diffuseColor = BABYLON.Color3.FromHexString(hex);
+        material.specularColor = BABYLON.Color3.Black();
+        material.diffuseColor.scaleInPlace(0.51);
+        return material;
+    }
+
+    notificarProgresso(24, 'Montando a cidade e prédios…');
+    const postes = criarSistemaPostes(scene);
+    const plazaRadius = 15;
+    let asfalto: any;
+    let floorHeight: any;
+    let limitesMundo: any;
+    let atualizarPenumbra: ((pos: any, ehNoite: boolean) => void) | undefined;
+    let atualizarArvores: ((...args: any[]) => void) | undefined;
+    let spawnX = 0;
+    let spawnZ = -4;
+    let spawnsPolarizados: any = null;
+
+    if (modoCena === 'cidade') {
+        const fase = criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, sombras, postes });
+        asfalto = fase.asfalto;
+        floorHeight = fase.floorHeight;
+        limitesMundo = fase.limites;
+        atualizarPenumbra = fase.atualizarPenumbra;
+        atualizarArvores = fase.atualizarArvores;
+        if (emPartida) {
+            spawnsPolarizados = sortearSpawnsPolarizados(papelParam);
+            (window as any).__hidefallSpawns = spawnsPolarizados;
+            spawnX = spawnsPolarizados.jogador.x;
+            spawnZ = spawnsPolarizados.jogador.z;
+        } else {
+            spawnX = fase.spawn.x;
+            spawnZ = fase.spawn.z;
+        }
+        notificarProgresso(46, 'Carregando personagem e animações…');
+    } else if (modoCena === 'zoo') {
+        const zoo = criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombras, postes, matte });
+        asfalto = zoo.asfalto;
+        floorHeight = zoo.floorHeight;
+        limitesMundo = zoo.limites;
+        atualizarArvores = zoo.atualizarArvores;
+        spawnX = zoo.spawn.x;
+        spawnZ = zoo.spawn.z;
+    } else {
+        asfalto = criarAsfalto(scene);
+        sombras.registrar(asfalto, false);
+        const gardenRadius = plazaRadius + 2.5;
+        const grass = matte('#86ad80');
+        const wood = matte('#84634b');
+        const leaves = ['#538a75', '#83a35f', '#538477', '#e7a755'].map(matte);
+        for (let i = 0; i < 32; i++) {
+            const angle = (i * Math.PI) / 16;
+            const x = gardenRadius * Math.sin(angle);
+            const z = gardenRadius * Math.cos(angle);
+            const bed = BABYLON.MeshBuilder.CreateCylinder('Jardim', { height: 0.25, diameter: 4.3, tessellation: 12 }, scene);
+            bed.position.set(x, 0, z);
+            bed.material = grass;
+            sombras.registrar([bed], false);
+            const trunk = BABYLON.MeshBuilder.CreateCylinder('Tronco', { height: 1.7, diameter: 0.23, tessellation: 7 }, scene);
+            cameraObstacleMeshes.push(trunk);
+            trunk.material = wood;
+            trunk.position.set(x, 0.8, z);
+            const tree = BABYLON.MeshBuilder.CreateIcoSphere('Copa', { radius: 1, subdivisions: 2, flat: true }, scene);
+            tree.position.set(x, 2.1 + 0.4 * Math.cos(i * 7), z);
+            tree.scaling.y = 1.2 + 0.5 * Math.cos(i * 7);
+            cameraObstacleMeshes.push(tree);
+            tree.material = leaves[i % 4];
+        }
+        const wall = BABYLON.MeshBuilder.CreateBox('muroTeste', { width: 3, height: 2.2, depth: 0.34 }, scene);
+        wall.position.set(-5, 1.1, 3);
+        wall.material = matte('#aaa28c');
+        cameraObstacleMeshes.push(wall);
+        buildingData.push({ x: -5, z: 3, w: 3, d: 0.34, height: 2.2 });
+        criarPrediosPlayground(scene, { buildingData, cameraObstacleMeshes, sombras });
+        floorHeight = criarEscada(scene, matte, cameraObstacleMeshes);
+        sombras.registrar(cameraObstacleMeshes.filter((m) => m.isVisible));
+        for (const m of cameraObstacleMeshes) {
+            if (m.name === 'Copa') m.receiveShadows = false;
+        }
+        limitesMundo = { tipo: 'circulo', raio: plazaRadius };
+    }
+
+    const clima = criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes });
+    const escuridao = criarSistemaEscuridao(buildingData, dirLight, postes.obterIluminacao);
+    const oclusao = criarOclusaoDoPiso(scene, buildingData);
+    if (modoCena === 'playground') oclusao.registrar(asfalto);
+
+    function definirSombras(ativo: boolean) {
+        sombras.ativo = ativo;
+        oclusao.definirAtiva(ativo);
+        if (toggleDayShadowsBtn) {
+            toggleDayShadowsBtn.setAttribute('aria-pressed', String(ativo));
+            toggleDayShadowsBtn.textContent = ativo ? 'Sombras: ligadas' : 'Sombras: desligadas';
+        }
+    }
+    on(toggleDayShadowsBtn, 'click', () => definirSombras(!sombras.ativo));
+
+    const limitarCamera = criarAnticolisao(cameraObstacleMeshes);
+    const ancoraCamera = new BABYLON.Vector3();
+    const deslocamentoAlvo = new BABYLON.Vector3();
+
+    const playerRoot = new BABYLON.TransformNode('playerRoot', scene);
+    playerRoot.position.set(spawnX, floorHeight(spawnX, spawnZ), spawnZ);
+
+    // Garante que qualquer Torre (Salve ou teletransporte), Card ou Água nasça ESTRITAMENTE
+    // no asfalto de uma rua DENTRO da zona jogável (nunca fora do limite invisível, nunca na calçada/grama/prédio).
+    function estaNaRuaLimpa(x: number, z: number, folgaPredio = 2.4): boolean {
+        if (limitesMundo?.tipo === 'retangulo') {
+            const limX = limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49;
+            const limZ = limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46;
+            if (Math.abs(x) > limX - 4.5 || Math.abs(z) > limZ - 4.5) {
+                return false;
+            }
+        }
+        if (floorHeight(x, z) > 0.02) return false;
+        if (floorHeight.surfaceType && floorHeight.surfaceType(x, z) === 'grama') return false;
+        for (let i = 0; i < buildingData.length; i++) {
+            const b = buildingData[i];
+            if (Math.abs(x - b.x) < b.w * 0.5 + folgaPredio && Math.abs(z - b.z) < b.d * 0.5 + folgaPredio) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function encontrarPontoNaRua(xAlvo: number, zAlvo: number) {
+        let cxBase = xAlvo;
+        let czBase = zAlvo;
+        if (limitesMundo?.tipo === 'retangulo') {
+            const limX = (limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49) - 5.0;
+            const limZ = (limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46) - 5.0;
+            cxBase = Math.max(-limX, Math.min(limX, xAlvo));
+            czBase = Math.max(-limZ, Math.min(limZ, zAlvo));
+        }
+        if (estaNaRuaLimpa(cxBase, czBase)) return { x: cxBase, y: floorHeight(cxBase, czBase), z: czBase };
+        for (let raio = 2; raio <= 36; raio += 2) {
+            for (let i = 0; i < 16; i++) {
+                const ang = (i / 16) * Math.PI * 2;
+                const cx = cxBase + Math.cos(ang) * raio;
+                const cz = czBase + Math.sin(ang) * raio;
+                if (estaNaRuaLimpa(cx, cz)) return { x: cx, y: floorHeight(cx, cz), z: cz };
+            }
+        }
+        return { x: 0, y: floorHeight(0, 0), z: 0 };
+    }
+
+    // Torres de Energia 3D (teletransporte de nascimento do jogador + bots & Torre do Salve)
+    const torreSpawn = criarTorreEnergia(scene, { tipo: papelParam, altura: 28, raioBase: 1.55 });
+    const torreSalve = criarTorreEnergia(scene, { tipo: 'salve', altura: 26, raioBase: 1.45 });
+    const torresBots = [
+        criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
+        criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
+        criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
+    ];
+
+    if (modoCena === 'cidade') {
+        const candidatosSalve = [
+            [0, 0],
+            [-25.5, 0],
+            [25.5, 0],
+            [0, 22],
+            [0, -22],
+        ];
+        const [sx, sz] = candidatosSalve[Math.floor(Math.random() * candidatosSalve.length)];
+        const pontoSalve = encontrarPontoNaRua(sx, sz);
+        torreSalve.ativar({
+            tipo: 'salve',
+            posicao: pontoSalve,
+            duracaoSegundos: 0,
+        });
+    }
+
+    let entradaDisparada = false;
+    let multiplayerTeste: any = null;
+
+    function iniciarSequenciaEntradaPartida() {
+        if (entradaDisparada || !emPartida || disposed) return;
+        entradaDisparada = true;
+
+        // 1. Acende a torre de teletransporte em cima do jogador (dura 5.5s)
+        torreSpawn.ativar({
+            tipo: papelParam,
+            posicao: { x: playerRoot.position.x, y: playerRoot.position.y, z: playerRoot.position.z },
+            duracaoSegundos: 5.5,
+        });
+
+        // 2. Acende as torres dos outros 3 jogadores/bots nascendo pela cidade ao fundo
+        const posicoesBots = multiplayerTeste?.obterPosicoes?.() || [];
+        const indiceBotCacador = papelParam === 'fugitivo' ? 0 : -1;
+        posicoesBots.slice(0, torresBots.length).forEach((pos: any, idx: number) => {
+            const tipoBot = idx === indiceBotCacador ? 'cacador' : 'fugitivo';
+            torresBots[idx].ativar({
+                tipo: tipoBot,
+                posicao: { x: pos.x, y: pos.y, z: pos.z },
+                duracaoSegundos: 5.5,
+            });
+        });
+
+        // 3. Após 0.7s vendo o feixe de energia em cena, exibe a faixa minimalista aprovada no topo-centro
+        agendarTimeout(() => {
+            document.getElementById('hfRoleEntryBanner')?.remove();
+            const banner = document.createElement('div');
+            banner.id = 'hfRoleEntryBanner';
+            const ehCacador = papelParam === 'cacador';
+            const corDestaque = ehCacador ? '#f59e0b' : '#38bdf8';
+            const linhaCor = ehCacador ? 'rgba(245,158,11,0.75)' : 'rgba(56,189,248,0.8)';
+            banner.setAttribute('role', 'status');
+            banner.style.cssText = [
+                'position:fixed',
+                'top:max(84px, calc(env(safe-area-inset-top) + 76px))',
+                'left:50%',
+                'transform:translateX(-50%) translateY(-6px)',
+                'pointer-events:none',
+                'z-index:50',
+                'opacity:0',
+                'transition:opacity 0.35s ease, transform 0.35s ease',
+                'max-width:92vw',
+                'padding:7px 26px',
+                'background:linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.86) 18%, rgba(10,16,32,0.86) 82%, rgba(10,16,32,0) 100%)',
+                `border-top:1.5px solid ${linhaCor}`,
+                `border-bottom:1.5px solid ${linhaCor}`,
+                'font-family:Inter,system-ui,sans-serif',
+                'text-align:center',
+                'white-space:nowrap',
+            ].join(';');
+            banner.innerHTML = `
+                <span style="font-size:clamp(12px,2.2vw,16px);font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${corDestaque};">
+                    ${ehCacador ? 'CAÇADOR' : 'FUGITIVO'}
+                </span>
+                <span style="font-size:clamp(11px,2vw,15px);font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#f8fafc;">
+                    &nbsp;—&nbsp;${ehCacador ? 'ENCONTRE OS FUGITIVOS' : 'ESCONDA-SE DO CAÇADOR'}
+                </span>
+            `;
+            document.body.appendChild(banner);
+            requestAnimationFrame(() => {
+                banner.style.opacity = '1';
+                banner.style.transform = 'translateX(-50%) translateY(0)';
+            });
+            agendarTimeout(() => {
+                banner.style.opacity = '0';
+                banner.style.transform = 'translateX(-50%) translateY(-6px)';
+            }, 3400);
+            agendarTimeout(() => {
+                banner.remove();
+            }, 3900);
+        }, 700);
+    }
+
+    // ============================================================================
+    // 3. PERSONAGEM (LIA), ANIMAÇÕES, ESTAMINA, PODERES, RELÓGIO E MOTOR DE PARTIDA
+    // ============================================================================
+    const playerVisual = new BABYLON.TransformNode('playerVisual', scene);
+    playerVisual.parent = playerRoot;
+    let poseLia: any;
+    let clipesLia: any;
+    let atualizarEscuridaoLia: any;
+    let malhasLia: any[] = [];
+    const coresJogador = lerCores();
+    const personagemAtual = obterPersonagem(lerPersonagem());
+
+    try {
+        const lia = await BABYLON.SceneLoader.ImportMeshAsync('', '/movimento/personagens/', personagemAtual.arquivo, scene);
+        if (signal.aborted) {
+            engine.dispose();
+            return noopInstancia;
+        }
+        malhasLia = lia.meshes;
+        lia.meshes[0].parent = playerVisual;
+        if (personagemAtual.estilo === 'anime') aplicarEstiloAnime(lia.meshes);
+        personalizarLia(lia.meshes)(coresJogador);
+        sombras.registrar(lia.meshes);
+        postes.registrarPersonagem(lia.meshes);
+        atualizarEscuridaoLia = escuridao.criarControladorPersonagem(lia.meshes, true);
+        const response = await fetch('/movimento/personagens/lia-ual.json');
+        if (!response.ok) throw new Error('Clipes da Lia indisponíveis');
+        clipesLia = await response.json();
+        await carregarAnimacoesExtras(clipesLia, '/movimento/personagens/animacoes/');
+        if (signal.aborted) {
+            engine.dispose();
+            return noopInstancia;
+        }
+        poseLia = animacaoHumana(lia.skeletons[0], playerRoot, clipesLia, floorHeight, buildingData);
+    } catch (error) {
+        console.error('[motorCidade] Falha ao carregar a Lia:', error);
+        engine.dispose();
+        throw error;
+    }
+
+    let sistemaPoderes: any = null;
+    const sistemaEstamina = criarSistemaEstamina({
+        onAguaMudou: (gotas: number) => {
+            sistemaPoderes?.definirAguaGotas(gotas);
+        },
+    });
+    (window as any).__hidefallEstamina = sistemaEstamina;
+
+    sistemaPoderes =
+        modoCena === 'cidade'
+            ? criarSistemaPoderes(scene, {
+                  encontrarPontoNaRua,
+                  spawnPos: { x: spawnX, y: floorHeight(spawnX, spawnZ), z: spawnZ },
+                  malhasJogador: malhasLia,
+                  sombras,
+                  malhasPredios: cameraObstacleMeshes,
+                  onColetarAgua: () => {
+                      sistemaEstamina.adicionarAgua(1);
+                  },
+                  podeColetarAgua: () =>
+                      sistemaEstamina.estado.aguaGotas < 3 ||
+                      sistemaEstamina.estado.recuperandoFolego ||
+                      sistemaEstamina.estado.estamina < 95,
+              })
+            : null;
+    if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
+
+    let painelCtrlRef: ReturnType<typeof criarPainelECache> | null = null;
+
+    const cronometroCiclo =
+        modoCena === 'cidade'
+            ? criarCronometroCiclo({
+                  duracaoSegundos: 7 * 60,
+                  papelJogador: papelParam,
+                  onTrocarPeriodo: (periodo: string) => {
+                      clima.setModo(periodo);
+                      painelCtrlRef?.atualizarUIClima();
+                  },
+              })
+            : null;
+    if (cronometroCiclo) (window as any).__hidefallCiclo = cronometroCiclo;
+
+    const animacoesContextuais = criarAnimacoesContextuais(buildingData);
+    const locomocaoAvancada = criarLocomocaoAvancada();
+    const camForwardLoco = new BABYLON.Vector3();
+    let ultimoContextualAtivo = false;
+    const fumacaCaptura = criarFumacaCaptura(scene);
+    let indiceTorreRespawnBot = 0;
+
+    const motorPartida =
+        modoCena === 'cidade'
+            ? criarMotorPartida({
+                  papelJogador: papelParam,
+                  servidorId: servidorParam,
+                  obstaculos: buildingData,
+                  onJogadorCapturado: (fug: any) => {
+                      fumacaCaptura.estourar({
+                          x: fug.x,
+                          y: floorHeight(fug.x, fug.z),
+                          z: fug.z,
+                      });
+                      if (fug.ehLocal) {
+                          for (const m of malhasLia) {
+                              if (m) m.isVisible = false;
+                          }
+                          sombras.remover(malhasLia);
+                      }
+                  },
+                  onJogadorRenascer: (fug: any, cacador: any) => {
+                      const dest = encontrarSpawnMaisDistante(cacador);
+                      const yDest = floorHeight(dest.x, dest.z);
+                      const pontoDest = { x: dest.x, y: yDest, z: dest.z };
+                      if (fug.ehLocal) {
+                          playerRoot.position.set(dest.x, yDest, dest.z);
+                          sistemaEstamina.resetarParaRespawn?.();
+                          sistemaPoderes?.resetarParaRespawn?.();
+                          for (const m of malhasLia) {
+                              if (m) m.isVisible = true;
+                          }
+                          sombras.registrar(malhasLia, true);
+                          torreSpawn.ativar({
+                              tipo: 'fugitivo',
+                              posicao: pontoDest,
+                              duracaoSegundos: 3.4,
+                          });
+                      } else {
+                          multiplayerTeste?.reposicionarBot(fug.id, pontoDest);
+                          const torreBot = torresBots[indiceTorreRespawnBot % torresBots.length];
+                          indiceTorreRespawnBot++;
+                          torreBot?.ativar({
+                              tipo: 'fugitivo',
+                              posicao: pontoDest,
+                              duracaoSegundos: 3.4,
+                          });
+                      }
+                  },
+              })
+            : null;
+    if (motorPartida) (window as any).__hidefallPartida = motorPartida;
+
+    // Ponte direta dos eventos do motorPartida (postMessage no mesmo window) para callbacks tipados do React
+    on(window, 'message', (ev: Event) => {
+        const msg = (ev as MessageEvent).data;
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.tipo === 'hidefall:evento_captura' && msg.evento) {
+            onEventoCaptura?.(msg.evento);
+        } else if (msg.tipo === 'hidefall:checkpoint_partida' && msg.checkpoint) {
+            onCheckpointPartida?.(msg.checkpoint);
+        } else if (msg.tipo === 'hidefall:fim_partida' && msg.resultado) {
+            onFimPartida?.(msg.resultado);
+        }
+    });
+
+    notificarProgresso(74, 'Preparando poderes, bots e iluminação…');
+    multiplayerTeste = criarTesteMultiplayer(
+        scene,
+        floorHeight,
+        clipesLia,
+        coresJogador,
+        sombras,
+        buildingData,
+        escuridao,
+        {
+            modoCidade: modoCena === 'cidade',
+            papelJogador: papelParam,
+            motorPartida,
+            sistemaPoderes,
+            spawnsBots: spawnsPolarizados ? spawnsPolarizados.bots : null,
+            onBotTocarTorre: () => {
+                const ang = Math.random() * Math.PI * 2;
+                const dest = encontrarPontoNaRua(spawnX + Math.cos(ang) * 28, spawnZ + Math.sin(ang) * 28);
+                const prox = encontrarPontoNaRua(dest.x > 0 ? -18 : 18, dest.z > 0 ? -18 : 18);
+                torreSalve.posicionar(prox.x, prox.y, prox.z);
+                return dest;
+            },
+        }
+    );
+    (window as any).__hidefallBots = multiplayerTeste;
+
+    const endMatchBtn = document.getElementById('endMatchBtn');
+    on(endMatchBtn, 'click', () => {
+        motorPartida?.encerrar('host_ended');
+    });
+
+    const toggleBotsBtn = document.getElementById('toggleBotsBtn') as HTMLButtonElement | null;
+    on(toggleBotsBtn, 'click', async () => {
+        if (!toggleBotsBtn) return;
+        if (toggleBotsBtn.getAttribute('aria-pressed') === 'true') {
+            multiplayerTeste.desativar();
+            toggleBotsBtn.setAttribute('aria-pressed', 'false');
+            toggleBotsBtn.textContent = 'Bots: 0';
+            return;
+        }
+        toggleBotsBtn.disabled = true;
+        toggleBotsBtn.textContent = 'Carregando bots…';
+        try {
+            await multiplayerTeste.ativar();
+            toggleBotsBtn.setAttribute('aria-pressed', 'true');
+            toggleBotsBtn.textContent = 'Bots: 3';
+        } catch (erro) {
+            console.error(erro);
+            toggleBotsBtn.textContent = 'Tentar bots de novo';
+        } finally {
+            toggleBotsBtn.disabled = false;
+        }
+    });
+
+    if (emPartida && modoCena === 'cidade') {
+        try {
+            await multiplayerTeste.ativar();
+            if (toggleBotsBtn) {
+                toggleBotsBtn.setAttribute('aria-pressed', 'true');
+                toggleBotsBtn.textContent = 'Bots: 3';
+            }
+        } catch (erro) {
+            console.error(erro);
+        }
+    }
+
+    if (signal.aborted) {
+        multiplayerTeste?.desativar?.();
+        engine.dispose();
+        limparDomDinamicoJogo();
+        return noopInstancia;
+    }
+
+    // ============================================================================
+    // 4. CÂMERA CINEMATOGRÁFICA UE5, ATMOSFERA, VENTO, PÓS-PROCESSO, NPC E CONTROLES
+    // ============================================================================
+    const camera = new BABYLON.FreeCamera('SpringArmCam', new BABYLON.Vector3(0, 3, -10), scene);
+    const atmosfera = criarSistemaAtmosfera(scene, { dirLight, hemiLight, camera });
+    const vento = criarSistemaVento();
+    camera.minZ = 0.15;
+
+    const enquadramentoPadrao = { lenteMm: 25, inclinacaoGraus: 17, distancia: 6.5 };
+    const radianos = (graus: number) => (graus * Math.PI) / 180;
+    const calcularFov = (lenteMm: number) => 2 * Math.atan(24 / (2 * lenteMm));
+    camera.fov = calcularFov(enquadramentoPadrao.lenteMm);
+
+    const camConfig = {
+        targetYaw: 0,
+        targetPitch: radianos(enquadramentoPadrao.inclinacaoGraus),
+        yaw: 0,
+        pitch: radianos(enquadramentoPadrao.inclinacaoGraus),
+        rotSmoothSpeed: 8.0,
+        blurStrengthMultiplier: 1.3,
+        filterMode: 1,
+        chromaStrengthMultiplier: 0.6,
+        currentBlurVelX: 0,
+        currentBlurVelY: 0,
+        whipPanFocusLoss: 0,
+        breathTimer: 0,
+        soundScreenUV: new BABYLON.Vector2(-1, -1),
+        soundDistortRadius: 0.0,
+        soundDistortPower: 0.0,
+        desiredDistance: enquadramentoPadrao.distancia,
+        currentDistance: enquadramentoPadrao.distancia,
+        followSmoothSpeed: 6.5,
+        curveAutoAlignStrength: 2.2,
+        springRayEnabled: true,
+        collisionMargin: 0.45,
+        smoothTarget: new BABYLON.Vector3(spawnX, floorHeight(spawnX, spawnZ) + 1.65, spawnZ),
+        lookAheadOffset: new BABYLON.Vector3(0, 0, 0),
+    };
+
+    const posProcesso = criarPosProcessoUE5({
+        BABYLON,
+        engine,
+        scene,
+        camera,
+        playerRoot,
+        camConfig,
+        clima,
+        atmosfera,
+        escuridao,
+    });
+
+    const npcCtrl = criarSistemaNpcEAudicao({
+        BABYLON,
+        engine,
+        scene,
+        camera,
+        playerRoot,
+        camConfig,
+        buildingData,
+        cameraObstacleMeshes,
+        shortestAngleDiff,
+    });
+
+    const playerState = {
+        heading: 0,
+        walkSpeed: 2.6,
+        runSpeed: 4.1,
+        isRunningMode: false,
+        moveSpeed: 2.6,
+        currentSpeed: 0,
+        velocityX: 0,
+        velocityZ: 0,
+        velocityY: 0,
+        isGrounded: true,
+        walkCycle: 0,
+        turnRate: 0,
+    };
+
+    const seguimento = criarSeguimento(camConfig, shortestAngleDiff);
+    const salto = criarSalto(playerState, playerRoot.position, floorHeight, criarImpulso(scene));
+    const particulasSolo = criarParticulasSolo(scene);
+
+    const controles = criarControlesEntrada({
+        canvas,
+        camConfig,
+        playerState,
+        seguimento,
+        lerAnalogico,
+        salto,
+        alturaSegundoPuloPadrao,
+    });
+
+    const toggleQualityBtn = document.getElementById('toggleQualityBtn');
+    const qualityBtnLabel = document.getElementById('qualityBtnLabel');
+    on(toggleQualityBtn, 'click', () => {
+        const mode = applyGraphicsQuality(qualityModeIdx + 1);
+        if (qualityBtnLabel) qualityBtnLabel.textContent = mode.label;
+    });
+
+    // ============================================================================
+    // 5. PAINÉIS INTERATIVOS E CACHE (`lia_camera_settings_v1`)
+    // ============================================================================
+    const painelCtrl = criarPainelECache({
+        scene,
+        camera,
+        hemiLight,
+        dirLight,
+        playerRoot,
+        playerState,
+        camConfig,
+        enquadramentoPadrao,
+        radianos,
+        calcularFov,
+        salto,
+        seguimento,
+        corrida,
+        configurarCorrida,
+        clima,
+        escuridao,
+        atmosfera,
+        vento,
+        sombras,
+        definirSombras,
+        renovarNuvens,
+        npcCtrl,
+        posProcesso,
+        controles,
+        QUALITY_MODES,
+        getQualityModeIdx: () => qualityModeIdx,
+        getIsHighQuality: () => isHighQuality,
+        applyGraphicsQuality,
+    });
+    painelCtrlRef = painelCtrl;
+    const { bolhaSecundaria } = painelCtrl;
+
+    // ============================================================================
+    // 6. LOOP FÍSICO E MATEMÁTICA DE CÂMERA (EASE-OUT + SPRING-ARM + UE5 BLUR)
+    // ============================================================================
+    const springRayBadge = document.getElementById('springRayBadge');
+    const motionBlurBadge = document.getElementById('motionBlurBadge');
+
+    scene.onBeforeRenderObservable.add(() => {
+        const dt = Math.min(engine.getDeltaTime() * 0.001, 0.05);
+        const nowSec = performance.now() * 0.001;
+
+        const { joyInput, lookInput, keyState, setPlayerSprintingState } = controles;
+
+        // Entrada combinada (Joystick Touch ou WASD/Setas no PC)
+        const horizontal = Number(!!(keyState.KeyD || keyState.ArrowRight)) - Number(!!(keyState.KeyA || keyState.ArrowLeft));
+        const vertical = Number(!!(keyState.KeyW || keyState.ArrowUp)) - Number(!!(keyState.KeyS || keyState.ArrowDown));
+        const usandoTeclado = horizontal !== 0 || vertical !== 0;
+        const noLimboLocal = Boolean(motorPartida?.estaNoLimboLocal?.());
+        const descansoForcadoLocal = Boolean(sistemaEstamina.estado.bloqueiaMovimento);
+        const bloqueadoMover = noLimboLocal || descansoForcadoLocal;
+        const moveX = bloqueadoMover ? 0 : usandoTeclado ? horizontal : joyInput.x;
+        const moveY = bloqueadoMover ? 0 : usandoTeclado ? vertical : joyInput.y;
+        const inputMag = Math.min(1.0, Math.hypot(moveX, moveY));
+        const movendo = inputMag > 0;
+        const querCorrer = usandoTeclado ? Boolean(keyState.ShiftLeft || keyState.ShiftRight) : joyInput.correndo;
+        const estadoEstamina = sistemaEstamina.atualizar(dt, {
+            tentandoCorrer: querCorrer,
+            movendo,
+        });
+        const podeCorrerAgora = querCorrer && !estadoEstamina.recuperandoFolego && !estadoEstamina.bloqueiaMovimento;
+        setPlayerSprintingState(podeCorrerAgora);
+        const controleManual = seguimento.temControleManual(nowSec, lookInput.active);
+
+        const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
+        const targetHeading = seguimento.direcao(moveX, moveY);
+        const multEstamina = estadoEstamina.bloqueiaMovimento
+            ? 0
+            : playerState.isRunningMode
+              ? estadoEstamina.multiplicadorVelocidade
+              : 1;
+        const multPoder = sistemaPoderes?.estado.multiplicadorVelocidade ?? 1;
+        const desiredSpeed = playerState.moveSpeed * multEstamina * multPoder * inputMag;
+        const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65, desiredSpeed) : desiredSpeed;
+        camera.getDirectionToRef(BABYLON.Vector3.Forward(), camForwardLoco);
+        const camYawAtual = Math.atan2(camForwardLoco.x, camForwardLoco.z);
+        const estadoLoco = locomocaoAvancada.atualizar(dt, {
+            grounded: playerState.isGrounded,
+            rolling: salto.roll !== null,
+            movendo,
+            velX: playerState.velocityX,
+            velZ: playerState.velocityZ,
+            heading: playerState.heading,
+            targetHeading,
+            targetSpeed,
+            onSteps,
+            camYaw: camYawAtual,
+            cameraMovendoManual: Boolean(lookInput.active),
+            temContextual: ultimoContextualAtivo,
+        });
+
+        if (salto.roll !== null) {
+            playerState.turnRate = 0;
+            salto.avancarRolamento(dt, targetSpeed);
+            if (salto.roll > 0.72 && movendo) {
+                playerState.heading += shortestAngleDiff(playerState.heading, targetHeading) * -Math.expm1(-dt * 7);
+            }
+            playerState.velocityX = Math.sin(playerState.heading) * playerState.currentSpeed;
+            playerState.velocityZ = Math.cos(playerState.heading) * playerState.currentSpeed;
+        } else if (!playerState.isGrounded) {
+            if (movendo) {
+                const desired = Math.max(playerState.currentSpeed, playerState.moveSpeed) * inputMag;
+                const dx = Math.sin(targetHeading) * desired - playerState.velocityX;
+                const dz = Math.cos(targetHeading) * desired - playerState.velocityZ;
+                const fraction = Math.min(1, (3 * dt) / Math.max(0.001, Math.hypot(dx, dz)));
+                playerState.velocityX += dx * fraction;
+                playerState.velocityZ += dz * fraction;
+            }
+            playerState.currentSpeed = Math.hypot(playerState.velocityX, playerState.velocityZ);
+            if (playerState.currentSpeed > 0.08) {
+                const direction = Math.atan2(playerState.velocityX, playerState.velocityZ);
+                playerState.heading += shortestAngleDiff(playerState.heading, direction) * Math.min(1, dt * 10.5);
+            }
+        } else if (estadoLoco.movimento) {
+            playerState.velocityX = estadoLoco.movimento.velX;
+            playerState.velocityZ = estadoLoco.movimento.velZ;
+            playerState.currentSpeed = estadoLoco.movimento.speed;
+            playerState.heading = estadoLoco.movimento.heading;
+            playerState.turnRate = estadoLoco.movimento.turnRate;
+        }
+
+        let nextX = playerRoot.position.x + playerState.velocityX * dt;
+        let nextZ = playerRoot.position.z + playerState.velocityZ * dt;
+
+        if (limitesMundo.tipo === 'retangulo') {
+            nextX = BABYLON.Scalar.Clamp(nextX, -limitesMundo.xMax, limitesMundo.xMax);
+            nextZ = BABYLON.Scalar.Clamp(nextZ, -limitesMundo.zMax, limitesMundo.zMax);
+        } else {
+            const proposedRadius = Math.hypot(nextX, nextZ);
+            if (proposedRadius > limitesMundo.raio) {
+                nextX *= limitesMundo.raio / proposedRadius;
+                nextZ *= limitesMundo.raio / proposedRadius;
+            }
+        }
+
+        const playerRadius = 0.28;
+        let bloqueouX = false;
+        let bloqueouZ = false;
+        for (let i = 0; i < buildingData.length; i++) {
+            const b = buildingData[i];
+            const topo = (b.baseY || 0) + b.height;
+            if (playerRoot.position.y >= topo - 0.14) continue;
+            const halfW = b.w * 0.5 + playerRadius;
+            const halfD = b.d * 0.5 + playerRadius;
+            const dx = nextX - b.x;
+            const dz = nextZ - b.z;
+            if (Math.abs(dx) >= halfW || Math.abs(dz) >= halfD) continue;
+
+            const penX = halfW - Math.abs(dx);
+            const penZ = halfD - Math.abs(dz);
+            if (penX < penZ) {
+                const ladoX = Math.sign(playerRoot.position.x - b.x) || Math.sign(dx) || 1;
+                nextX = b.x + ladoX * halfW;
+                bloqueouX = true;
+            } else {
+                const ladoZ = Math.sign(playerRoot.position.z - b.z) || Math.sign(dz) || 1;
+                nextZ = b.z + ladoZ * halfD;
+                bloqueouZ = true;
+            }
+        }
+
+        if (dt > 0) {
+            if (bloqueouX) playerState.velocityX = 0;
+            else playerState.velocityX = (nextX - playerRoot.position.x) / dt;
+            if (bloqueouZ) playerState.velocityZ = 0;
+            else playerState.velocityZ = (nextZ - playerRoot.position.z) / dt;
+            if ((bloqueouX || bloqueouZ) && !movendo && playerState.isGrounded) {
+                const atritoParede = Math.exp(-dt * 24);
+                playerState.velocityX *= atritoParede;
+                playerState.velocityZ *= atritoParede;
+            }
+        }
+
+        const actualSpeed = Math.hypot(playerState.velocityX, playerState.velocityZ);
+        playerRoot.position.x = nextX;
+        playerRoot.position.z = nextZ;
+
+        const contextualAtivo = animacoesContextuais.atualizar(
+            dt,
+            playerRoot.position,
+            actualSpeed,
+            playerState.isGrounded,
+            salto.roll !== null || movendo
+        );
+        ultimoContextualAtivo = Boolean(contextualAtivo);
+        let velAnimacao = actualSpeed;
+        let freandoAnimacao = !movendo || actualSpeed < 0.02;
+
+        if (contextualAtivo && !movendo) {
+            const diffHeading = shortestAngleDiff(playerState.heading, contextualAtivo.headingAlvo);
+            playerState.heading += diffHeading * (1 - Math.exp(-dt * 9.5));
+            if (contextualAtivo.tipo === 'aproximandoArvore' && contextualAtivo.distAlvo > 0.01) {
+                const passoMax = Math.min(contextualAtivo.distAlvo, contextualAtivo.velocidadeCaminhada * dt);
+                const candX = playerRoot.position.x + Math.sin(contextualAtivo.headingAlvo) * passoMax;
+                const candZ = playerRoot.position.z + Math.cos(contextualAtivo.headingAlvo) * passoMax;
+                let bloqueado = false;
+                for (let i = 0; i < buildingData.length; i++) {
+                    const b = buildingData[i];
+                    const topoObstaculo = (b.baseY || 0) + b.height;
+                    if (playerRoot.position.y >= topoObstaculo - 0.12) continue;
+                    if (Math.abs(candX - b.x) < b.w * 0.5 + playerRadius && Math.abs(candZ - b.z) < b.d * 0.5 + playerRadius) {
+                        bloqueado = true;
+                        break;
+                    }
+                }
+                if (!bloqueado && dt > 0) {
+                    playerRoot.position.x = candX;
+                    playerRoot.position.z = candZ;
+                    velAnimacao = passoMax / dt;
+                    freandoAnimacao = false;
+                }
+            } else if (contextualAtivo.tipo === 'pegarFolha' && contextualAtivo.recuoPasso > 0.0005) {
+                const candX = playerRoot.position.x - Math.sin(contextualAtivo.headingAlvo) * contextualAtivo.recuoPasso;
+                const candZ = playerRoot.position.z - Math.cos(contextualAtivo.headingAlvo) * contextualAtivo.recuoPasso;
+                let bloqueado = false;
+                for (let i = 0; i < buildingData.length; i++) {
+                    const b = buildingData[i];
+                    const topoObstaculo = (b.baseY || 0) + b.height;
+                    if (playerRoot.position.y >= topoObstaculo - 0.12) continue;
+                    if (Math.abs(candX - b.x) < b.w * 0.5 + playerRadius && Math.abs(candZ - b.z) < b.d * 0.5 + playerRadius) {
+                        bloqueado = true;
+                        break;
+                    }
+                }
+                if (!bloqueado) {
+                    playerRoot.position.x = candX;
+                    playerRoot.position.z = candZ;
+                }
+            } else if (contextualAtivo.distFace > 0.39) {
+                const passoEncosto = (contextualAtivo.distFace - 0.38) * (1 - Math.exp(-dt * 7.0));
+                playerRoot.position.x -= contextualAtivo.normalX * passoEncosto;
+                playerRoot.position.z -= contextualAtivo.normalZ * passoEncosto;
+            }
+        }
+        playerRoot.rotation.y = playerState.heading;
+
+        const surface = floorHeight(playerRoot.position.x, playerRoot.position.z);
+        if (playerState.isGrounded) {
+            if (playerRoot.position.y - surface > 0.22) {
+                playerState.isGrounded = false;
+                playerState.velocityY = 0;
+            } else if (surface - playerRoot.position.y <= 0.22) {
+                const moving = BABYLON.Scalar.Clamp(velAnimacao / 0.65, 0, 1);
+                const guide = BABYLON.Scalar.Lerp(surface, floorHeight.guide(playerRoot.position.x, playerRoot.position.z), moving);
+                playerRoot.position.y = BABYLON.Scalar.Lerp(playerRoot.position.y, guide, 1 - Math.exp(-dt * 20));
+            }
+        }
+        salto.update(dt);
+
+        const ehNoite = clima.modo === 'noite';
+        const estadoVento = vento.atualizar(dt);
+
+        // Animação procedural dos braços, pernas, inclinação e cabelo em camadas
+        const speedRatio = velAnimacao / playerState.moveSpeed;
+        poseLia(
+            dt,
+            velAnimacao,
+            playerState.isGrounded,
+            BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1),
+            salto.roll,
+            freandoAnimacao,
+            salto.numeroPulos,
+            {
+                contextual: contextualAtivo,
+                locomocao: contextualAtivo ? null : estadoLoco,
+                velocityY: playerState.velocityY,
+                vento: estadoVento,
+            }
+        );
+
+        // Pose rápida de puxar o fôlego (inclina levemente para frente respirando fundo; cancela na hora ao andar!)
+        const alvoFolegoX = estadoEstamina.puxandoFolegoAnim ? 0.34 + Math.sin(nowSec * 7.5) * 0.055 : 0;
+        playerVisual.rotation.x = BABYLON.Scalar.Lerp(playerVisual.rotation.x, alvoFolegoX, Math.min(1, dt * 10));
+
+        postes.atualizar(playerRoot.position, ehNoite);
+        atmosfera.atualizar(dt, playerRoot.position, ehNoite, estadoVento);
+        torreSpawn.atualizar(dt);
+        torreSalve.atualizar(dt);
+        fumacaCaptura.atualizar(dt);
+        for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dt);
+
+        // Regra oficial: APENAS Fugitivos podem teletransportar na Torre do Salve (o Caçador passa direto!)
+        if (modoCena === 'cidade' && papelParam !== 'cacador' && torreSalve.estaAtiva()) {
+            const dxT = playerRoot.position.x - torreSalve.root.position.x;
+            const dzT = playerRoot.position.z - torreSalve.root.position.z;
+            if (dxT * dxT + dzT * dzT < 2.25) {
+                const ang = Math.random() * Math.PI * 2;
+                const dest = encontrarPontoNaRua(spawnX + Math.cos(ang) * 26, spawnZ + Math.sin(ang) * 26);
+                playerRoot.position.set(dest.x, dest.y, dest.z);
+                torreSpawn.ativar({
+                    tipo: 'salve',
+                    posicao: dest,
+                    duracaoSegundos: 3.2,
+                });
+                const prox = encontrarPontoNaRua(dest.x > 0 ? -18 : 18, dest.z > 0 ? -18 : 18);
+                torreSalve.posicionar(prox.x, prox.y, prox.z);
+            }
+        }
+
+        atualizarPenumbra?.(playerRoot.position, ehNoite);
+        atualizarArvores?.(
+            dt,
+            playerRoot.position,
+            playerState.velocityX,
+            playerState.velocityZ,
+            !playerState.isGrounded,
+            floorHeight,
+            estadoVento,
+            bolhaSecundaria
+        );
+
+        const tipoPisoJogador = floorHeight.surfaceType
+            ? floorHeight.surfaceType(playerRoot.position.x, playerRoot.position.z)
+            : 'concreto';
+        particulasSolo.atualizarPersonagem(
+            'player',
+            dt,
+            playerRoot.position,
+            playerState.velocityX,
+            playerState.velocityZ,
+            playerState.isGrounded,
+            playerState.isRunningMode,
+            salto.roll !== null,
+            tipoPisoJogador
+        );
+        particulasSolo.atualizar(dt);
+
+        if (sistemaPoderes) {
+            sistemaPoderes.atualizar(dt, playerRoot.position);
+            bolhaSecundaria.raioXAtivo = Boolean(sistemaPoderes.estado.raioXAtivo);
+        }
+        cronometroCiclo?.atualizar(dt);
+        if (npcCtrl.isEnabled()) npcCtrl.atualizar(dt, nowSec);
+
+        if (motorPartida) {
+            motorPartida.atualizarEstadoParticipante('voce', {
+                x: playerRoot.position.x,
+                z: playerRoot.position.z,
+                heading: playerState.heading,
+                invisivel: Boolean(sistemaPoderes?.estado.ativo && sistemaPoderes?.estado.poderId === 'invisibilidade'),
+                raioXAtivo: Boolean(sistemaPoderes?.estado.raioXAtivo),
+            });
+        }
+
+        multiplayerTeste.atualizar(
+            dt,
+            playerRoot.position,
+            ehNoite,
+            camera,
+            bolhaSecundaria,
+            torreSalve.estaAtiva() ? torreSalve.root.position : null
+        );
+
+        if (motorPartida && !motorPartida.encerrada) {
+            motorPartida.atualizar(dt);
+            if (emPartida && cronometroCiclo && cronometroCiclo.estado.ciclosCompletos >= 1) {
+                motorPartida.encerrar('time_up');
+            }
+        }
+
+        sombras.atualizar(playerRoot.position);
+        if (atualizarEscuridaoLia) {
+            const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
+            const badgeEscuro = document.getElementById('alleyDarknessBadge');
+            if (badgeEscuro) {
+                const pct = `${Math.round(nivelEscuro * 100)}%`;
+                if (badgeEscuro.textContent !== pct) badgeEscuro.textContent = pct;
+            }
+        }
+
+        // ============================================================================
+        // 6.3 ATUALIZAÇÃO DA CÂMERA (INÉRCIA ROTACIONAL UE5 + MOTION BLUR + SPRING-ARM)
+        // ============================================================================
+        seguimento.atualizar(
+            dt,
+            playerState.heading,
+            moveX,
+            moveY,
+            movendo && actualSpeed > 0.15 && salto.roll === null,
+            controleManual
+        );
+        const prevYaw = camConfig.yaw;
+        const prevPitch = camConfig.pitch;
+
+        const rotLerp = -Math.expm1(-dt * camConfig.rotSmoothSpeed);
+        const yawDelta = shortestAngleDiff(camConfig.yaw, camConfig.targetYaw);
+        camConfig.yaw += yawDelta * rotLerp;
+        camConfig.pitch = BABYLON.Scalar.Lerp(camConfig.pitch, camConfig.targetPitch, rotLerp);
+
+        const angVelYaw = shortestAngleDiff(prevYaw, camConfig.yaw) / Math.max(dt, 0.001);
+        const angVelPitch = (camConfig.pitch - prevPitch) / Math.max(dt, 0.001);
+
+        const rawBlurX = -angVelYaw * 0.0042 * camConfig.blurStrengthMultiplier;
+        const rawBlurY = angVelPitch * 0.0035 * camConfig.blurStrengthMultiplier;
+
+        camConfig.currentBlurVelX = BABYLON.Scalar.Lerp(
+            camConfig.currentBlurVelX,
+            BABYLON.Scalar.Clamp(rawBlurX, -0.065, 0.065),
+            Math.min(1.0, dt * 16)
+        );
+        camConfig.currentBlurVelY = BABYLON.Scalar.Lerp(
+            camConfig.currentBlurVelY,
+            BABYLON.Scalar.Clamp(rawBlurY, -0.05, 0.05),
+            Math.min(1.0, dt * 16)
+        );
+
+        const rotSpeedTotal = Math.hypot(angVelYaw, angVelPitch);
+        const targetDefocus = BABYLON.Scalar.Clamp((rotSpeedTotal - 0.6) * 0.25 * camConfig.blurStrengthMultiplier, 0.0, 1.0);
+        camConfig.whipPanFocusLoss = BABYLON.Scalar.Lerp(camConfig.whipPanFocusLoss, targetDefocus, Math.min(1.0, dt * 10.0));
+
+        if (motionBlurBadge) {
+            if (!posProcesso.getMotionBlurAtivo()) {
+                motionBlurBadge.textContent = 'Motion Blur desligado';
+            } else if (
+                camConfig.whipPanFocusLoss > 0.08 ||
+                Math.hypot(camConfig.currentBlurVelX, camConfig.currentBlurVelY) > 0.004
+            ) {
+                const pct = Math.min(
+                    100,
+                    Math.round((camConfig.whipPanFocusLoss * 0.7 + Math.hypot(camConfig.currentBlurVelX, camConfig.currentBlurVelY) * 12) * 100)
+                );
+                motionBlurBadge.textContent = `💨 Motion Blur Ativo (${pct}%)`;
+                motionBlurBadge.className =
+                    'text-[10px] font-medium px-2 py-0.5 rounded-full bg-fuchsia-500/25 border border-fuchsia-400/50 text-fuchsia-200';
+            } else {
+                motionBlurBadge.textContent = '🎬 Foco Estável';
+                motionBlurBadge.className =
+                    'text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300';
+            }
+        }
+
+        // Seguimento do personagem com Ease-Out e Look-Ahead
+        const desiredLookAheadX = Math.sin(playerState.heading) * (speedRatio * 0.85);
+        const desiredLookAheadZ = Math.cos(playerState.heading) * (speedRatio * 0.85);
+        camConfig.lookAheadOffset.x = BABYLON.Scalar.Lerp(camConfig.lookAheadOffset.x, desiredLookAheadX, Math.min(1.0, dt * 4.5));
+        camConfig.lookAheadOffset.z = BABYLON.Scalar.Lerp(camConfig.lookAheadOffset.z, desiredLookAheadZ, Math.min(1.0, dt * 4.5));
+
+        const idealPivot = new BABYLON.Vector3(
+            playerRoot.position.x + camConfig.lookAheadOffset.x,
+            playerRoot.position.y + 1.55,
+            playerRoot.position.z + camConfig.lookAheadOffset.z
+        );
+        const followFactor = Math.min(1.0, dt * camConfig.followSmoothSpeed);
+        BABYLON.Vector3.LerpToRef(camConfig.smoothTarget, idealPivot, followFactor, camConfig.smoothTarget);
+
+        const cosPitch = Math.cos(camConfig.pitch);
+        const sinPitch = Math.sin(camConfig.pitch);
+        const offsetDir = new BABYLON.Vector3(
+            -Math.sin(camConfig.yaw) * cosPitch,
+            sinPitch,
+            -Math.cos(camConfig.yaw) * cosPitch
+        ).normalize();
+
+        let allowedDist = camConfig.desiredDistance;
+        let collidingBuilding = false;
+        if (camConfig.springRayEnabled) {
+            const meioQuadro = camera.minZ * Math.tan(camera.fov / 2);
+            const raio = meioQuadro * Math.hypot(1, engine.getAspectRatio(camera)) + 0.025;
+            ancoraCamera.set(playerRoot.position.x, playerRoot.position.y + 1.55, playerRoot.position.z);
+            camConfig.smoothTarget.subtractToRef(ancoraCamera, deslocamentoAlvo);
+            const tamanho = deslocamentoAlvo.length();
+            if (tamanho > 0.001) {
+                deslocamentoAlvo.scaleInPlace(1 / tamanho);
+                const livre = limitarCamera(ancoraCamera, deslocamentoAlvo, tamanho, raio);
+                if (livre < tamanho) {
+                    camConfig.smoothTarget.copyFrom(ancoraCamera).addInPlace(deslocamentoAlvo.scaleInPlace(livre));
+                }
+            }
+            allowedDist = limitarCamera(camConfig.smoothTarget, offsetDir, allowedDist, raio);
+            collidingBuilding = allowedDist < camConfig.desiredDistance;
+        }
+
+        const minCamY = 0.28;
+        if (offsetDir.y < -0.01) {
+            allowedDist = Math.min(allowedDist, Math.max(0, (camConfig.smoothTarget.y - minCamY) / -offsetDir.y));
+        }
+
+        const targetDistance = collidingBuilding ? Math.max(0, allowedDist - camConfig.collisionMargin * 0.25) : allowedDist;
+        const distSpeed = collidingBuilding ? 18 : 6;
+        camConfig.currentDistance = Math.min(
+            allowedDist,
+            BABYLON.Scalar.Lerp(camConfig.currentDistance, targetDistance, -Math.expm1(-dt * distSpeed))
+        );
+
+        const velHorizCam = Math.hypot(playerState.velocityX, playerState.velocityZ);
+        const fatorResp = Math.min(1, velHorizCam / 1.4);
+        camConfig.breathTimer += dt * 1.6 * fatorResp;
+        const breathY = Math.sin(camConfig.breathTimer) * 0.018 * fatorResp;
+
+        let elevacaoLimboCam = 0;
+        if (noLimboLocal) {
+            camConfig.targetYaw += dt * 0.45;
+            elevacaoLimboCam = 3.2;
+        }
+        camera.position.x = camConfig.smoothTarget.x + offsetDir.x * camConfig.currentDistance;
+        let camY = Math.max(minCamY, camConfig.smoothTarget.y + offsetDir.y * camConfig.currentDistance + breathY + elevacaoLimboCam);
+        camera.position.z = camConfig.smoothTarget.z + offsetDir.z * camConfig.currentDistance;
+
+        const distHorizCabeca = Math.hypot(camera.position.x - playerRoot.position.x, camera.position.z - playerRoot.position.z);
+        const alturaTopoCabeca = playerRoot.position.y + 2.08;
+        let fatorSobreCabeca = 0;
+        if (distHorizCabeca < 0.85 && camY < alturaTopoCabeca) {
+            const f = BABYLON.Scalar.Clamp((0.85 - distHorizCabeca) / 0.72, 0, 1);
+            fatorSobreCabeca = f * f * (3 - 2 * f);
+            camY = BABYLON.Scalar.Lerp(camY, alturaTopoCabeca, fatorSobreCabeca);
+        }
+        camera.position.y = camY;
+
+        if (camConfig.currentDistance < 0.18 || fatorSobreCabeca > 0.45) {
+            deslocamentoAlvo.set(
+                camera.position.x - offsetDir.x * 2.0,
+                camera.position.y - offsetDir.y * 2.0,
+                camera.position.z - offsetDir.z * 2.0
+            );
+            if (fatorSobreCabeca > 0 && camConfig.currentDistance >= 0.18) {
+                BABYLON.Vector3.LerpToRef(camConfig.smoothTarget, deslocamentoAlvo, fatorSobreCabeca, deslocamentoAlvo);
+            }
+            camera.setTarget(deslocamentoAlvo);
+        } else {
+            camera.setTarget(camConfig.smoothTarget);
+        }
+
+        if (springRayBadge) {
+            if (collidingBuilding) {
+                springRayBadge.textContent = `⚠️ Desviando de obstáculo (${camConfig.currentDistance.toFixed(1)}m)`;
+                springRayBadge.className =
+                    'text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-200';
+            } else {
+                springRayBadge.textContent = `✓ Câmera Livre (${camConfig.currentDistance.toFixed(1)}m)`;
+                springRayBadge.className =
+                    'text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300';
+            }
+        }
+    });
+
+    // ============================================================================
+    // 7. LOOP DE RENDERIZAÇÃO, FPS E RECUPERAÇÃO DE CONTEXTO WEBGL
+    // ============================================================================
+    const fpsBadge = document.getElementById('fpsBadge');
+    let ultimaLeituraFps = -Infinity;
+    let framesRenderizados = 0;
+    let cenaNotificada = false;
+    let contextoPerdido = false;
+    let timerRecuperacaoContexto = 0;
+
+    const notificarRecuperacaoContexto = () => {
+        if (timerRecuperacaoContexto) window.clearTimeout(timerRecuperacaoContexto);
+        if (!contextoPerdido || document.hidden || disposed) return;
+        timerRecuperacaoContexto = window.setTimeout(() => {
+            if (!contextoPerdido || disposed) return;
+            onContextoPerdido?.();
+        }, 1400);
+    };
+
+    on(
+        canvas,
+        'webglcontextlost',
+        (e: Event) => {
+            e.preventDefault();
+            contextoPerdido = true;
+            notificarRecuperacaoContexto();
+        },
+        false
+    );
+
+    on(
+        canvas,
+        'webglcontextrestored',
+        () => {
+            contextoPerdido = false;
+            if (timerRecuperacaoContexto) window.clearTimeout(timerRecuperacaoContexto);
+            if (!disposed) engine.resize();
+        },
+        false
+    );
+
+    on(document, 'visibilitychange', () => {
+        if (!document.hidden && !disposed) {
+            if (contextoPerdido) notificarRecuperacaoContexto();
+            else engine.resize();
+        }
+    });
+
+    on(window, 'resize', () => {
+        if (!disposed) engine.resize();
+    });
+
+    notificarProgresso(92, 'Compilando shaders da GPU…');
+
+    engine.runRenderLoop(() => {
+        if (disposed || document.hidden || contextoPerdido) return;
+        posProcesso.atualizar();
+        scene.render();
+        if (!cenaNotificada) {
+            framesRenderizados++;
+            if (framesRenderizados >= 4) {
+                cenaNotificada = true;
+                onCenaPronta?.();
+            }
+        }
+        const agora = performance.now();
+        if (fpsBadge && agora - ultimaLeituraFps >= 500 && engine.getFps() > 0) {
+            const texto = `${Math.round(engine.getFps())} FPS`;
+            if (fpsBadge.textContent !== texto) fpsBadge.textContent = texto;
+            ultimaLeituraFps = agora;
+        }
+    });
+
+    return {
+        dispararMatchGo: (startedAtMs?: number) => {
+            if (disposed) return;
+            if (typeof startedAtMs === 'number') {
+                cronometroCiclo?.sincronizarInicioPartida(startedAtMs);
+            }
+            if (emPartida && !entradaDisparada) {
+                iniciarSequenciaEntradaPartida();
+            }
+        },
+        encerrarPartida: (motivo: 'time_up' | 'host_ended' = 'host_ended') => {
+            if (!disposed) motorPartida?.encerrar(motivo);
+        },
+        dispose: () => {
+            if (disposed) return;
+            disposed = true;
+            if (timerRecuperacaoContexto) window.clearTimeout(timerRecuperacaoContexto);
+            limparTimeouts();
+            for (const fn of cleanups) fn();
+            cleanups.length = 0;
+            painelCtrl.dispose();
+            controles.dispose();
+            npcCtrl.dispose();
+            posProcesso.dispose();
+            try {
+                multiplayerTeste?.desativar?.();
+            } catch {
+                // ignora
+            }
+            try {
+                engine.stopRenderLoop();
+                scene.dispose();
+                engine.dispose();
+            } catch {
+                // ignora
+            }
+            limparDomDinamicoJogo();
+        },
+    };
+}

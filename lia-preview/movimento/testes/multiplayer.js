@@ -360,7 +360,7 @@ export function criarTesteMultiplayer(
 
     async function ativar() {
         if (!modelo) {
-            carregando ??= BABYLON.SceneLoader.LoadAssetContainerAsync('personagens/', 'Lia.glb', scene)
+            carregando ??= BABYLON.SceneLoader.LoadAssetContainerAsync('/movimento/personagens/', 'Lia.glb', scene)
                 .finally(() => { carregando = null; });
             modelo = await carregando;
         }

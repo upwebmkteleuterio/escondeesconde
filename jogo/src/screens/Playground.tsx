@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import CidadeHudOverlay from '@/components/CidadeHudOverlay';
+import { useNavegacaoCinematica } from '@/components/TransicaoTela';
+import { iniciarMotorCidade } from '@/game/engine/motorCidade';
+import type { InstanciaMotorCidade, ModoCena, PapelJogador } from '@/game/engine/tipos';
 import { salvarResultadoTemporario } from '@/screens/ResultScreen';
 import { matchesService, type RegistroPartida } from '@/services/matchesService';
 
-type ModoPlayground = 'playground' | 'cidade' | 'zoo';
-
 interface PlaygroundProps {
-    modo?: ModoPlayground;
+    modo?: ModoCena;
 }
 
-const titulos: Record<ModoPlayground, string> = {
-    playground: 'Playground · HIDEFALL',
-    cidade: 'Fase Cidade — HIDEFALL',
-    zoo: 'Asset Zoo — Elementos Reutilizáveis',
-};
-
-const subtitulos: Record<ModoPlayground, string> = {
+const subtitulos: Record<ModoCena, string> = {
     playground: 'Preparando o Playground…',
     cidade: 'Inicializando motor 3D…',
     zoo: 'Preparando o Asset Zoo…',
@@ -26,23 +22,18 @@ const READY_BARRIER_TIMEOUT_MS = 15_000;
 
 export default function Playground({ modo = 'playground' }: PlaygroundProps) {
     const navigate = useNavigate();
+    const { navegar: navegarCinematica } = useNavegacaoCinematica();
     const [searchParams] = useSearchParams();
-    const iframeRef = useRef<HTMLIFrameElement | null>(null);
-    const params = new URLSearchParams();
-    if (modo !== 'playground') params.set('modo', modo);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const motorRef = useRef<InstanciaMotorCidade | null>(null);
 
-    const partida = searchParams.get('partida');
-    const papel = searchParams.get('papel');
+    const emPartida = searchParams.get('partida') === '1';
+    const papelJogador: PapelJogador = searchParams.get('papel') === 'cacador' ? 'cacador' : 'fugitivo';
     const servidorId = searchParams.get('servidor') || 'srv-familia';
-    if (partida === '1') params.set('partida', '1');
-    if (papel === 'cacador' || papel === 'fugitivo') params.set('papel', papel);
-    if (servidorId) params.set('servidor', servidorId);
 
-    const qs = params.toString();
-    const src = qs ? `/movimento/camera.html?${qs}` : '/movimento/camera.html';
     const [reconstruirId, setReconstruirId] = useState(0);
     const [semRede, setSemRede] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
-    const chave = `${modo}-${qs}-${reconstruirId}`;
+    const [erroCarga, setErroCarga] = useState<string | null>(null);
 
     // Barra de Carregamento Real por Marcos (0% -> 100%) + Barreira de Prontidão (player_loaded -> match_go)
     const [progressoPct, setProgressoPct] = useState(8);
@@ -63,6 +54,11 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
     }, []);
 
     useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        const controller = new AbortController();
+        setErroCarga(null);
         setProgressoPct(8);
         setEtapaTexto(subtitulos[modo] || subtitulos.cidade);
         setProntosSync(null);
@@ -74,78 +70,109 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
         let timerMatchGo: number | undefined;
 
         const dispararMatchGo = () => {
-            if (liberado) return;
+            if (liberado || controller.signal.aborted) return;
             liberado = true;
             setProgressoPct(100);
-            try {
-                iframeRef.current?.contentWindow?.postMessage(
-                    { tipo: 'hidefall:match_go', startedAtMs: Date.now() },
-                    '*'
-                );
-            } catch {
-                // ignora
-            }
+            motorRef.current?.dispararMatchGo(Date.now());
             setPronto(true);
-            timerRemover = window.setTimeout(() => setOcultarOverlay(true), 460);
+            timerRemover = window.setTimeout(() => {
+                if (!controller.signal.aborted) setOcultarOverlay(true);
+            }, 460);
         };
 
-        const aoReceberMensagem = (event: MessageEvent) => {
-            const msg = event.data;
-            if (!msg || typeof msg !== 'object') return;
+        const fallback = window.setTimeout(dispararMatchGo, READY_BARRIER_TIMEOUT_MS);
 
-            if (msg.tipo === 'hidefall:progresso_carga') {
-                const pct = Math.max(5, Math.min(99, Number(msg.pct) || 10));
-                setProgressoPct(prev => Math.max(prev, pct));
-                if (typeof msg.etapa === 'string' && msg.etapa) {
-                    setEtapaTexto(msg.etapa);
-                }
-            } else if (msg.tipo === 'hidefall:player_loaded' || msg.tipo === 'hidefall:cena_pronta') {
-                if (liberado) return;
+        iniciarMotorCidade({
+            canvas,
+            modo,
+            emPartida,
+            papelJogador,
+            servidorId,
+            signal: controller.signal,
+            onProgressoCarga: (pct, etapa) => {
+                const seguro = Math.max(5, Math.min(99, Number(pct) || 10));
+                setProgressoPct((prev) => Math.max(prev, seguro));
+                if (etapa) setEtapaTexto(etapa);
+            },
+            onCenaPronta: () => {
+                if (liberado || controller.signal.aborted) return;
                 setProgressoPct(100);
-                if (partida === '1') {
+                if (emPartida) {
                     setProntosSync({ prontos: 4, total: 4 });
                     setEtapaTexto('Todos prontos (4/4) · Iniciando partida…');
                     timerMatchGo = window.setTimeout(dispararMatchGo, 260);
                 } else {
                     dispararMatchGo();
                 }
-            } else if (msg.tipo === 'hidefall:contexto_perdido') {
-                setReconstruirId(id => id + 1);
-            } else if (msg.tipo === 'hidefall:evento_captura' && msg.evento) {
-                matchesService.registrarEventoCaptura(msg.evento);
-            } else if (msg.tipo === 'hidefall:checkpoint_partida' && msg.checkpoint) {
-                matchesService.salvarCheckpointPartida(msg.checkpoint);
-            } else if (msg.tipo === 'hidefall:fim_partida' && msg.resultado) {
-                // Encerra o motor 3D de verdade desmontando a rota da Cidade e abrindo a Tela Dedicada #/resultado!
-                const atual = msg.resultado as RegistroPartida;
+            },
+            onContextoPerdido: () => {
+                if (!controller.signal.aborted) setReconstruirId((id) => id + 1);
+            },
+            onEventoCaptura: (evento) => {
+                matchesService.registrarEventoCaptura(evento);
+            },
+            onCheckpointPartida: (checkpoint) => {
+                matchesService.salvarCheckpointPartida(checkpoint);
+            },
+            onFimPartida: (atual: RegistroPartida) => {
                 const sessao = matchesService.registrarPartida(atual);
                 const payload = { atual, sessao, servidorId };
                 salvarResultadoTemporario(payload);
                 navigate('/resultado', { replace: true, state: payload });
-            }
-        };
-
-        window.addEventListener('message', aoReceberMensagem);
-        const fallback = window.setTimeout(dispararMatchGo, READY_BARRIER_TIMEOUT_MS);
+            },
+        })
+            .then((instancia) => {
+                if (controller.signal.aborted) {
+                    instancia.dispose();
+                    return;
+                }
+                motorRef.current = instancia;
+                if (liberado) {
+                    instancia.dispararMatchGo(Date.now());
+                }
+            })
+            .catch((erro) => {
+                if (controller.signal.aborted) return;
+                console.error('[Playground] Falha ao iniciar motor 3D:', erro);
+                setErroCarga('Falha ao carregar o motor 3D. Toque para tentar novamente.');
+            });
 
         return () => {
-            window.removeEventListener('message', aoReceberMensagem);
+            controller.abort();
             window.clearTimeout(fallback);
             if (timerRemover) window.clearTimeout(timerRemover);
             if (timerMatchGo) window.clearTimeout(timerMatchGo);
+            motorRef.current?.dispose();
+            motorRef.current = null;
         };
-    }, [chave, modo, partida, navigate, servidorId]);
+    }, [modo, emPartida, papelJogador, servidorId, reconstruirId, navigate]);
 
     return (
-        <div className="relative h-full w-full overflow-hidden bg-[#0b1021]">
-            <iframe
-                ref={iframeRef}
-                key={chave}
-                className="playground h-full w-full"
-                title={titulos[modo] || titulos.playground}
-                src={src}
-                allow="fullscreen; clipboard-write"
+        <div className="cidade-stage-root relative h-full w-full overflow-hidden bg-[#0b1021]">
+            <canvas
+                id="renderCanvas"
+                key={reconstruirId}
+                ref={canvasRef}
+                className="block h-full w-full outline-none"
             />
+
+            <CidadeHudOverlay
+                emPartida={emPartida}
+                onAbrirPersonalizacao={() => navegarCinematica('/personagem')}
+            />
+
+            {erroCarga && (
+                <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[#0b1021]/95 px-6 text-center text-white">
+                    <p className="text-sm font-semibold text-rose-200">{erroCarga}</p>
+                    <button
+                        type="button"
+                        onClick={() => setReconstruirId((id) => id + 1)}
+                        className="rounded-xl border border-amber-300/60 bg-amber-500/25 px-4 py-2 text-xs font-bold uppercase tracking-wider text-amber-100"
+                    >
+                        Tentar novamente
+                    </button>
+                </div>
+            )}
 
             {semRede && (
                 <div
@@ -178,7 +205,6 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
                         {etapaTexto}
                     </span>
 
-                    {/* Barra Real de Progresso por Marcos com brilho shimmer da esquerda para a direita */}
                     <div className="mt-1 w-full max-w-[260px]">
                         <div className="relative h-2 w-full overflow-hidden rounded-full border border-white/15 bg-white/10">
                             <div

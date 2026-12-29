@@ -18,7 +18,7 @@ export const PACOTES_ANIMACOES = [
  * @param {object} clipesBase - Objeto carregado de lia-ual.json ({ joints, clips })
  * @param {string} baseUrl - Caminho base da pasta de animacoes
  */
-export async function carregarAnimacoesExtras(clipesBase, baseUrl = 'personagens/animacoes/') {
+export async function carregarAnimacoesExtras(clipesBase, baseUrl = '/movimento/personagens/animacoes/') {
     if (!clipesBase || !clipesBase.clips) return clipesBase;
 
     const resultados = await Promise.allSettled(
