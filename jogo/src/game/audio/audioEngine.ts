@@ -116,7 +116,7 @@ class HidefallAudioEngine {
         return this.somAtivo;
     }
 
-    async precarregar(ids: SomId[] = ['portal-loop', 'poder-coleta', 'poder-absorver']): Promise<void> {
+    async precarregar(ids: SomId[] = ['portal-loop', 'poder-coleta', 'poder-absorver', 'poder-ativar']): Promise<void> {
         await Promise.all(ids.map(id => this.carregarBuffer(id)));
     }
 
