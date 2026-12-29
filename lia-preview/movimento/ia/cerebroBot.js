@@ -149,6 +149,7 @@ export function criarCerebroBot({
         alvoAvistadoId: null,
         ultimaObsAlvo: null, // { id, x, z, tempo }
         ultimaPista: null, // { x, z, dirX, dirZ, tempoRestante, faseBusca }
+        clonesDesmascarados: new Map(), // idClone -> { tempoSemVer }
         acumPensamento: Math.random() * 0.25,
         tempoRelogio: 0,
     };
@@ -171,6 +172,7 @@ export function criarCerebroBot({
         estado.waypointIdx = 0;
         estado.ultimaPista = null;
         estado.alvoAvistadoId = null;
+        estado.clonesDesmascarados.clear();
     }
 
     function precisaDeItem(tipo) {
@@ -355,39 +357,163 @@ export function criarCerebroBot({
         return melhor;
     }
 
+    /**
+     * Visão Estratégica (Cerco / Contorno de Prédios):
+     * Quando o alvo está correndo perto da borda do mapa ou rente a um prédio grande com poucas saídas,
+     * avalia se vale a pena cortar pelo outro lado do prédio para interceptar a saída em vez de seguir em linha reta!
+     */
+    function calcularPontoCercoEstrategico(eu, alvo, dirX, dirZ, menorDist, obstaculos, navGrid) {
+        if (menorDist < 7.0 || menorDist > 28.0 || !obstaculos || !obstaculos.length) return null;
+        const pertoBorda = Math.abs(alvo.x) > 30 || Math.abs(alvo.z) > 27;
+
+        let predioProximo = null;
+        let melhorDistPredio = 9.5;
+        for (let i = 0; i < obstaculos.length; i++) {
+            const b = obstaculos[i];
+            if (!b || b.height < 3.0 || b.w < 4.0 || b.d < 4.0) continue;
+            const d = Math.hypot(alvo.x - b.x, alvo.z - b.z) - Math.max(b.w, b.d) * 0.5;
+            if (d < melhorDistPredio) {
+                melhorDistPredio = d;
+                predioProximo = b;
+            }
+        }
+        if (!predioProximo && !pertoBorda) return null;
+
+        // Projeta a saída à frente do alvo (do outro lado do quarteirão/prédio)
+        const alcance = pertoBorda ? 10.5 : 12.0;
+        const saidaRawX = Math.max(-44, Math.min(44, alvo.x + dirX * alcance));
+        const saidaRawZ = Math.max(-41, Math.min(41, alvo.z + dirZ * alcance));
+        const saida = navGrid ? navGrid.pontoLivreMaisProximo(saidaRawX, saidaRawZ) : { x: saidaRawX, z: saidaRawZ };
+
+        // Só vale cortar caminho se a saída for taticamente vantajosa (não mandar o caçador para longe demais)
+        const distEuSaida = Math.hypot(saida.x - eu.x, saida.z - eu.z);
+        if (distEuSaida < menorDist + 6.5 && distEuSaida > 2.2) {
+            return saida;
+        }
+        return null;
+    }
+
     function pensar(ctx) {
-        const { eu, participantes, obstaculos, torreSalvePos, navGrid, coletaveis } = ctx;
+        const {
+            eu,
+            participantes,
+            clonesAtivos = [],
+            supervelocidadeAtiva = false,
+            obstaculos,
+            torreSalvePos,
+            navGrid,
+            coletaveis,
+        } = ctx;
         const em = estado.emocao;
 
         if (estado.papel === 'cacador') {
             // 1. Percepção justa (Zero Trapaça): cone frontal + 44m (ou 22m Raio-X)
-            let alvoMaisPerto = null;
-            let menorDist = Infinity;
-
+            //    Clones de Fugitivo entram no MESMO pool visual dos jogadores reais (o Caçador NÃO sabe quem é real!).
+            const candidatosVisuais = [];
             for (let i = 0; i < participantes.length; i++) {
                 const p = participantes[i];
                 if (p.id === eu.id || p.papel !== 'fugitivo' || p.capturado) continue;
+                candidatosVisuais.push(p);
+            }
+            const clonesFugitivoAtivos = [];
+            for (let i = 0; i < clonesAtivos.length; i++) {
+                const cl = clonesAtivos[i];
+                if (cl && cl.papel === 'fugitivo' && !cl.capturado) {
+                    clonesFugitivoAtivos.push(cl);
+                    candidatosVisuais.push(cl);
+                }
+            }
+
+            // Se não há mais clones ativos na cena, limpa a memória de clones desmascarados
+            if (clonesFugitivoAtivos.length === 0) {
+                if (estado.clonesDesmascarados.size > 0) estado.clonesDesmascarados.clear();
+            } else {
+                // Desmascaramento físico humano: se o Caçador encostar/atravessar um clone intangível (<= 1.55m),
+                // percebe na hora que é falso e marca como desmascarado!
+                for (let i = 0; i < clonesFugitivoAtivos.length; i++) {
+                    const cl = clonesFugitivoAtivos[i];
+                    const d = Math.hypot(cl.x - eu.x, cl.z - eu.z);
+                    if (d <= 1.55) {
+                        estado.clonesDesmascarados.set(cl.id, { tempoSemVer: 0 });
+                        if (estado.alvoAvistadoId === cl.id) {
+                            estado.alvoAvistadoId = null;
+                            estado.alvoPendenteId = null;
+                        }
+                    }
+                }
+            }
+
+            // Avalia visão justa para todos os candidatos e aplica escolha humana por custo-benefício
+            const fwdX = Math.sin(eu.heading || 0);
+            const fwdZ = Math.cos(eu.heading || 0);
+            const visiveisIds = new Set();
+            let alvoMaisPerto = null;
+            let menorDist = Infinity;
+            let melhorNotaAlvo = -Infinity;
+
+            for (let i = 0; i < candidatosVisuais.length; i++) {
+                const p = candidatosVisuais[i];
                 const vis = avaliarVisaoCacador(
                     { x: eu.x, z: eu.z, heading: eu.heading, raioXAtivo: estado.poderAtivo === 'raio_x' },
                     p,
                     obstaculos
                 );
-                if (vis.vendo && vis.distancia < menorDist) {
+                if (!vis.vendo) continue;
+                visiveisIds.add(p.id);
+
+                // Ignora clones que o Caçador já desmascarou recentemente (até perdê-los de vista por > 3.5s)
+                if (estado.clonesDesmascarados.has(p.id)) {
+                    estado.clonesDesmascarados.get(p.id).tempoSemVer = 0;
+                    continue;
+                }
+
+                // Nota de custo-benefício humana: proximidade + alinhamento frontal + continuidade (sem zigue-zague)
+                const dx = p.x - eu.x;
+                const dz = p.z - eu.z;
+                const d = Math.max(0.01, vis.distancia);
+                const alinhamento = (dx * fwdX + dz * fwdZ) / d; // -1..+1
+                const bonusContinuidade = estado.alvoAvistadoId === p.id ? 14 : 0;
+                const ruidoHumano = (Math.random() - 0.5) * 3.0;
+                const nota = (44 - d) * 2.1 + alinhamento * 10 + bonusContinuidade + ruidoHumano;
+
+                if (nota > melhorNotaAlvo) {
+                    melhorNotaAlvo = nota;
                     menorDist = vis.distancia;
                     alvoMaisPerto = p;
                 }
             }
 
+            // Decaimento de memória humana: se um clone desmascarado sumir de vista por > 3.5s,
+            // no meio do caos o Caçador pode voltar a confundi-lo caso reapareça!
+            if (estado.clonesDesmascarados.size > 0) {
+                for (const [idClone, mem] of estado.clonesDesmascarados.entries()) {
+                    if (!visiveisIds.has(idClone)) {
+                        mem.tempoSemVer += 0.30;
+                        if (mem.tempoSemVer > 3.5) {
+                            estado.clonesDesmascarados.delete(idClone);
+                        }
+                    }
+                }
+            }
+
             if (alvoMaisPerto) {
                 if (estado.alvoAvistadoId !== alvoMaisPerto.id) {
-                    if (estado.alvoPendenteId !== alvoMaisPerto.id || estado.reacaoPendente <= 0) {
-                        estado.alvoPendenteId = alvoMaisPerto.id;
-                        estado.reacaoPendente = perfil.reacaoSegundos;
+                    // Se estava perseguindo um clone que acabou de desmascarar, troca de alvo imediatamente (reflexo já alerta!)
+                    const jaEmPerseguicao = estado.modo === 'perseguir' && clonesFugitivoAtivos.length > 0;
+                    if (jaEmPerseguicao) {
+                        estado.alvoAvistadoId = alvoMaisPerto.id;
+                        estado.alvoPendenteId = null;
+                        estado.reacaoPendente = 0;
+                    } else {
+                        if (estado.alvoPendenteId !== alvoMaisPerto.id || estado.reacaoPendente <= 0) {
+                            estado.alvoPendenteId = alvoMaisPerto.id;
+                            estado.reacaoPendente = perfil.reacaoSegundos;
+                        }
+                        return;
                     }
-                    return;
                 }
 
-                // Calcula velocidade real do alvo para INTERCEPTAÇÃO PREDITIVA (cortar caminho na esquina!)
+                // Calcula velocidade real do alvo para INTERCEPTAÇÃO PREDITIVA + VISÃO ESTRATÉGICA
                 let velX = Math.sin(alvoMaisPerto.heading || 0) * 2.5;
                 let velZ = Math.cos(alvoMaisPerto.heading || 0) * 2.5;
                 if (estado.ultimaObsAlvo && estado.ultimaObsAlvo.id === alvoMaisPerto.id) {
@@ -420,10 +546,22 @@ export function criarCerebroBot({
                     faseBusca: 0,
                 };
 
-                // Ponto de interceptação à frente do alvo (se está médio/longe, corta caminho pela esquina via A*!)
+                // Visão Estratégica: tenta cercar / cortar saída do prédio antes da perseguição linear simples!
                 let alvoInterceptX = alvoMaisPerto.x;
                 let alvoInterceptZ = alvoMaisPerto.z;
-                if (menorDist > 5.5 && velNorm > 0.8) {
+                const pontoCerco = calcularPontoCercoEstrategico(
+                    eu,
+                    alvoMaisPerto,
+                    dirX,
+                    dirZ,
+                    menorDist,
+                    obstaculos,
+                    navGrid
+                );
+                if (pontoCerco) {
+                    alvoInterceptX = pontoCerco.x;
+                    alvoInterceptZ = pontoCerco.z;
+                } else if (menorDist > 5.5 && velNorm > 0.8) {
                     const tempoAntecipacao = Math.min(1.75, Math.max(0.4, menorDist / 7.5));
                     const candX = Math.max(-45, Math.min(45, alvoMaisPerto.x + velX * tempoAntecipacao));
                     const candZ = Math.max(-42, Math.min(42, alvoMaisPerto.z + velZ * tempoAntecipacao));
@@ -434,17 +572,27 @@ export function criarCerebroBot({
 
                 const ganhoProximidade = Math.max(0, 1 - menorDist / 34);
                 const custoEstamina = estado.estamina < 25 ? 0.45 * perfil.economiaEstamina : 0.08;
+                // Reação a Supervelocidade: se o fugitivo desacelerou o mundo e está longe (>8m), poupa estamina!
+                const penalidadeSuperVel = supervelocidadeAtiva && menorDist > 8.0 ? 34 : 0;
                 const notaCorrer =
                     ganhoProximidade * 78 +
                     em.stress * 25 +
                     perfil.coragemRisco * 18 +
                     (1 - em.confidence) * 14 -
-                    custoEstamina * 45;
+                    custoEstamina * 45 -
+                    penalidadeSuperVel;
 
                 estado.modo = 'perseguir';
                 estado.parado = false;
                 estado.correndo = notaCorrer > 32 && estado.estamina > 8;
-                definirDestino(alvoInterceptX, alvoInterceptZ, eu, navGrid, true);
+
+                // Só força recálculo A* se o alvo deslocou > 2.4m ou o caminho acabou (economiza CPU no mobile!)
+                const deslocDestino = Math.hypot(
+                    alvoInterceptX - estado.destinoFinalX,
+                    alvoInterceptZ - estado.destinoFinalZ
+                );
+                const precisaRecalcular = deslocDestino > 2.4 || estado.waypointIdx >= estado.caminho.length;
+                definirDestino(alvoInterceptX, alvoInterceptZ, eu, navGrid, precisaRecalcular);
 
                 if (menorDist < 18 && menorDist > 3.2 && !estado.poderAtivo && estado.cargasAdrenalina > 0) {
                     const notaAdrenalina =
@@ -663,7 +811,8 @@ export function criarCerebroBot({
 
         atualizarRecursos(dt, movendo);
 
-        let velBase = estado.correndo ? 4.35 : 2.35;
+        // Velocidade calibrada igual ao jogador (runSpeed 4.1) para perseguição justa sem o bot correr mais que você!
+        let velBase = estado.correndo ? 4.05 : 2.35;
         if (estado.correndo && estado.estamina <= 30 && estado.estamina > 0) {
             velBase *= 0.80;
         } else if (estado.estamina <= 0) {

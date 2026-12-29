@@ -212,6 +212,19 @@ export default function RulesBlueprintScreen() {
                             </p>
                         </div>
 
+                        <div className="grid gap-4 md:grid-cols-3">
+                            {GAME_RULES.inteligenciaBots.pilaresOrganizados.map(pilar => (
+                                <article key={pilar.titulo} className="rounded-3xl border border-cyan-300/20 bg-cyan-400/5 p-5">
+                                    <h2 className="mb-2.5 text-sm font-bold text-cyan-200">{pilar.titulo}</h2>
+                                    <ul className="space-y-2 text-xs text-slate-200">
+                                        {pilar.regras.map((regra, idx) => (
+                                            <li key={idx}>• {regra}</li>
+                                        ))}
+                                    </ul>
+                                </article>
+                            ))}
+                        </div>
+
                         <div className="grid gap-4 md:grid-cols-2">
                             <article className="rounded-3xl border border-white/10 bg-white/5 p-5">
                                 <h2 className="mb-3 text-base font-bold text-sky-300">🗺️ Mapa Mental &amp; Custo × Benefício</h2>

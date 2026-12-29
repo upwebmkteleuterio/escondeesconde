@@ -1,10 +1,28 @@
+function instalarFadeSuaveSombrasShader() {
+    const store = BABYLON?.Effect?.IncludesShadersStore;
+    if (!store || typeof store.lightFragment !== 'string') return;
+    if (store.lightFragment.includes('HF_SHADOW_SMOOTH_FADE')) return;
+
+    const marcador = '#ifdef SHADOWONLY';
+    if (!store.lightFragment.includes(marcador)) return;
+
+    // Opção A: dissolve a sombra direcional gradualmente entre 10.5m e 15.2m da câmera
+    // (dentro da caixa ±16m) — funciona mesmo com material.freeze() e custo ~0 FPS!
+    const injecao =
+        '// HF_SHADOW_SMOOTH_FADE\n' +
+        'shadow=mix(shadow,1.0,smoothstep(10.5,15.2,length(vPositionW.xz-vEyePosition.xz)));\n' +
+        marcador;
+    store.lightFragment = store.lightFragment.replace(marcador, injecao);
+}
+
 export function criarSombrasDiurnas(sol, scene) {
+    instalarFadeSuaveSombrasShader();
     const { ShadowGenerator } = BABYLON;
     const webGL2 = scene.getEngine().webGLVersion >= 2;
     const tamanhoMapa = 1024;
-    const raioCaixa = 18;
+    const raioCaixa = 16;
 
-    // Caixa ortográfica única presa ao jogador (±18m) com fade nativo nas bordas (frustumEdgeFalloff):
+    // Caixa ortográfica única presa ao jogador (±16m) com fade suave no fragment shader (10.5m -> 15.2m):
     // 1 passada de sombra leve e sem corte seco ao se aproximar ou afastar dos prédios!
     sol.autoCalcShadowZBounds = false;
     sol.shadowMinZ = 18;
@@ -18,7 +36,6 @@ export function criarSombrasDiurnas(sol, scene) {
     mapa.bias = 0.00075;
     mapa.normalBias = 0.035;
     mapa.setDarkness(0.14);
-    mapa.frustumEdgeFalloff = 0.32;
     if (webGL2) {
         mapa.usePercentageCloserFiltering = true;
         mapa.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;

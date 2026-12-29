@@ -502,7 +502,7 @@ export function criarTesteMultiplayer(
 
     const detalhesBot = { ik: false, balanco: false, qualidadeBalanco: 'off' };
 
-    function atualizar(dt, referencia = null, ehNoite = false, camera = null, bolhaSecundaria = null, torreSalvePos = null) {
+    function atualizar(dt, referencia = null, ehNoite = false, camera = null, bolhaSecundaria = null, torreSalvePos = null, extras = {}) {
         const raioBolha = Math.max(6, bolhaSecundaria?.raio ?? DISTANCIA_SOMBRA_INICIO_FADE);
         const fadeBolha = Math.max(2, bolhaSecundaria?.fade ?? (DISTANCIA_SOMBRA_FIM_FADE - DISTANCIA_SOMBRA_INICIO_FADE));
         const raioFimFade = raioBolha + fadeBolha;
@@ -554,6 +554,8 @@ export function criarTesteMultiplayer(
                 const acao = bot.cerebro.atualizar(dt, {
                     eu,
                     participantes: listaParticipantes,
+                    clonesAtivos: extras?.clonesAtivos || [],
+                    supervelocidadeAtiva: Boolean(extras?.supervelocidadeAtiva),
                     obstaculos,
                     torreSalvePos,
                     navGrid,

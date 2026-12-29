@@ -10,7 +10,7 @@ export const PADRAO_ANDARES = Object.freeze({
     largo: Object.freeze({ altura: 2.25, tipo: 'largo', janelas: 3 }),
 });
 
-export const DISTANCIA_LOD_LONGE = 30;
+export const DISTANCIA_LOD_LONGE = 55;
 
 const PALETAS = Object.freeze({
     escuro: Object.freeze({
@@ -246,7 +246,9 @@ function criarMateriaisAndar(scene, tema, tipo) {
 
     const longe = new StandardMaterial(`mat_predio_${tema}_${tipo}_longe`, scene);
     longe.diffuseTexture = albedoTex;
-    longe.specularColor = Color3.Black();
+    longe.emissiveTexture = specTex;
+    longe.specularColor = new Color3(0.18, 0.20, 0.24);
+    longe.specularPower = 22;
     longe.emissiveColor = Color3.Black();
     longe.freeze();
 
@@ -265,7 +267,8 @@ export function atualizarReflexoVidrosPredios(scene, intensidade = 0, corHex = '
 
     for (let i = 0; i < scene.materials.length; i++) {
         const mat = scene.materials[i];
-        if (!mat || !mat.name || !mat.name.startsWith('mat_predio_') || !mat.name.endsWith('_perto')) continue;
+        if (!mat || !mat.name || !mat.name.startsWith('mat_predio_')) continue;
+        if (!mat.name.endsWith('_perto') && !mat.name.endsWith('_longe')) continue;
         const estavaCongelado = mat.isFrozen;
         if (estavaCongelado) mat.unfreeze();
 
@@ -639,6 +642,7 @@ export function criarBlocoPredios(scene, specs, cacheTemas) {
             const lodLonge = mesclada.clone(`${mesclada.name}_longe`);
             lodLonge.material = matLonge;
             lodLonge.isPickable = false;
+            lodLonge.receiveShadows = projetaSombra;
             lodLonge.freezeWorldMatrix();
             lodLonge.doNotSyncBoundingInfo = true;
             mesclada.addLODLevel(DISTANCIA_LOD_LONGE, lodLonge);

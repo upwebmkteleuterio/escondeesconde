@@ -7,7 +7,7 @@
  */
 
 export interface RegraPoder {
-    id: 'adrenalina' | 'invisibilidade' | 'raio_x';
+    id: 'adrenalina' | 'invisibilidade' | 'raio_x' | 'clones' | 'supervelocidade';
     nome: string;
     icone: string;
     corHex: string;
@@ -60,8 +60,8 @@ export const GAME_RULES = {
         toqueDiretoCapturaInstantanea: true,
         tempoLimboSegundos: 10,
         protecaoRespawnSegundos: 3,
-        regraRenascimento: 'Ao ser capturado, solta fumaça no local, entra em 10s de Limbo com câmera espectador elevada ("CAPTURADO · RENASCENDO EM Xs") e renasce como Fugitivo na ponta mais distante do Caçador com Torre ciana + 3s de proteção, SEM água (0/3) e SEM poderes (0/3).',
-        regraPartidaContinua: 'A partida NÃO encerra por capturas: roda os 14 minutos completos (1 Dia + 1 Noite) somando todas as capturas para o Ranking.',
+        regraRenascimento: 'Ao ser capturado, solta fumaça no local, entra em 10s de Limbo com câmera espectador elevada ("CAPTURADO · RENASCENDO EM Xs", controles de ação/pulo/poder bloqueados) e renasce como Fugitivo na ponta mais distante do Caçador com Torre Dourada + 3s de proteção, SEM água (0/3) e SEM poderes (0/3). Torres Azul/Vermelha aparecem apenas no nascimento inicial.',
+        regraPartidaContinua: 'A partida NÃO encerra por capturas: roda os 14 minutos completos (1 Dia + 1 Noite, congelando em NOITE 00:00 ao finalizar) somando todas as capturas para o Ranking.',
         feedbackVisualVisto: 'Brilho/vinheta vermelha pulsando nas bordas da tela enquanto perde vida. Apenas na câmera dos Fugitivos aparece o marcador luminoso vermelho-âmbar acima da cabeça do Caçador (o próprio Caçador não vê marcador sobre si).',
         feedbackVisualRegenerando: 'Brilho suave verde/dourado quando completa 3s protegido e a vida volta a subir.',
     },
@@ -167,10 +167,10 @@ export const GAME_RULES = {
                 corHex: '#06b6d4',
                 duracaoSegundos: 10,
                 cargasMaximas: 3,
-                resumo: 'Desacelera o mundo 3D em 3× (câmera lenta) enquanto quem ativou corre em velocidade normal (estilo Flash).',
+                resumo: 'Desacelera o mundo 3D em 5× (20% de velocidade) enquanto quem ativou corre em tempo real com +18% de impulso (estilo Flash).',
                 detalhes: [
-                    'Durante 10s, todo o mundo 3D (outros jogadores/bots, clones, vento, árvores, folhas, cards e partículas) roda a 33% da velocidade normal (3× mais lento).',
-                    'Quem ativou o poder se move normalmente em tempo real, com abertura dinâmica do FOV e efeito radial ciano-elétrico nas bordas do shader.',
+                    'Durante 10s, todo o mundo 3D (outros jogadores/bots, clones, vento, árvores, folhas, cards e partículas) roda a 20% da velocidade normal (5× mais lento).',
+                    'Quem ativou o poder se move em tempo real com +18% de velocidade, abertura dinâmica do FOV e efeito radial ciano-elétrico estilo Flash nas bordas da tela.',
                     'O relógio oficial da partida (07:00 Dia/Noite) continua contando em tempo real normal para manter todos os celulares sincronizados.',
                 ],
             },
@@ -190,10 +190,34 @@ export const GAME_RULES = {
     },
 
     inteligenciaBots: {
-        arquitetura: 'NavGrid 2D + A* + String Pulling (conhece todos os prédios, árvores e vãos em "V") + Utility AI + Mapa Mental (25 cruzamentos) + Vetor Emocional, rodando a ~3 Hz (leve para celular).',
-        fairPlayZeroTrapaca: 'O bot NÃO lê a posição do jogador através de paredes nem quando invisível. Enxerga apenas no cone frontal (110°), até 44m (2 quadras) normal ou 22m (1 quadra) com Visão Raio-X ligada.',
+        arquitetura: 'IA v3: NavGrid 2D + A* + String Pulling (conhece prédios, árvores e vãos) + Utility AI + Visão Estratégica (Cerco) + Dedução Humana de Clones + Mapa Mental (25 cruzamentos) + Vetor Emocional, rodando a ~3 Hz com velocidade de corrida equilibrada com o jogador (4,05 vs 4,10).',
+        fairPlayZeroTrapaca: 'O bot NÃO lê a posição do jogador através de paredes, nem quando invisível, nem sabe qual personagem é real no meio dos Clones. Enxerga apenas no cone frontal (110°), até 44m (2 quadras) normal ou 22m (1 quadra) com Visão Raio-X ligada.',
         tempoReacaoHumano: '0,25s a 0,36s antes de reagir a um novo avistamento (simula reflexo humano real).',
-        mapaMental: 'Cada esquina guarda calor (0.0 acabou de visitar -> 1.0 faz tempo sem passar). Na perseguição, o Caçador projeta a velocidade do alvo para cortar caminho pelas esquinas via A* e, se perder a visão, vasculha 3 fases: Última Posição Vista -> Direção de Fuga -> Esquina Lateral Provável.',
+        mapaMental: 'Cada esquina guarda calor (0.0 acabou de visitar -> 1.0 faz tempo sem passar). Ao perder a visão do alvo, o Caçador vasculha 3 fases: Última Posição Vista -> Direção de Fuga -> Esquina Lateral Provável.',
+        pilaresOrganizados: [
+            {
+                titulo: '1. Dedução Humana de Clones',
+                regras: [
+                    'Clones de Fugitivo entram no mesmo campo visual dos jogadores reais: o Caçador escolhe o alvo por custo-benefício (proximidade + ângulo frontal + continuidade), podendo perseguir uma isca como um humano faria.',
+                    'Desmascaramento por contato: se o Caçador encostar/atravessar um clone intangível (<= 1,55m), percebe na hora que é falso e troca imediatamente para outro candidato visível.',
+                    'Memória humana sob pressão: se um clone já desmascarado sumir de vista por mais de 3,5s, o Caçador perde a certeza e pode voltar a confundi-lo no caos da perseguição.',
+                ],
+            },
+            {
+                titulo: '2. Visão Estratégica (Cerco & Contorno)',
+                regras: [
+                    'Quando persegue um alvo perto da borda do mapa ou rente a um prédio grande, avalia se cortar pelo outro lado do prédio para fechar a saída é mais vantajoso do que apenas correr atrás em linha reta.',
+                    'Usa interceptação preditiva pela velocidade do alvo para antecipar esquinas via A* sem desperdiçar CPU (recalcula rota apenas se o alvo deslocar > 2,4m).',
+                ],
+            },
+            {
+                titulo: '3. Reação a Poderes & Velocidade Justa',
+                regras: [
+                    'Velocidade equilibrada: bots correm a 4,05 (jogador corre a 4,10), garantindo fuga justa baseada em habilidade, curvas e gestão de estamina.',
+                    'Supervelocidade: ao perceber o mundo desacelerado com alvo distante (> 8m), o Caçador economiza estamina em vez de queimá-la à toa em linha reta.',
+                ],
+            },
+        ],
         custoBeneficio: [
             'Coleta Real de Água & Poderes: todos os bots nascem e renascem com 0 água e 0 poderes e buscam garrafinhas e cards (?) reais no chão (consumindo do mapa com VFX).',
             'Andar vs. Correr: respeita exatamente os 10s por gota de água e os 10s livres sem água, economizando fôlego.',

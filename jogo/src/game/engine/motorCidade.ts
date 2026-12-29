@@ -1202,18 +1202,22 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             });
         }
 
+        const superVelAtiva = Boolean(sistemaPoderes?.estado.supervelocidadeAtiva);
         multiplayerTeste.atualizar(
             dtMundo,
             playerRoot.position,
             ehNoite,
             camera,
             bolhaSecundaria,
-            torreSalve.estaAtiva() ? torreSalve.root.position : null
+            torreSalve.estaAtiva() ? torreSalve.root.position : null,
+            {
+                clonesAtivos: sistemaClones?.obterClonesAtivos?.() || [],
+                supervelocidadeAtiva: superVelAtiva,
+            }
         );
         sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite);
 
         // Efeito visual "Flash" (Supervelocidade): distorção radial forte no shader + abertura cinematográfica do FOV!
-        const superVelAtiva = Boolean(sistemaPoderes?.estado.supervelocidadeAtiva);
         const alvoFlash = superVelAtiva ? 0.55 + Math.min(0.45, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.45) : 0;
         (camConfig as any).superSpeedFactor = BABYLON.Scalar.Lerp((camConfig as any).superSpeedFactor || 0, alvoFlash, Math.min(1, dt * 8));
         const lenteBaseMm = Number((document.getElementById('camLensSlider') as HTMLInputElement | null)?.value || enquadramentoPadrao.lenteMm);

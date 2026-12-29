@@ -128,7 +128,7 @@ export function criarSistemaClones(scene, {
                 if (!m) continue;
                 m.isPickable = false;
                 m.receiveShadows = false;
-                m.alwaysSelectAsActiveMesh = true;
+                m.alwaysSelectAsActiveMesh = false;
             }
 
             const sombraChao = BABYLON.MeshBuilder.CreateGround(`hfCloneShadow_${i}`, { width: 1.15, height: 1.15 }, scene);
@@ -217,7 +217,10 @@ export function criarSistemaClones(scene, {
                 c.root.rotation.y = ang;
                 c.root.setEnabled(true);
                 for (const m of c.meshes) {
-                    if (m) m.isVisible = true;
+                    if (m) {
+                        m.isVisible = true;
+                        m.alwaysSelectAsActiveMesh = true;
+                    }
                 }
                 escolherDestinoSetor(c, sx, sz, headingOrigem);
             }
@@ -240,6 +243,9 @@ export function criarSistemaClones(scene, {
                         y: floorHeight(c.root.position.x, c.root.position.z),
                         z: c.root.position.z,
                     });
+                }
+                for (const m of c.meshes) {
+                    if (m) m.alwaysSelectAsActiveMesh = false;
                 }
                 c.root.setEnabled(false);
             }
@@ -417,11 +423,32 @@ export function criarSistemaClones(scene, {
         }
     }
 
+    function obterClonesAtivos() {
+        if (!ativo || !poolClones) return [];
+        const lista = [];
+        for (let i = 0; i < poolClones.length; i++) {
+            const c = poolClones[i];
+            if (!c || !c.root || !c.root.isEnabled()) continue;
+            lista.push({
+                id: `clone_${c.indice}`,
+                x: c.root.position.x,
+                z: c.root.position.z,
+                heading: c.heading,
+                papel: papelJogador,
+                ehClone: true,
+                invisivel: false,
+                capturado: false,
+            });
+        }
+        return lista;
+    }
+
     return {
         preparar: () => garantirPoolClones().catch(() => {}),
         ativar,
         desativar,
         atualizar,
+        obterClonesAtivos,
         dispose,
         get ativo() { return ativo; },
     };
