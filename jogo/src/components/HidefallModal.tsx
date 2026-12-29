@@ -52,11 +52,11 @@ export default function HidefallModal({
             role="dialog"
             aria-modal="true"
             onClick={onFechar}
-            className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#050914]/78 p-3 text-white backdrop-blur-md sm:p-5`}
+            className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#050914]/78 px-3 pt-5 pb-3 text-white backdrop-blur-md sm:p-5`}
         >
             <div
                 onClick={e => e.stopPropagation()}
-                className={`relative w-full ${LARGURAS[larguraMaxima]} max-h-[92dvh] flex flex-col rounded-[22px] border border-[#f5c451]/65 bg-gradient-to-b from-[#111b36]/96 via-[#0c1429]/97 to-[#080d1c]/98 shadow-[0_24px_70px_rgba(0,0,0,0.75),0_0_28px_rgba(245,196,81,0.16)]`}
+                className={`relative w-full ${LARGURAS[larguraMaxima]} max-h-[84dvh] sm:max-h-[88dvh] flex flex-col rounded-[22px] border border-[#f5c451]/65 bg-gradient-to-b from-[#111b36]/96 via-[#0c1429]/97 to-[#080d1c]/98 shadow-[0_24px_70px_rgba(0,0,0,0.75),0_0_28px_rgba(245,196,81,0.16)]`}
             >
                 {/* Linha interna dourada delicada (efeito moldura dupla) */}
                 <div className="pointer-events-none absolute inset-[5px] rounded-[17px] border border-[#ffe58f]/22" />
@@ -69,7 +69,7 @@ export default function HidefallModal({
 
                 {/* Aba opcional "HIDEFALL" no topo central */}
                 {mostrarMarcaTopo && (
-                    <div className="pointer-events-none absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full border border-[#f5c451]/70 bg-[#0d162c] px-4 py-0.5 text-[10px] font-extrabold tracking-[0.26em] text-[#ffe58f] shadow-[0_4px_14px_rgba(0,0,0,0.6)]">
+                    <div className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 rounded-full border border-[#f5c451]/70 bg-[#0d162c] px-3.5 py-0.5 text-[9px] font-extrabold tracking-[0.24em] text-[#ffe58f] shadow-[0_4px_14px_rgba(0,0,0,0.6)] sm:-top-3.5 sm:px-4 sm:text-[10px]">
                         HIDEFALL
                     </div>
                 )}
@@ -77,8 +77,8 @@ export default function HidefallModal({
                 {/* Cabeçalho */}
                 {(titulo || mostrarBotaoFechar) && (
                     <div
-                        className={`relative flex items-center justify-center px-5 ${
-                            mostrarMarcaTopo ? 'pt-5 pb-2.5' : 'pt-4 pb-2.5'
+                        className={`relative shrink-0 flex items-center justify-center px-5 ${
+                            mostrarMarcaTopo ? 'pt-4 pb-2 sm:pt-5 sm:pb-2.5' : 'pt-3.5 pb-2 sm:pt-4 sm:pb-2.5'
                         } ${titulo ? 'border-b border-[#f5c451]/18' : ''}`}
                     >
                         {titulo && (
