@@ -659,6 +659,16 @@ export function criarMotorPartida({
         hudRoot.remove();
     }
 
+    function capturarPorClone(fugitivoId) {
+        if (encerrada) return false;
+        const fug = participantes.get(fugitivoId);
+        if (!fug || fug.papel !== 'fugitivo' || fug.capturado) return false;
+        const cacador = Array.from(participantes.values()).find(p => p.papel === 'cacador') || null;
+        if (!cacador) return false;
+        aplicarCaptura(fug, cacador, true);
+        return true;
+    }
+
     return {
         registrarParticipante,
         atualizarEstadoParticipante,
@@ -667,6 +677,7 @@ export function criarMotorPartida({
         estaNoLimboLocal,
         obterParticipante,
         obterTodos,
+        capturarPorClone,
         destruir,
         get encerrada() { return encerrada; },
     };

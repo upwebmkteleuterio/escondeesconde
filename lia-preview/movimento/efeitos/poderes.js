@@ -42,6 +42,26 @@ export const CATALOGO_PODERES = {
         duracaoSegundos: 10,
         cargasMaximas: 3,
     },
+    clones: {
+        id: 'clones',
+        nome: 'Clones',
+        icone: '👥',
+        imagem: '/movimento/efeitos/icones/clones.webp',
+        cor: '#10b981',
+        brilho: 'rgba(16, 185, 129, 0.72)',
+        duracaoSegundos: 15,
+        cargasMaximas: 3,
+    },
+    supervelocidade: {
+        id: 'supervelocidade',
+        nome: 'Supervelocidade',
+        icone: '⏱️',
+        imagem: '/movimento/efeitos/icones/supervelocidade.webp',
+        cor: '#06b6d4',
+        brilho: 'rgba(6, 182, 212, 0.75)',
+        duracaoSegundos: 10,
+        cargasMaximas: 3,
+    },
 };
 
 const LISTA_IDS = Object.keys(CATALOGO_PODERES);
@@ -193,6 +213,8 @@ export function criarSistemaPoderes(scene, {
     onColetarAgua,
     podeColetarAgua,
     estaNoLimbo,
+    onAtivarClones,
+    onEncerrarClones,
 }) {
     const criarSlotVazio = () => ({
         poderId: null,
@@ -218,6 +240,9 @@ export function criarSistemaPoderes(scene, {
         historicoRoleta: [],
         progressoInvisibilidade: 0, // 0..1 em 1.5s
         raioXAtivo: false,
+        clonesAtivo: false,
+        supervelocidadeAtiva: false,
+        escalaTempoMundo: 1, // 1.0 normal | 0.33 (3x mais lento p/ o mundo) durante Supervelocidade
         multiplicadorVelocidade: 1,
         aguaGotas: 0,
     };
@@ -1483,6 +1508,13 @@ export function criarSistemaPoderes(scene, {
         } else if (info.id === 'raio_x') {
             controladorRaioX.definirAtivo(true);
             sincronizarLenteRaioXOverlay(true);
+        } else if (info.id === 'clones') {
+            estado.clonesAtivo = true;
+            onAtivarClones?.(info.duracaoSegundos);
+        } else if (info.id === 'supervelocidade') {
+            estado.supervelocidadeAtiva = true;
+            estado.escalaTempoMundo = 0.33;
+            speedAura.style.opacity = '0.85';
         }
         atualizarArcosUI();
     }
@@ -1515,6 +1547,13 @@ export function criarSistemaPoderes(scene, {
         } else if (tipo === 'raio_x') {
             controladorRaioX.definirAtivo(false);
             sincronizarLenteRaioXOverlay(false);
+        } else if (tipo === 'clones') {
+            estado.clonesAtivo = false;
+            onEncerrarClones?.();
+        } else if (tipo === 'supervelocidade') {
+            estado.supervelocidadeAtiva = false;
+            estado.escalaTempoMundo = 1;
+            speedAura.style.opacity = '0';
         }
 
         atualizarArcosUI();

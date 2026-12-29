@@ -124,6 +124,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         { criarTorreEnergia },
         { criarFumacaCaptura },
         { criarSistemaPoderes },
+        { criarSistemaClones },
         { criarCronometroCiclo },
         { criarTesteMultiplayer },
         { animacaoHumana },
@@ -158,6 +159,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         importarModuloMovimento('efeitos/torreEnergia.js'),
         importarModuloMovimento('efeitos/fumacaCaptura.js'),
         importarModuloMovimento('efeitos/poderes.js'),
+        importarModuloMovimento('efeitos/clones.js'),
         importarModuloMovimento('cenario/cronometroCiclo.js'),
         importarModuloMovimento('testes/multiplayer.js'),
         importarModuloMovimento('personagens/animacao.js'),
@@ -528,6 +530,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     }
 
     let sistemaPoderes: any = null;
+    let sistemaClones: any = null;
     let motorPartida: any = null;
     const sistemaEstamina = criarSistemaEstamina({
         onAguaMudou: (gotas: number) => {
@@ -552,6 +555,12 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       sistemaEstamina.estado.recuperandoFolego ||
                       sistemaEstamina.estado.estamina < 95,
                   estaNoLimbo: () => Boolean(motorPartida?.estaNoLimboLocal?.()),
+                  onAtivarClones: (duracaoSegundos: number) => {
+                      sistemaClones?.ativar(playerRoot.position, playerState.heading, duracaoSegundos);
+                  },
+                  onEncerrarClones: () => {
+                      sistemaClones?.desativar(true);
+                  },
               })
             : null;
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
@@ -592,6 +601,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                           z: fug.z,
                       });
                       if (fug.ehLocal) {
+                          sistemaClones?.desativar(true);
                           for (const m of malhasLia) {
                               if (m) m.isVisible = false;
                           }
@@ -606,6 +616,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                           playerRoot.position.set(dest.x, yDest, dest.z);
                           sistemaEstamina.resetarParaRespawn?.();
                           sistemaPoderes?.resetarParaRespawn?.();
+                          sistemaClones?.desativar(false);
                           for (const m of malhasLia) {
                               if (m) m.isVisible = true;
                           }
@@ -630,6 +641,24 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
               })
             : null;
     if (motorPartida) (window as any).__hidefallPartida = motorPartida;
+
+    sistemaClones =
+        modoCena === 'cidade'
+            ? criarSistemaClones(scene, {
+                  personagemAtual,
+                  coresJogador,
+                  clipesAnimacao: clipesLia,
+                  floorHeight,
+                  buildingData,
+                  limitesMundo,
+                  sombras,
+                  malhasJogador: malhasLia,
+                  fumacaCaptura,
+                  motorPartida,
+                  papelJogador: papelParam,
+              })
+            : null;
+    if (sistemaClones) (window as any).__hidefallClones = sistemaClones;
 
     // Ponte direta dos eventos do motorPartida (postMessage no mesmo window) para callbacks tipados do React
     on(window, 'message', (ev: Event) => {
@@ -1070,9 +1099,11 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         salto.update(dt);
 
         const ehNoite = clima.modo === 'noite';
-        const estadoVento = vento.atualizar(dt);
+        const escalaTempoMundo = sistemaPoderes?.estado.escalaTempoMundo ?? 1;
+        const dtMundo = dt * escalaTempoMundo;
+        const estadoVento = vento.atualizar(dtMundo);
 
-        // Animação procedural dos braços, pernas, inclinação e cabelo em camadas
+        // Animação procedural dos braços, pernas, inclinação e cabelo em camadas (quem ativou Supervelocidade roda em dt normal!)
         const speedRatio = velAnimacao / playerState.moveSpeed;
         poseLia(
             dt,
@@ -1094,12 +1125,13 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         const alvoFolegoX = estadoEstamina.puxandoFolegoAnim ? 0.34 + Math.sin(nowSec * 7.5) * 0.055 : 0;
         playerVisual.rotation.x = BABYLON.Scalar.Lerp(playerVisual.rotation.x, alvoFolegoX, Math.min(1, dt * 10));
 
+        // Mundo 3D desacelera 3x (dtMundo) durante Supervelocidade enquanto jogador e relógio oficial seguem em tempo real!
         postes.atualizar(playerRoot.position, ehNoite);
-        atmosfera.atualizar(dt, playerRoot.position, ehNoite, estadoVento);
-        torreSpawn.atualizar(dt);
-        torreSalve.atualizar(dt);
-        fumacaCaptura.atualizar(dt);
-        for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dt);
+        atmosfera.atualizar(dtMundo, playerRoot.position, ehNoite, estadoVento);
+        torreSpawn.atualizar(dtMundo);
+        torreSalve.atualizar(dtMundo);
+        fumacaCaptura.atualizar(dtMundo);
+        for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dtMundo);
 
         // Regra oficial: APENAS Fugitivos VIVOS (fora do Limbo) podem teletransportar na Torre do Salve (o Caçador passa direto!)
         if (modoCena === 'cidade' && !noLimboLocal && papelParam !== 'cacador' && torreSalve.estaAtiva()) {
@@ -1121,7 +1153,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
 
         atualizarPenumbra?.(playerRoot.position, ehNoite);
         atualizarArvores?.(
-            dt,
+            dtMundo,
             playerRoot.position,
             playerState.velocityX,
             playerState.velocityZ,
@@ -1147,14 +1179,15 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 tipoPisoJogador
             );
         }
-        particulasSolo.atualizar(dt);
+        particulasSolo.atualizar(dtMundo);
 
         if (sistemaPoderes) {
-            sistemaPoderes.atualizar(dt, playerRoot.position);
+            sistemaPoderes.atualizar(dtMundo, playerRoot.position);
             bolhaSecundaria.raioXAtivo = Boolean(sistemaPoderes.estado.raioXAtivo);
         }
+        // Relógio oficial de Dia/Noite sempre conta em tempo real (não desacelera!)
         cronometroCiclo?.atualizar(dt);
-        if (npcCtrl.isEnabled()) npcCtrl.atualizar(dt, nowSec);
+        if (npcCtrl.isEnabled()) npcCtrl.atualizar(dtMundo, nowSec);
 
         if (motorPartida) {
             motorPartida.atualizarEstadoParticipante('voce', {
@@ -1167,13 +1200,24 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         }
 
         multiplayerTeste.atualizar(
-            dt,
+            dtMundo,
             playerRoot.position,
             ehNoite,
             camera,
             bolhaSecundaria,
             torreSalve.estaAtiva() ? torreSalve.root.position : null
         );
+        sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite);
+
+        // Efeito visual "Flash" (Supervelocidade): distorção radial no shader + abertura suave do FOV ao correr!
+        const superVelAtiva = Boolean(sistemaPoderes?.estado.supervelocidadeAtiva);
+        const alvoFlash = superVelAtiva ? 0.35 + Math.min(0.65, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.65) : 0;
+        (camConfig as any).superSpeedFactor = BABYLON.Scalar.Lerp((camConfig as any).superSpeedFactor || 0, alvoFlash, Math.min(1, dt * 7));
+        const lenteBaseMm = Number((document.getElementById('camLensSlider') as HTMLInputElement | null)?.value || enquadramentoPadrao.lenteMm);
+        const fovAlvoFlash = calcularFov(lenteBaseMm) + ((camConfig as any).superSpeedFactor || 0) * 0.16;
+        if (superVelAtiva || Math.abs(camera.fov - fovAlvoFlash) > 0.002) {
+            camera.fov = BABYLON.Scalar.Lerp(camera.fov, fovAlvoFlash, Math.min(1, dt * 8));
+        }
 
         if (motorPartida && !motorPartida.encerrada) {
             motorPartida.atualizar(dt);
@@ -1455,6 +1499,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             npcCtrl.dispose();
             posProcesso.dispose();
             try {
+                sistemaClones?.dispose?.();
                 multiplayerTeste?.desativar?.();
             } catch {
                 // ignora

@@ -43,6 +43,7 @@ const FRAGMENT_SHADER_UE5_CINE = `
     uniform vec3 atmoHighlightTint;
     uniform float atmoSunVeil;
     uniform vec3 atmoVeilColor;
+    uniform float superSpeedFactor;
 
     float randGrain(vec2 co) {
         return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
@@ -108,10 +109,14 @@ const FRAGMENT_SHADER_UE5_CINE = `
             vec2 radialDir = normalize(baseUV - playerScreenPos + vec2(0.0001));
             velocity += radialDir * (defocusAmount * 0.028 * chromaStrength * backgroundMask);
         }
+        if (superSpeedFactor > 0.01) {
+            vec2 radialFlash = normalize(baseUV - playerScreenPos + vec2(0.0001));
+            velocity += radialFlash * (superSpeedFactor * 0.026 * backgroundMask);
+        }
 
         float speedMag = length(velocity);
 
-        if (speedMag < 0.0006 && defocusAmount < 0.012 && filterMode < 3) {
+        if (speedMag < 0.0006 && defocusAmount < 0.012 && filterMode < 3 && superSpeedFactor < 0.01) {
             vec4 cleanCol = texture2D(textureSampler, clamp(baseUV, vec2(0.002), vec2(0.998)));
             cleanCol.rgb += vec3(0.08, 0.22, 0.32) * acousticHighlight * 0.35;
             cleanCol.rgb = aplicarAtmosfera(cleanCol.rgb, baseUV);
@@ -138,6 +143,10 @@ const FRAGMENT_SHADER_UE5_CINE = `
 
         vec4 finalColor = accumColor / totalWeight;
         finalColor.rgb += vec3(0.08, 0.22, 0.32) * acousticHighlight * 0.35;
+        if (superSpeedFactor > 0.01) {
+            float edgeFlash = smoothstep(0.30, 0.92, distFromPlayer) * superSpeedFactor;
+            finalColor.rgb += vec3(0.06, 0.36, 0.58) * edgeFlash * 0.24;
+        }
 
         if (filterMode == 1 && chromaStrength > 0.01) {
             float chromaShift = (speedMag + defocusAmount * 0.025) * backgroundMask * chromaStrength;
@@ -210,6 +219,7 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
             'atmoHighlightTint',
             'atmoSunVeil',
             'atmoVeilColor',
+            'superSpeedFactor',
         ],
         null,
         1.0,
@@ -231,6 +241,7 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
             motionBlurAtivo ||
             camConfig.filterMode >= 3 ||
             camConfig.soundDistortPower > 0.001 ||
+            (camConfig.superSpeedFactor || 0) > 0.005 ||
             gradeClima.desat > 0.001 ||
             vinhetaTotal > 0.001 ||
             gradeAtmo.forca > 0.001;
@@ -273,6 +284,7 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
         effect.setFloat3('atmoHighlightTint', gradeAtmo.luzCor[0], gradeAtmo.luzCor[1], gradeAtmo.luzCor[2]);
         effect.setFloat('atmoSunVeil', gradeAtmo.veuSolar);
         effect.setFloat3('atmoVeilColor', gradeAtmo.corVeu[0], gradeAtmo.corVeu[1], gradeAtmo.corVeu[2]);
+        effect.setFloat('superSpeedFactor', camConfig.superSpeedFactor || 0);
     };
 
     return {
