@@ -1665,7 +1665,6 @@ export function criarSistemaPoderes(scene, {
         }
         for (let i = 0; i < estado.slots.length; i++) {
             estado.slots[i] = criarSlotVazio();
-            atualizarSlotUI(i);
         }
         estado.slotAtivoIdx = -1;
         estado.poderId = null;
@@ -1673,6 +1672,7 @@ export function criarSistemaPoderes(scene, {
         estado.ativo = false;
         estado.tempoRestante = 0;
         estado.aguaGotas = 0;
+        atualizarArcosUI();
         atualizarAguaUI();
     }
 
