@@ -417,7 +417,8 @@ class HidefallAudioEngine {
         if (!this.somAtivo) return;
         const id = this.escolherPassoAleatorio();
         const pitchHumano = 0.95 + Math.random() * 0.1;
-        const volBase = correndo ? 0.54 : 0.3;
+        // Mixagem de fundo: passos bem mais suaves que coleta/ativação de poderes, água e portal
+        const volBase = correndo ? 0.22 : 0.12;
         const volHumano = volBase * (0.9 + Math.random() * 0.2);
         this.tocarSfx(id, volHumano, pitchHumano);
     }
@@ -438,7 +439,7 @@ class HidefallAudioEngine {
         if (!buf) return;
 
         const t = Math.max(0, Math.min(1, 1 - (dist - 0.9) / (maxDist - 0.9)));
-        const volBase = correndo ? 0.78 : 0.42;
+        const volBase = correndo ? 0.38 : 0.2;
         const vol = Math.pow(t, 1.35) * volBase * (0.9 + Math.random() * 0.2);
         if (vol < 0.02) return;
 
