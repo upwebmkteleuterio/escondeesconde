@@ -153,7 +153,7 @@ export const GAME_RULES = {
         roletagemIndividual: 'Cada jogador mantém histórico próprio de poderes sorteados para evitar repetições indesejadas.',
         manipulacaoDinamica: [
             'Evita repetir o mesmo poder atual ao coletar um card misterioso.',
-            'Regula a distância da Torre do Salve: mais acessível para quem joga ativo; mais distante para quem fica parado/camperando.',
+            'Regula a distância da Torre do Salve (exclusiva para Fugitivos — o Caçador nunca teletransporta por ela): mais acessível para quem joga ativo; mais distante para quem fica parado/camperando.',
             'Posiciona garrafinhas de Água estrategicamente para equilibrar perseguições sem favorecer quem fica parado.',
             'Na Noite (ciclo de 7 min): sorteia o tema de perigo (Abdução Alienígena, Zumbis ou A Morte).',
         ],

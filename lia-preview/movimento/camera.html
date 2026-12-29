@@ -2792,7 +2792,8 @@ function matte(hex){
                 torreSalve.atualizar(dt);
                 fumacaCaptura.atualizar(dt);
                 for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dt);
-                if (modoCena === 'cidade' && torreSalve.estaAtiva()) {
+                // Regra oficial: APENAS Fugitivos podem teletransportar na Torre do Salve (o Caçador passa direto!)
+                if (modoCena === 'cidade' && papelParam !== 'cacador' && torreSalve.estaAtiva()) {
                     const dxT = playerRoot.position.x - torreSalve.root.position.x;
                     const dzT = playerRoot.position.z - torreSalve.root.position.z;
                     if (dxT * dxT + dzT * dzT < 2.25) {
