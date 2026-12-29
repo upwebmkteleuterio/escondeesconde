@@ -1,6 +1,7 @@
 import { animacaoHumana } from '../personagens/animacao.js';
 import { personalizarLia, coresPadrao } from '../personagens/personalizacao.js';
 import { criarCerebroBot } from '../ia/cerebroBot.js';
+import { criarNavGridCidade } from '../ia/navGridCidade.js';
 
 // 3 Bots com personalidades únicas e pontos de nascimento em ruas reais da Cidade (cruzamentos livres!)
 const perfisBots = [
@@ -200,8 +201,10 @@ export function criarTesteMultiplayer(
     let texSombraCircular = null;
     const bots = [];
     const modoCidade = Boolean(opcoes.modoCidade ?? (obstaculos && obstaculos.length > 6));
+    const navGrid = modoCidade ? criarNavGridCidade(obstaculos) : null;
     let papelJogadorAtual = opcoes.papelJogador || 'fugitivo';
     let motorPartidaRef = opcoes.motorPartida || null;
+    const sistemaPoderesRef = opcoes.sistemaPoderes || null;
 
     const camForwardTemp = new BABYLON.Vector3();
 
@@ -397,13 +400,14 @@ export function criarTesteMultiplayer(
         }
 
         const listaParticipantes = motorPartidaRef ? motorPartidaRef.obterTodos() : [];
+        const coletaveisAtivos = sistemaPoderesRef?.listarColetaveisAtivos?.() || [];
 
         for (const bot of bots) {
             bot.tempo += dt;
             const estadoMotor = motorPartidaRef?.obterParticipante?.(bot.id) || null;
             const capturado = Boolean(estadoMotor?.capturado);
 
-            // Se o bot fugitivo foi capturado, fica oculto/espectador até o fim da rodada
+            // Se o bot fugitivo foi capturado, fica oculto/espectador durante o Limbo de 10s
             if (capturado) {
                 if (bot.visivel) {
                     bot.visivel = false;
@@ -433,23 +437,15 @@ export function criarTesteMultiplayer(
                     participantes: listaParticipantes,
                     obstaculos,
                     torreSalvePos,
+                    navGrid,
+                    coletaveis: coletaveisAtivos,
                 });
 
-                const desvio = desviarObstaculosFrente(
-                    bot.root.position.x,
-                    bot.root.position.z,
-                    acao.vx,
-                    acao.vz,
-                    obstaculos,
-                    bot.ladoDesvio || (bot.id === 'bot-2' ? -1 : 1)
-                );
-
-                // Anti-travamento: se tentar andar e quase não sair do lugar por 0.55s, inverte lado de desvio e contorna!
                 const xAntes = bot.root.position.x;
                 const zAntes = bot.root.position.z;
                 let prox = resolverColisaoBot(
-                    xAntes + desvio.vx * dt,
-                    zAntes + desvio.vz * dt,
+                    xAntes + acao.vx * dt,
+                    zAntes + acao.vz * dt,
                     obstaculos
                 );
 
@@ -478,12 +474,15 @@ export function criarTesteMultiplayer(
                 }
                 prox = resolverColisaoBot(prox.x, prox.z, obstaculos);
 
+                // Se por acaso ficar espremido por outro personagem > 0.65s, força replanejamento A* limpo (sem girar esquerda/direita!)
                 const deslocReal = Math.hypot(prox.x - xAntes, prox.z - zAntes);
-                if (acao.velocidade > 0.4 && deslocReal < acao.velocidade * dt * 0.25) {
+                if (acao.velocidade > 0.4 && deslocReal < acao.velocidade * dt * 0.22) {
                     bot.tempoTravado = (bot.tempoTravado || 0) + dt;
-                    if (bot.tempoTravado > 0.55) {
+                    if (bot.tempoTravado > 0.65) {
                         bot.tempoTravado = 0;
-                        bot.ladoDesvio = -(bot.ladoDesvio || 1);
+                        bot.cerebro.estado.caminho = [];
+                        bot.cerebro.estado.waypointIdx = 0;
+                        bot.cerebro.estado.tempoDesdeRecalculoRota = 99;
                     }
                 } else {
                     bot.tempoTravado = 0;
@@ -492,6 +491,24 @@ export function criarTesteMultiplayer(
                 const y = chao.guide(prox.x, prox.z);
                 bot.root.position.set(prox.x, y, prox.z);
                 if (bot.sombraDisco) bot.sombraDisco.position.set(prox.x, y + 0.025, prox.z);
+
+                // Coleta REAL de Garrafinha de Água ou Card de Poder no chão!
+                if (sistemaPoderesRef && coletaveisAtivos.length > 0) {
+                    for (let c = 0; c < coletaveisAtivos.length; c++) {
+                        const it = coletaveisAtivos[c];
+                        if (!it || it._consumido) continue;
+                        if (!bot.cerebro.precisaDeItem(it.tipo)) continue;
+                        const dcx = prox.x - it.x;
+                        const dcz = prox.z - it.z;
+                        if (dcx * dcx + dcz * dcz < 1.55 * 1.55) {
+                            const res = sistemaPoderesRef.coletarItemPorBot(it.id);
+                            if (res) {
+                                it._consumido = true;
+                                bot.cerebro.receberColeta(res);
+                            }
+                        }
+                    }
+                }
 
                 // Se um bot Fugitivo encostar na Torre do Salve, teletransporta igual ao jogador!
                 if (bot.papel === 'fugitivo' && torreSalvePos && opcoes.onBotTocarTorre) {
@@ -506,10 +523,7 @@ export function criarTesteMultiplayer(
                     }
                 }
 
-                const headingMov = desvio.desviou && Math.hypot(desvio.vx, desvio.vz) > 0.1
-                    ? Math.atan2(desvio.vx, desvio.vz)
-                    : acao.headingAlvo;
-                const diffAng = anguloMaisCurto(bot.heading, headingMov);
+                const diffAng = anguloMaisCurto(bot.heading, acao.headingAlvo);
                 bot.heading += diffAng * Math.min(1, dt * 8.5);
                 bot.root.rotation.y = bot.heading;
 
@@ -657,6 +671,7 @@ export function criarTesteMultiplayer(
         if (bot.sombraDisco) bot.sombraDisco.position.set(pos.x, y + 0.025, pos.z);
         bot.visivel = true;
         bot.root.setEnabled(true);
+        bot.cerebro?.resetarInventario?.();
         if (motorPartidaRef) {
             motorPartidaRef.atualizarEstadoParticipante(bot.id, {
                 x: pos.x,

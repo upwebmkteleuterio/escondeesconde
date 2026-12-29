@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import {
     calcularMelhorFugitivoSessao,
     calcularRankingCacadores,
@@ -55,7 +56,7 @@ function textoMotivoFim(reason: RegistroPartida['endReason']): string {
  * - Etapa 1: Resultado dos Fugitivos | Etapa 2: Resultado dos Caçadores.
  */
 export default function ResultScreen() {
-    const navigate = useNavigate();
+    const { navegar: navigate } = useNavegacaoCinematica();
     const location = useLocation();
     const [etapa, setEtapa] = useState<'fugitivos' | 'cacadores'>('fugitivos');
 

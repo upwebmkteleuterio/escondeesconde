@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { montarCenaLobby, type ParticipanteLobby3D } from '@/game/lobbyScene';
 import { precarregarAssetsCidade } from '@/game/preloadCidade';
 import { serversService } from '@/services/serversService';
@@ -32,7 +33,7 @@ function sortearPapelJusto(): 'cacador' | 'fugitivo' {
 }
 
 export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
-    const navigate = useNavigate();
+    const { navegar: navigate } = useNavegacaoCinematica();
     const [searchParams] = useSearchParams();
     const queryClient = useQueryClient();
     const canvasRef = useRef<HTMLCanvasElement | null>(null);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import BotaoVoltar from '@/components/BotaoVoltar';
+import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { GAME_RULES } from '@/game/rules/gameRules';
 
 type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'bots' | 'juiz' | 'ranking' | 'supabase';
@@ -16,7 +16,7 @@ const ABAS: { id: AbaRegras; label: string }[] = [
 ];
 
 export default function RulesBlueprintScreen() {
-    const navigate = useNavigate();
+    const { navegar: navigate } = useNavegacaoCinematica();
     const [aba, setAba] = useState<AbaRegras>('vida');
 
     return (

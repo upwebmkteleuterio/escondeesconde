@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { useUiStore, type QualidadeGrafica } from '@/store/useUiStore';
 
@@ -11,12 +11,47 @@ const OPCOES_QUALIDADE: { id: QualidadeGrafica; label: string }[] = [
 ];
 
 export default function HomeScreen() {
-    const navigate = useNavigate();
+    const { navegar } = useNavegacaoCinematica();
     const [opcoesAbertas, setOpcoesAbertas] = useState(false);
     const [ajudaPwa, setAjudaPwa] = useState(false);
+    const [cenaPronta, setCenaPronta] = useState(false);
     const qualidade = useUiStore(s => s.qualidadeGrafica);
     const definirQualidade = useUiStore(s => s.definirQualidadeGrafica);
     const { jaInstalado, ehIos, instalar } = usePwaInstall();
+
+    // Aguarda a imagem de fundo decodificar completamente antes de abrir o véu preto e animar os botões em cascata
+    useEffect(() => {
+        let ativo = true;
+        const revelar = () => {
+            if (!ativo) return;
+            requestAnimationFrame(() => {
+                if (ativo) setCenaPronta(true);
+            });
+        };
+        const img = new Image();
+        img.src = '/app/img/hidefall-home-bg.webp';
+        if (img.complete) {
+            if (typeof img.decode === 'function') {
+                img.decode().then(revelar, revelar);
+            } else {
+                revelar();
+            }
+        } else {
+            img.onload = () => {
+                if (typeof img.decode === 'function') {
+                    img.decode().then(revelar, revelar);
+                } else {
+                    revelar();
+                }
+            };
+            img.onerror = revelar;
+        }
+        const fallbackTimer = window.setTimeout(revelar, 1400);
+        return () => {
+            ativo = false;
+            window.clearTimeout(fallbackTimer);
+        };
+    }, []);
 
     async function aoClicarBaixar() {
         const res = await instalar();
@@ -24,16 +59,23 @@ export default function HomeScreen() {
     }
 
     function aoClicarJogar() {
-        navigate('/servidores', { replace: true });
+        navegar('/servidores', { replace: true });
     }
 
+    const estiloCascata = (delayMs: number) => ({
+        opacity: cenaPronta ? 1 : 0,
+        transform: cenaPronta ? 'translateY(0)' : 'translateY(14px)',
+        transition: `opacity 460ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms, transform 500ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms`,
+    });
+
     return (
-        <main className="fixed inset-0 flex h-full w-full items-center justify-center overflow-hidden bg-[#0b1021] text-white select-none">
+        <main className="fixed inset-0 flex h-full w-full items-center justify-center overflow-hidden bg-[#040711] text-white select-none">
             <img
                 src="/app/img/hidefall-home-bg.webp"
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-transform duration-1000 ease-out"
+                style={{ transform: cenaPronta ? 'scale(1)' : 'scale(1.03)' }}
             />
             <FeixesAnimados variante="home" />
             <div
@@ -41,11 +83,22 @@ export default function HomeScreen() {
                 aria-hidden="true"
             />
 
+            {/* Véu preto de abertura: só abre depois que o fundo + efeitos carregaram */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 z-40 bg-[#040711]"
+                style={{
+                    opacity: cenaPronta ? 0 : 1,
+                    transition: 'opacity 680ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+            />
+
             {/* Botão discreto de instalação PWA (some automaticamente quando já está no app instalado) */}
             {!jaInstalado && (
                 <button
                     type="button"
                     onClick={aoClicarBaixar}
+                    style={estiloCascata(620)}
                     className="absolute right-4 top-4 z-20 inline-flex items-center gap-2 rounded-full border border-white/25 bg-slate-900/55 px-4 py-2 text-xs font-semibold tracking-wide text-slate-100 shadow-lg backdrop-blur-md transition hover:border-amber-300/70 hover:bg-slate-800/75 sm:right-6 sm:top-6 sm:text-sm"
                 >
                     <span aria-hidden="true" className="text-amber-300">⬇</span>
@@ -54,7 +107,10 @@ export default function HomeScreen() {
             )}
 
             <div className="hf-home-stack relative z-10 -mt-10 flex flex-col items-center px-4 sm:-mt-14">
-                <h1 className="logo-hidefall hf-home-logo mb-8 text-center font-black tracking-[0.06em] text-white sm:mb-10">
+                <h1
+                    style={estiloCascata(180)}
+                    className="logo-hidefall hf-home-logo mb-8 text-center font-black tracking-[0.06em] text-white sm:mb-10"
+                >
                     HIDEFALL
                 </h1>
 
@@ -62,6 +118,7 @@ export default function HomeScreen() {
                     <button
                         type="button"
                         onClick={aoClicarJogar}
+                        style={estiloCascata(320)}
                         className="hf-pill-gold"
                     >
                         <span className="hf-dot" aria-hidden="true" />
@@ -70,7 +127,8 @@ export default function HomeScreen() {
 
                     <button
                         type="button"
-                        onClick={() => navigate('/personagem')}
+                        onClick={() => navegar('/personagem')}
+                        style={estiloCascata(420)}
                         className="hf-pill"
                     >
                         Personagem
@@ -78,7 +136,8 @@ export default function HomeScreen() {
 
                     <button
                         type="button"
-                        onClick={() => navigate('/servidores', { replace: true })}
+                        onClick={() => navegar('/servidores', { replace: true })}
+                        style={estiloCascata(520)}
                         className="hf-pill"
                     >
                         Servidores
@@ -87,6 +146,7 @@ export default function HomeScreen() {
                     <button
                         type="button"
                         onClick={() => setOpcoesAbertas(true)}
+                        style={estiloCascata(620)}
                         className="hf-pill"
                     >
                         Opções
@@ -144,7 +204,7 @@ export default function HomeScreen() {
                             <div className="flex flex-col gap-2">
                                 <button
                                     type="button"
-                                    onClick={() => navigate('/regras')}
+                                    onClick={() => navegar('/regras')}
                                     className="rounded-full border border-amber-300/50 bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-400/25"
                                 >
                                     📋 Regras &amp; Blueprint do Jogo

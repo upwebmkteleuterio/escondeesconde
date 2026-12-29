@@ -37,8 +37,8 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
 
     const estado = {
         estamina: 100,                                // 0..100
-        aguaNivel: REGRAS_ESTAMINA.cargasMaximasAgua, // 0..3.0 contínuo
-        aguaGotas: REGRAS_ESTAMINA.cargasMaximasAgua, // inteiro 0..3
+        aguaNivel: 0,                                 // 0..3.0 contínuo (nasce SEM água!)
+        aguaGotas: 0,                                 // inteiro 0..3 (nasce SEM água!)
         tempoCorrendoLivre: 0,                        // 0..10s de carência fixa
         tempoDescansando: 0,                          // tempo sem correr (para recarga normal)
         tempoParadoFolego: 0,                         // tempo parado no modo ofegante (meta 1,5s)
@@ -223,11 +223,30 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         return estado;
     }
 
+    function resetarParaRespawn() {
+        estado.estamina = 100;
+        estado.aguaNivel = 0;
+        estado.aguaGotas = 0;
+        estado.tempoCorrendoLivre = 0;
+        estado.tempoDescansando = 0;
+        estado.tempoParadoFolego = 0;
+        estado.recuperandoFolego = false;
+        estado.respiradaAtivada = false;
+        estado.puxandoFolegoAnim = false;
+        estado.exausto = false;
+        estado.multiplicadorVelocidade = 1.0;
+        estado.status = 'normal';
+        ultimasGotasNotificadas = -1;
+        sincronizarGotas();
+        atualizarBarUI();
+    }
+
     atualizarBarUI();
 
     return {
         estado,
         atualizar,
         adicionarAgua,
+        resetarParaRespawn,
     };
 }

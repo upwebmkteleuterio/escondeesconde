@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { serversService } from '@/services/serversService';
 
 /**
@@ -12,7 +12,7 @@ import { serversService } from '@/services/serversService';
  * - Sem selos decorativos fora do banco, sem emojis, tag de código bem discreta.
  */
 export default function ServersScreen() {
-    const navigate = useNavigate();
+    const { navegar: navigate } = useNavegacaoCinematica();
     const queryClient = useQueryClient();
     const [codigoBusca, setCodigoBusca] = useState('');
     const [nomeNovaSala, setNomeNovaSala] = useState('');

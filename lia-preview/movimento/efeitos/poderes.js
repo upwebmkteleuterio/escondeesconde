@@ -218,7 +218,7 @@ export function criarSistemaPoderes(scene, {
         progressoInvisibilidade: 0, // 0..1 em 1.5s
         raioXAtivo: false,
         multiplicadorVelocidade: 1,
-        aguaGotas: 3,
+        aguaGotas: 0,
     };
 
     // Pré-carrega os ícones WebP de estúdio para exibição instantânea sem piscar
@@ -1659,11 +1659,90 @@ export function criarSistemaPoderes(scene, {
         atualizarAguaUI();
     }
 
+    function resetarParaRespawn() {
+        if (estado.ativo) {
+            encerrarPoderAtual();
+        }
+        for (let i = 0; i < estado.slots.length; i++) {
+            estado.slots[i] = criarSlotVazio();
+            atualizarSlotUI(i);
+        }
+        estado.slotAtivoIdx = -1;
+        estado.poderId = null;
+        estado.cargasRestantes = 0;
+        estado.ativo = false;
+        estado.tempoRestante = 0;
+        estado.aguaGotas = 0;
+        atualizarAguaUI();
+    }
+
+    function listarColetaveisAtivos() {
+        const agora = performance.now();
+        const lista = [];
+        for (let i = 0; i < cardsMapa.length; i++) {
+            const item = cardsMapa[i];
+            if (item.respawnEmMs && agora < item.respawnEmMs) continue;
+            lista.push({
+                id: `poder_${i}`,
+                tipo: 'poder',
+                x: item.root.position.x,
+                z: item.root.position.z,
+            });
+        }
+        for (let i = 0; i < aguasMapa.length; i++) {
+            const item = aguasMapa[i];
+            if (item.respawnEmMs && agora < item.respawnEmMs) continue;
+            lista.push({
+                id: `agua_${i}`,
+                tipo: 'agua',
+                x: item.root.position.x,
+                z: item.root.position.z,
+            });
+        }
+        return lista;
+    }
+
+    function coletarItemPorBot(itemId) {
+        if (typeof itemId !== 'string') return null;
+        const agora = performance.now();
+        if (itemId.startsWith('agua_')) {
+            const idx = Number(itemId.slice(5));
+            const item = aguasMapa[idx];
+            if (!item || (item.respawnEmMs && agora < item.respawnEmMs)) return null;
+            item.root.setEnabled(false);
+            item.halo.setEnabled(false);
+            item.feixe.setEnabled(false);
+            item.respawnEmMs = agora + 20_000;
+            dispararVfxAbsorcao({ x: item.root.position.x, y: item.groundY, z: item.root.position.z }, '#1e90ff', 'agua');
+            return { tipo: 'agua' };
+        }
+        if (itemId.startsWith('poder_')) {
+            const idx = Number(itemId.slice(6));
+            const item = cardsMapa[idx];
+            if (!item || (item.respawnEmMs && agora < item.respawnEmMs)) return null;
+            item.root.setEnabled(false);
+            item.halo.setEnabled(false);
+            item.feixe.setEnabled(false);
+            item.respawnEmMs = agora + 18_000;
+            const poderId = LISTA_IDS[Math.floor(Math.random() * LISTA_IDS.length)];
+            dispararVfxAbsorcao(
+                { x: item.root.position.x, y: item.groundY, z: item.root.position.z },
+                CATALOGO_PODERES[poderId]?.corHex || '#fde68a',
+                'poder'
+            );
+            return { tipo: 'poder', poderId };
+        }
+        return null;
+    }
+
     return {
         estado,
         atualizar,
         ativarPoder,
         coletarPoderMisterioso,
         definirAguaGotas,
+        resetarParaRespawn,
+        listarColetaveisAtivos,
+        coletarItemPorBot,
     };
 }

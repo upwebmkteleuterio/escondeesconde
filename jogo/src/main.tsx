@@ -4,6 +4,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Menu from '@/components/Menu';
 import AvisoHorizontal from '@/components/AvisoHorizontal';
+import { TransicaoTelaProvider } from '@/components/TransicaoTela';
 import HomeScreen from '@/screens/HomeScreen';
 import ServersScreen from '@/screens/ServersScreen';
 import LobbyScreen from '@/screens/LobbyScreen';
@@ -129,39 +130,41 @@ function App() {
         <AppErrorBoundary>
             <QueryClientProvider client={queryClient}>
                 <HashRouter>
-                    <AvisoHorizontal />
-                    <Menu />
-                    <Suspense
-                        fallback={
-                            <div className="flex h-dvh w-full flex-col items-center justify-center gap-2 bg-[#0b1021] text-white" role="status">
-                                <span className="logo-hidefall text-3xl font-black tracking-[0.12em]">HIDEFALL</span>
-                                <span className="text-xs uppercase tracking-[0.2em] text-amber-200/90">Carregando…</span>
-                            </div>
-                        }
-                    >
-                        <Routes>
-                            <Route path="/" element={<HomeScreen />} />
-                            <Route path="/servidores" element={<ServersScreen />} />
-                            <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />
-                            <Route path="/regras" element={<RulesBlueprintScreen />} />
-                            <Route
-                                path="/personagem"
-                                element={
-                                    <Personagem
-                                        cores={cores}
-                                        alterarCores={alterarCores}
-                                        personagem={personagem}
-                                        alterarPersonagem={alterarPersonagem}
-                                    />
-                                }
-                            />
-                            <Route path="/cidade" element={<Playground modo="cidade" />} />
-                            <Route path="/resultado" element={<ResultScreen />} />
-                            <Route path="/playground" element={<Playground modo="playground" />} />
-                            <Route path="/zoo" element={<Playground modo="zoo" />} />
-                            <Route path="*" element={<Navigate to="/" replace />} />
-                        </Routes>
-                    </Suspense>
+                    <TransicaoTelaProvider>
+                        <AvisoHorizontal />
+                        <Menu />
+                        <Suspense
+                            fallback={
+                                <div className="flex h-dvh w-full flex-col items-center justify-center gap-2 bg-[#0b1021] text-white" role="status">
+                                    <span className="logo-hidefall text-3xl font-black tracking-[0.12em]">HIDEFALL</span>
+                                    <span className="text-xs uppercase tracking-[0.2em] text-amber-200/90">Carregando…</span>
+                                </div>
+                            }
+                        >
+                            <Routes>
+                                <Route path="/" element={<HomeScreen />} />
+                                <Route path="/servidores" element={<ServersScreen />} />
+                                <Route path="/lobby" element={<LobbyScreen coresJogador={cores} />} />
+                                <Route path="/regras" element={<RulesBlueprintScreen />} />
+                                <Route
+                                    path="/personagem"
+                                    element={
+                                        <Personagem
+                                            cores={cores}
+                                            alterarCores={alterarCores}
+                                            personagem={personagem}
+                                            alterarPersonagem={alterarPersonagem}
+                                        />
+                                    }
+                                />
+                                <Route path="/cidade" element={<Playground modo="cidade" />} />
+                                <Route path="/resultado" element={<ResultScreen />} />
+                                <Route path="/playground" element={<Playground modo="playground" />} />
+                                <Route path="/zoo" element={<Playground modo="zoo" />} />
+                                <Route path="*" element={<Navigate to="/" replace />} />
+                            </Routes>
+                        </Suspense>
+                    </TransicaoTelaProvider>
                 </HashRouter>
             </QueryClientProvider>
         </AppErrorBoundary>

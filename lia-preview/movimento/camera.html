@@ -1300,6 +1300,8 @@ function matte(hex){
                         const pontoDest = { x: dest.x, y: yDest, z: dest.z };
                         if (fug.ehLocal) {
                             playerRoot.position.set(dest.x, yDest, dest.z);
+                            sistemaEstamina.resetarParaRespawn?.();
+                            sistemaPoderes?.resetarParaRespawn?.();
                             for (const m of malhasLia) {
                                 if (m) m.isVisible = true;
                             }
@@ -1337,6 +1339,7 @@ function matte(hex){
                     modoCidade: modoCena === 'cidade',
                     papelJogador: papelParam,
                     motorPartida,
+                    sistemaPoderes,
                     spawnsBots: spawnsPolarizados ? spawnsPolarizados.bots : null,
                     onBotTocarTorre: () => {
                         const ang = Math.random() * Math.PI * 2;
