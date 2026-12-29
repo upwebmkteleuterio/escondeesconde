@@ -1335,7 +1335,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     }
                 },
                 onPassoBot: (posBot: { x: number; y: number; z: number }, correndoBot: boolean) => {
-                    audioEngine.tocarPasso3D(posBot, correndoBot);
+                    const supBot = floorHeight.surfaceType?.(posBot.x, posBot.z) === 'grama' ? 'grama' : 'concreto';
+                    audioEngine.tocarPasso3D(posBot, correndoBot, supBot);
                 },
             }
         );
@@ -1368,13 +1369,32 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 torreSalve.estaAtiva() ? torreSalve.root.position : null
             );
 
-            // Passos do jogador por cadência sincronizada a cada passada real (sem falhar nem distorcer!)
+            const supLocal: 'concreto' | 'grama' =
+                floorHeight.surfaceType?.(playerRoot.position.x, playerRoot.position.z) === 'grama'
+                    ? 'grama'
+                    : 'concreto';
+
+            // Som cinematográfico de Pulo (1º / 2º pulo) e Aterrissagem
+            const pulosAgora = Number(salto.numeroPulos || 0);
+            const pulosAntes = Number((playerState as any)._ultimosPulos || 0);
+            const estavaNoAr = Boolean((playerState as any)._estavaNoAr);
+            if (!noLimboLocal) {
+                if (pulosAgora > pulosAntes) {
+                    audioEngine.tocarPulo(pulosAgora >= 2 ? 2 : 1);
+                } else if (estavaNoAr && playerState.isGrounded) {
+                    audioEngine.tocarAterrissagem(supLocal);
+                }
+            }
+            (playerState as any)._ultimosPulos = pulosAgora;
+            (playerState as any)._estavaNoAr = !playerState.isGrounded;
+
+            // Passos do jogador por cadência fiel a qualquer velocidade (andar, correr, Adrenalina e Supervelocidade!)
             if (!noLimboLocal && playerState.isGrounded && actualSpeed > 0.55 && salto.roll === null) {
-                const intervaloPasso = Math.max(0.2, Math.min(0.48, 1.18 / Math.max(1.6, actualSpeed)));
+                const intervaloPasso = Math.max(0.135, Math.min(0.48, 1.12 / Math.max(1.5, actualSpeed)));
                 (playerState as any)._passoAcum = ((playerState as any)._passoAcum ?? intervaloPasso * 0.85) + dt;
                 if ((playerState as any)._passoAcum >= intervaloPasso) {
                     (playerState as any)._passoAcum %= intervaloPasso;
-                    audioEngine.tocarPassoLocal(playerState.isRunningMode);
+                    audioEngine.tocarPassoLocal(playerState.isRunningMode, supLocal);
                 }
             } else {
                 (playerState as any)._passoAcum = 0.2;

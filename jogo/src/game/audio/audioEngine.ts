@@ -400,6 +400,30 @@ class HidefallAudioEngine {
         }
     }
 
+    private noiseBuffer: AudioBuffer | null = null;
+
+    private garantirNoiseBuffer(ctx: AudioContext): AudioBuffer {
+        if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+            return this.noiseBuffer;
+        }
+        const len = Math.floor(ctx.sampleRate * 0.6);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        // Pink/brown noise suave para foley cinematográfico (zero chiado estridente!)
+        let b0 = 0;
+        let b1 = 0;
+        let b2 = 0;
+        for (let i = 0; i < len; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + white * 0.029;
+            b1 = 0.985 * b1 + white * 0.032;
+            b2 = 0.95 * b2 + white * 0.048;
+            data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.08) * 1.4));
+        }
+        this.noiseBuffer = buf;
+        return buf;
+    }
+
     private escolherPassoAleatorio(): SomId {
         let idx = Math.floor(Math.random() * PASSOS_IDS.length);
         if (idx === this.ultimoIndicePasso) {
@@ -410,23 +434,72 @@ class HidefallAudioEngine {
     }
 
     /**
-     * Passo do próprio jogador (2D): 6 fatias individuais com micro-variação humana (±5% pitch),
-     * sem distorção grave ao andar devagar — a velocidade controla apenas o intervalo entre cada pé!
+     * Passo do próprio jogador (2D) adaptado à superfície real ('concreto' vs 'grama'):
+     * - Grama: textura macia e natural das 6 fatias gravadas.
+     * - Concreto/Asfalto: ataque mais seco e firme + grave sutil de sola batendo no piso.
      */
-    tocarPassoLocal(correndo: boolean): void {
+    tocarPassoLocal(correndo: boolean, superficie: 'concreto' | 'grama' = 'concreto'): void {
         if (!this.somAtivo) return;
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain || ctx.state !== 'running') return;
+
         const id = this.escolherPassoAleatorio();
-        const pitchHumano = 0.95 + Math.random() * 0.1;
-        // Mixagem de fundo consistente: todas as 6 fatias têm o mesmo pico exato
+        const buf = this.buffers.get(id);
+        if (!buf) {
+            this.carregarBuffer(id).catch(() => {});
+            return;
+        }
+
+        const agora = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 0.96) + (Math.random() - 0.5) * 0.09;
+
+        const filtro = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
         const volBase = correndo ? 0.28 : 0.15;
-        const volHumano = volBase * (0.94 + Math.random() * 0.12);
-        this.tocarSfx(id, volHumano, pitchHumano);
+        const vol = volBase * (0.94 + Math.random() * 0.12);
+
+        if (superficie === 'grama') {
+            filtro.type = 'lowpass';
+            filtro.frequency.setValueAtTime(2600, agora);
+            gain.gain.setValueAtTime(vol * 1.05, agora);
+        } else {
+            // Concreto/Asfalto: ataque mais seco/firme e envelope mais curto
+            filtro.type = 'bandpass';
+            filtro.frequency.setValueAtTime(correndo ? 1450 : 1200, agora);
+            filtro.Q.setValueAtTime(0.85, agora);
+            gain.gain.setValueAtTime(vol * 0.95, agora);
+            gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.095);
+
+            // Grave sutil e cinematográfico de sola no concreto (zero som cartonizado!)
+            const osc = ctx.createOscillator();
+            const gThud = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(correndo ? 112 : 96, agora);
+            osc.frequency.exponentialRampToValueAtTime(48, agora + 0.055);
+            gThud.gain.setValueAtTime(vol * 0.42, agora);
+            gThud.gain.exponentialRampToValueAtTime(0.001, agora + 0.06);
+            osc.connect(gThud);
+            gThud.connect(this.masterGain);
+            osc.start(agora);
+            osc.stop(agora + 0.065);
+        }
+
+        src.connect(filtro);
+        filtro.connect(gain);
+        gain.connect(this.masterGain);
+        src.start(agora);
     }
 
     /**
-     * Passo 3D espacial de outro jogador/bot (SÓ audível muito perto: < 4.8m!).
+     * Passo 3D espacial de outro jogador/bot (SÓ audível muito perto: < 4.8m!), também adaptado a concreto/grama.
      */
-    tocarPasso3D(pos: { x: number; y: number; z: number }, correndo: boolean): void {
+    tocarPasso3D(
+        pos: { x: number; y: number; z: number },
+        correndo: boolean,
+        superficie: 'concreto' | 'grama' = 'concreto'
+    ): void {
         if (!this.somAtivo) return;
         const dist = Math.hypot(pos.x - this.ouvinteX, pos.z - this.ouvinteZ);
         const maxDist = 4.8;
@@ -446,7 +519,17 @@ class HidefallAudioEngine {
         const agora = ctx.currentTime;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.playbackRate.value = 0.94 + Math.random() * 0.12;
+        src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 0.96) + (Math.random() - 0.5) * 0.1;
+
+        const filtro = ctx.createBiquadFilter();
+        if (superficie === 'grama') {
+            filtro.type = 'lowpass';
+            filtro.frequency.setValueAtTime(2400, agora);
+        } else {
+            filtro.type = 'bandpass';
+            filtro.frequency.setValueAtTime(1350, agora);
+            filtro.Q.setValueAtTime(0.85, agora);
+        }
 
         const panner = ctx.createPanner();
         panner.panningModel = 'HRTF';
@@ -461,14 +544,19 @@ class HidefallAudioEngine {
         }
 
         const gain = ctx.createGain();
-        gain.gain.value = vol;
+        gain.gain.setValueAtTime(vol, agora);
+        if (superficie === 'concreto') {
+            gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.1);
+        }
 
-        src.connect(panner);
+        src.connect(filtro);
+        filtro.connect(panner);
         panner.connect(gain);
         gain.connect(this.masterGain);
         src.onended = () => {
             try {
                 src.disconnect();
+                filtro.disconnect();
                 panner.disconnect();
                 gain.disconnect();
             } catch {
@@ -476,6 +564,79 @@ class HidefallAudioEngine {
             }
         };
         src.start(agora);
+    }
+
+    /**
+     * Som cinematográfico grave de Pulo / 2º Pulo (foley de deslocamento de ar + impulso subgrave — ZERO "boing" de desenho!).
+     */
+    tocarPulo(numeroPulo: 1 | 2 = 1): void {
+        if (!this.somAtivo) return;
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        const agora = ctx.currentTime;
+        const ehDuplo = numeroPulo >= 2;
+
+        // 1. Impulso subgrave orgânico (peso físico cinematográfico)
+        const osc = ctx.createOscillator();
+        const gSub = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(ehDuplo ? 74 : 84, agora);
+        osc.frequency.exponentialRampToValueAtTime(ehDuplo ? 34 : 40, agora + (ehDuplo ? 0.12 : 0.09));
+        gSub.gain.setValueAtTime(0.001, agora);
+        gSub.gain.linearRampToValueAtTime(ehDuplo ? 0.24 : 0.2, agora + 0.012);
+        gSub.gain.exponentialRampToValueAtTime(0.001, agora + (ehDuplo ? 0.13 : 0.1));
+        osc.connect(gSub);
+        gSub.connect(this.masterGain);
+        osc.start(agora);
+        osc.stop(agora + 0.14);
+
+        // 2. Whoosh cinematográfico de ar/roupa (ruído rosa filtrado varrendo grave -> médio-grave)
+        const noise = ctx.createBufferSource();
+        noise.buffer = this.garantirNoiseBuffer(ctx);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.setValueAtTime(ehDuplo ? 1.6 : 1.25, agora);
+        bp.frequency.setValueAtTime(ehDuplo ? 260 : 200, agora);
+        bp.frequency.exponentialRampToValueAtTime(ehDuplo ? 680 : 460, agora + (ehDuplo ? 0.16 : 0.13));
+
+        const gAir = ctx.createGain();
+        const durAir = ehDuplo ? 0.22 : 0.17;
+        gAir.gain.setValueAtTime(0.001, agora);
+        gAir.gain.linearRampToValueAtTime(ehDuplo ? 0.28 : 0.22, agora + 0.035);
+        gAir.gain.exponentialRampToValueAtTime(0.001, agora + durAir);
+
+        noise.connect(bp);
+        bp.connect(gAir);
+        gAir.connect(this.masterGain);
+        noise.start(agora);
+        noise.stop(agora + durAir + 0.02);
+    }
+
+    /**
+     * Impacto grave e seco ao aterrissar no chão após um pulo (adaptado a concreto ou grama).
+     */
+    tocarAterrissagem(superficie: 'concreto' | 'grama' = 'concreto'): void {
+        if (!this.somAtivo) return;
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain || ctx.state !== 'running') return;
+        const agora = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gSub = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(superficie === 'concreto' ? 96 : 78, agora);
+        osc.frequency.exponentialRampToValueAtTime(38, agora + 0.08);
+        gSub.gain.setValueAtTime(superficie === 'concreto' ? 0.24 : 0.18, agora);
+        gSub.gain.exponentialRampToValueAtTime(0.001, agora + 0.085);
+        osc.connect(gSub);
+        gSub.connect(this.masterGain);
+        osc.start(agora);
+        osc.stop(agora + 0.09);
+
+        this.tocarPassoLocal(true, superficie);
     }
 
     /**
