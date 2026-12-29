@@ -309,7 +309,9 @@ export function criarMotorPartida({
             <div id="hfLimboTrack"><div id="hfLimboProgress"></div></div>
         </div>
         <div id="hfMatchToast" aria-live="polite"></div>
-        <div id="hfMatchCounterPill" aria-label="Status dos fugitivos">3/3 LIVRES</div>
+        <div id="hfMatchCounterPill" aria-label="Placar pessoal de capturas">${
+            papelJogador === 'cacador' ? 'CAPTURAS: 0' : 'CAPTURADO: 0'
+        }</div>
     `;
     document.body.appendChild(hudRoot);
 
@@ -571,11 +573,10 @@ export function criarMotorPartida({
             }
         }
 
-        const totalCapturas = cacador.capturasFeitas;
         const textoCounter =
-            totalCapturas > 0
-                ? `${vivosCount}/${fugitivos.length} LIVRES · ${totalCapturas} CAP.`
-                : `${vivosCount}/${fugitivos.length} LIVRES`;
+            papelJogador === 'cacador'
+                ? `CAPTURAS: ${cacador.capturasFeitas}`
+                : `CAPTURADO: ${local?.vezesCapturado ?? 0}`;
         if (textoCounter !== ultimoTextoCounter) {
             ultimoTextoCounter = textoCounter;
             counterEl.textContent = textoCounter;
