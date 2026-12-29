@@ -551,22 +551,30 @@ export function criarTesteMultiplayer(
                     sendoVisto: false,
                     capturado: false,
                 };
-                const acao = bot.cerebro.atualizar(dt, {
+                const dtBot = bot.cerebro.estado?.poderAtivo === 'supervelocidade'
+                    ? (extras?.dtReal || dt)
+                    : dt;
+                const acao = bot.cerebro.atualizar(dtBot, {
                     eu,
                     participantes: listaParticipantes,
                     clonesAtivos: extras?.clonesAtivos || [],
                     supervelocidadeAtiva: Boolean(extras?.supervelocidadeAtiva),
+                    velocidadesPadrao: extras?.velocidadesPadrao || null,
                     obstaculos,
                     torreSalvePos,
                     navGrid,
                     coletaveis: coletaveisAtivos,
                 });
 
+                if (acao.ativouClonesNesteTick && typeof extras?.onBotAtivarClones === 'function') {
+                    extras.onBotAtivarClones(bot, 15);
+                }
+
                 const xAntes = bot.root.position.x;
                 const zAntes = bot.root.position.z;
                 let prox = resolverColisaoBot(
-                    xAntes + acao.vx * dt,
-                    zAntes + acao.vz * dt,
+                    xAntes + acao.vx * dtBot,
+                    zAntes + acao.vz * dtBot,
                     obstaculos
                 );
 

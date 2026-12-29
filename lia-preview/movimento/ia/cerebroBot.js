@@ -134,8 +134,11 @@ export function criarCerebroBot({
         cargasAdrenalina: 0,
         cargasRaioX: 0,
         cargasInvisibilidade: 0,
+        cargasClones: 0,
+        cargasSupervelocidade: 0,
         poderAtivo: null,
         tempoPoderRestante: 0,
+        ativouClonesNesteTick: false,
         // Vetor Emocional (0.0 a 1.0)
         emocao: {
             stress: 0.12,
@@ -155,7 +158,13 @@ export function criarCerebroBot({
     };
 
     function totalCargasPoderes() {
-        return estado.cargasAdrenalina + estado.cargasRaioX + estado.cargasInvisibilidade;
+        return (
+            estado.cargasAdrenalina +
+            estado.cargasRaioX +
+            estado.cargasInvisibilidade +
+            estado.cargasClones +
+            estado.cargasSupervelocidade
+        );
     }
 
     function resetarInventario() {
@@ -166,8 +175,11 @@ export function criarCerebroBot({
         estado.cargasAdrenalina = 0;
         estado.cargasRaioX = 0;
         estado.cargasInvisibilidade = 0;
+        estado.cargasClones = 0;
+        estado.cargasSupervelocidade = 0;
         estado.poderAtivo = null;
         estado.tempoPoderRestante = 0;
+        estado.ativouClonesNesteTick = false;
         estado.caminho = [];
         estado.waypointIdx = 0;
         estado.ultimaPista = null;
@@ -192,6 +204,8 @@ export function criarCerebroBot({
             if (res.poderId === 'adrenalina') estado.cargasAdrenalina = Math.min(3, estado.cargasAdrenalina + 3);
             else if (res.poderId === 'raio_x') estado.cargasRaioX = Math.min(3, estado.cargasRaioX + 3);
             else if (res.poderId === 'invisibilidade') estado.cargasInvisibilidade = Math.min(3, estado.cargasInvisibilidade + 3);
+            else if (res.poderId === 'clones') estado.cargasClones = Math.min(3, estado.cargasClones + 3);
+            else if (res.poderId === 'supervelocidade') estado.cargasSupervelocidade = Math.min(3, estado.cargasSupervelocidade + 3);
         }
     }
 
@@ -218,11 +232,16 @@ export function criarCerebroBot({
             estado.cargasRaioX--;
         } else if (tipo === 'invisibilidade' && estado.cargasInvisibilidade > 0) {
             estado.cargasInvisibilidade--;
+        } else if (tipo === 'clones' && estado.cargasClones > 0) {
+            estado.cargasClones--;
+            estado.ativouClonesNesteTick = true;
+        } else if (tipo === 'supervelocidade' && estado.cargasSupervelocidade > 0) {
+            estado.cargasSupervelocidade--;
         } else {
             return false;
         }
         estado.poderAtivo = tipo;
-        estado.tempoPoderRestante = 10.0;
+        estado.tempoPoderRestante = tipo === 'clones' ? 15.0 : 10.0;
         return true;
     }
 
@@ -594,15 +613,34 @@ export function criarCerebroBot({
                 const precisaRecalcular = deslocDestino > 2.4 || estado.waypointIdx >= estado.caminho.length;
                 definirDestino(alvoInterceptX, alvoInterceptZ, eu, navGrid, precisaRecalcular);
 
-                if (menorDist < 18 && menorDist > 3.2 && !estado.poderAtivo && estado.cargasAdrenalina > 0) {
-                    const notaAdrenalina =
-                        ganhoProximidade * 65 + em.stress * 35 + perfil.usoPoderAgressivo * 20;
-                    if (notaAdrenalina > 70) ativarPoderBot('adrenalina');
+                // USO ESTRATÉGICO DE PODERES DO CAÇADOR EM PERSEGUIÇÃO (NUNCA ALEATÓRIO!)
+                if (!estado.poderAtivo) {
+                    const totalAlvosVisiveis = visiveisIds.size;
+                    // 1. Supervelocidade: alvo longe (>= 16m) ou 2+ fugitivos avistados juntos (>= 9m) para encurtar rápido!
+                    if (
+                        estado.cargasSupervelocidade > 0 &&
+                        ((totalAlvosVisiveis >= 2 && menorDist >= 9.0) || (menorDist >= 16.0 && menorDist <= 42.0))
+                    ) {
+                        ativarPoderBot('supervelocidade');
+                    }
+                    // 2. Invisibilidade: aproximação furtiva/emboscada (8m a 22m) para maximizar chance de captura!
+                    else if (estado.cargasInvisibilidade > 0 && menorDist >= 8.0 && menorDist <= 22.0) {
+                        const notaInvisCacador =
+                            (1 - Math.abs(menorDist - 14) / 10) * 55 + em.stress * 25 + perfil.usoPoderAgressivo * 22;
+                        if (notaInvisCacador > 58) ativarPoderBot('invisibilidade');
+                    }
+                    // 3. Adrenalina: arrancada em perseguição média/longa (5m a 24m)
+                    else if (estado.cargasAdrenalina > 0 && menorDist >= 5.0 && menorDist <= 24.0) {
+                        const notaAdrenalina =
+                            ganhoProximidade * 65 + em.stress * 35 + perfil.usoPoderAgressivo * 20;
+                        if (notaAdrenalina > 68) ativarPoderBot('adrenalina');
+                    }
                 }
                 return;
             }
 
-            // Perdeu visão do alvo
+            // Perdeu visão do alvo que estava perseguindo!
+            const alvoPerdidoId = estado.alvoAvistadoId;
             estado.alvoAvistadoId = null;
             estado.alvoPendenteId = null;
             estado.tempoSemVerAlguem += 0.32;
@@ -612,12 +650,44 @@ export function criarCerebroBot({
                 em.confidence = Math.max(0.15, em.confidence - 0.015);
             }
 
+            // Reação tática imediata ao perder o alvo (Zero Trapaça: deduz pelo que acabou de acontecer!)
+            if (alvoPerdidoId && !estado.poderAtivo && estado.ultimaPista) {
+                const distPistaImediata = Math.hypot(estado.ultimaPista.x - eu.x, estado.ultimaPista.z - eu.z);
+                const alvoObj = participantes.find(p => p.id === alvoPerdidoId) || null;
+                const bloqueadoPorParede = alvoObj
+                    ? segmentoBloqueadoPorPredio(eu.x, eu.z, alvoObj.x, alvoObj.z, obstaculos)
+                    : segmentoBloqueadoPorPredio(eu.x, eu.z, estado.ultimaPista.x, estado.ultimaPista.z, obstaculos);
+
+                // 4. Alvo ficou INVISÍVEL perto (sumiu na rua aberta <= 18m): ativa MULTICLONE para dispersar e esbarrar!
+                if (
+                    estado.cargasClones > 0 &&
+                    distPistaImediata <= 18.0 &&
+                    alvoObj &&
+                    alvoObj.invisivel &&
+                    !bloqueadoPorParede
+                ) {
+                    ativarPoderBot('clones');
+                }
+                // 5. Alvo entrou atrás de uma PAREDE perto (<= 22m): ativa VISÃO RAIO-X na hora para não perder o rastro!
+                else if (estado.cargasRaioX > 0 && distPistaImediata <= 22.0 && bloqueadoPorParede) {
+                    ativarPoderBot('raio_x');
+                }
+            }
+
             // 2. Memória Temporária de Fuga: (0) Última Posição -> (1) Direção de Fuga -> (2) Esquina Lateral Provável
             if (estado.ultimaPista && estado.ultimaPista.tempoRestante > 0) {
                 const distPista = Math.hypot(estado.ultimaPista.x - eu.x, estado.ultimaPista.z - eu.z);
-                if (distPista < 20 && !estado.poderAtivo && estado.cargasRaioX > 0) {
-                    const notaRaioX = 50 + em.impatience * 35 + perfil.usoPoderAgressivo * 22;
-                    if (notaRaioX > 74) ativarPoderBot('raio_x');
+                if (distPista <= 22.0 && !estado.poderAtivo && estado.cargasRaioX > 0) {
+                    const bloqueadoPista = segmentoBloqueadoPorPredio(
+                        eu.x,
+                        eu.z,
+                        estado.ultimaPista.x,
+                        estado.ultimaPista.z,
+                        obstaculos
+                    );
+                    if (bloqueadoPista) {
+                        ativarPoderBot('raio_x');
+                    }
                 }
                 if (distPista > 2.5) {
                     estado.modo = 'investigar';
@@ -811,16 +881,29 @@ export function criarCerebroBot({
 
         atualizarRecursos(dt, movendo);
 
-        // Velocidade calibrada igual ao jogador (runSpeed 4.1) para perseguição justa sem o bot correr mais que você!
-        let velBase = estado.correndo ? 4.05 : 2.35;
+        // Regra de Fonte Única: bots NUNCA usam velocidade fixa própria — obedecem sempre a velocidade padrão do jogo!
+        const vCfg = ctx.velocidadesPadrao || {
+            walkSpeed: 2.6,
+            runSpeed: 4.1,
+            exhaustedSpeed: 1.69,
+            fatorCansaco: 0.80,
+            adrenalinaMult: 1.4,
+            supervelocidadeMult: 1.18,
+        };
+        let velBase = estado.correndo ? vCfg.runSpeed : vCfg.walkSpeed;
         if (estado.correndo && estado.estamina <= 30 && estado.estamina > 0) {
-            velBase *= 0.80;
+            velBase *= vCfg.fatorCansaco;
         } else if (estado.estamina <= 0) {
-            velBase = 1.65;
+            velBase = vCfg.exhaustedSpeed;
         }
         if (estado.poderAtivo === 'adrenalina') {
-            velBase *= 1.4;
+            velBase *= vCfg.adrenalinaMult;
+        } else if (estado.poderAtivo === 'supervelocidade') {
+            velBase *= vCfg.supervelocidadeMult;
         }
+
+        const ativouClones = estado.ativouClonesNesteTick;
+        estado.ativouClonesNesteTick = false;
 
         return {
             vx: movendo ? (dx / dist) * velBase : 0,
@@ -830,6 +913,8 @@ export function criarCerebroBot({
             headingAlvo: movendo ? Math.atan2(dx, dz) : eu.heading,
             invisivel: estado.poderAtivo === 'invisibilidade',
             raioXAtivo: estado.poderAtivo === 'raio_x',
+            supervelocidadeAtiva: estado.poderAtivo === 'supervelocidade',
+            ativouClonesNesteTick: ativouClones,
             modo: estado.modo,
             emocao: estado.emocao,
         };

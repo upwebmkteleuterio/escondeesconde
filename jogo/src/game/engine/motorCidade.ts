@@ -1202,6 +1202,15 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             });
         }
 
+        const velocidadesPadrao = {
+            walkSpeed: playerState.walkSpeed,
+            runSpeed: playerState.runSpeed,
+            exhaustedSpeed: playerState.walkSpeed * 0.65,
+            fatorCansaco: 0.80,
+            adrenalinaMult: 1.4,
+            supervelocidadeMult: 1.18,
+            supervelocidadeEscalaMundo: 0.20,
+        };
         const superVelAtiva = Boolean(sistemaPoderes?.estado.supervelocidadeAtiva);
         multiplayerTeste.atualizar(
             dtMundo,
@@ -1211,11 +1220,21 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             bolhaSecundaria,
             torreSalve.estaAtiva() ? torreSalve.root.position : null,
             {
+                dtReal: dt,
                 clonesAtivos: sistemaClones?.obterClonesAtivos?.() || [],
                 supervelocidadeAtiva: superVelAtiva,
+                velocidadesPadrao,
+                onBotAtivarClones: (botOrigem: any, duracaoSeg: number) => {
+                    if (sistemaClones && !sistemaClones.ativo && botOrigem?.root?.position) {
+                        sistemaClones.ativar(botOrigem.root.position, botOrigem.heading || 0, duracaoSeg, {
+                            papelOverride: botOrigem.papel || 'cacador',
+                            ehDoJogadorLocal: false,
+                        });
+                    }
+                },
             }
         );
-        sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite);
+        sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite, velocidadesPadrao);
 
         // Efeito visual "Flash" (Supervelocidade): distorção radial forte no shader + abertura cinematográfica do FOV!
         const alvoFlash = superVelAtiva ? 0.55 + Math.min(0.45, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.45) : 0;

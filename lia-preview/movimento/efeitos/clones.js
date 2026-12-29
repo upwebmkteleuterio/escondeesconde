@@ -98,6 +98,7 @@ export function criarSistemaClones(scene, {
     let containerPromessa = null;
     let poolClones = null;
     let ativo = false;
+    let papelAtivo = papelJogador;
     let tempoRestante = 0;
     let tempoDecorrido = 0;
     let sombraOriginalAtiva = false;
@@ -187,16 +188,20 @@ export function criarSistemaClones(scene, {
         clone.timerAlvo = 2.2 + Math.random() * 2.0;
     }
 
-    async function ativar(posOrigem, headingOrigem = 0, duracaoSegundos = 15) {
+    async function ativar(posOrigem, headingOrigem = 0, duracaoSegundos = 15, opcoesAtivacao = {}) {
         try {
             const clones = await garantirPoolClones();
             if (!clones || scene.isDisposed) return;
 
             ativo = true;
+            papelAtivo = opcoesAtivacao.papelOverride || papelJogador;
+            const ehDoJogadorLocal = opcoesAtivacao.ehDoJogadorLocal !== false;
             tempoRestante = duracaoSegundos;
             tempoDecorrido = 0;
 
-            aplicarSombraIgualadaNoOriginal(true);
+            if (ehDoJogadorLocal) {
+                aplicarSombraIgualadaNoOriginal(true);
+            }
             fumacaCaptura?.estourar?.({
                 x: posOrigem.x,
                 y: floorHeight(posOrigem.x, posOrigem.z),
@@ -282,7 +287,7 @@ export function criarSistemaClones(scene, {
         return { x: nx, z: nz, bateu };
     }
 
-    function atualizar(dtMundo, posJogador, ehNoite) {
+    function atualizar(dtMundo, posJogador, ehNoite, velocidadesPadrao = null) {
         if (sombraOriginalAtiva && posJogador) {
             sombraOriginal.position.set(posJogador.x, floorHeight(posJogador.x, posJogador.z) + 0.03, posJogador.z);
             sombraOriginal.isVisible = !ehNoite;
@@ -296,15 +301,17 @@ export function criarSistemaClones(scene, {
             return;
         }
 
+        const velCorridaPadrao = velocidadesPadrao?.runSpeed ?? 4.1;
         const participantes = motorPartida?.obterTodos?.() || [];
         const cacadorReal = participantes.find(p => p.papel === 'cacador') || null;
-        const fugitivosVivos = participantes.filter(p => p.papel === 'fugitivo' && !p.capturado && !p.invisivel);
+        const fugitivosAtivos = participantes.filter(p => p.papel === 'fugitivo' && !p.capturado);
 
         const emFaseEstrela = tempoDecorrido < DURACAO_ESTRELA_SEG;
 
         for (let i = 0; i < poolClones.length; i++) {
             const c = poolClones[i];
             if (!c.root.isEnabled()) continue;
+            c.velocidade = velCorridaPadrao;
             c.sombraChao.isVisible = !ehNoite;
 
             const px = c.root.position.x;
@@ -314,7 +321,7 @@ export function criarSistemaClones(scene, {
             if (emFaseEstrela) {
                 // Fase 1: abertura rápida em estrela (5 pontas saindo do centro)
                 angAlvo = c.heading;
-            } else if (papelJogador === 'fugitivo') {
+            } else if (papelAtivo === 'fugitivo') {
                 // CLONES DE FUGITIVO (INTANGÍVEIS): 2 iscas vão na direção do Caçador; 3 se dispersam fugindo!
                 if (c.ehIsca && cacadorReal) {
                     const angCacador = Math.atan2(cacadorReal.x - px, cacadorReal.z - pz);
@@ -332,17 +339,19 @@ export function criarSistemaClones(scene, {
                     angAlvo = Math.atan2(c.alvoX - px, c.alvoZ - pz);
                 }
             } else {
-                // CLONES DE CAÇADOR (IA COOPERATIVA DE CERCO — CAPTURAM DE VERDADE!)
+                // CLONES DE CAÇADOR (IA COOPERATIVA DE CERCO — CAPTURAM DE VERDADE, INCLUSIVE ESBARRÃO EM INVISÍVEL!)
                 let alvoFugitivo = null;
                 let melhorDist = RAIO_VISAO_CLONE_CACADOR;
-                for (let f = 0; f < fugitivosVivos.length; f++) {
-                    const fug = fugitivosVivos[f];
+                for (let f = 0; f < fugitivosAtivos.length; f++) {
+                    const fug = fugitivosAtivos[f];
                     const d = Math.hypot(fug.x - px, fug.z - pz);
+                    // Esbarrão físico captura mesmo se o fugitivo estiver invisível!
                     if (d <= DIST_CAPTURA_CLONE) {
                         motorPartida?.capturarPorClone?.(fug.id);
                         continue;
                     }
-                    if (d < melhorDist && temLinhaLimpa(px, pz, fug.x, fug.z, buildingData)) {
+                    // Zero Trapaça: visualmente só persegue fugitivos visíveis (não invisíveis)
+                    if (!fug.invisivel && d < melhorDist && temLinhaLimpa(px, pz, fug.x, fug.z, buildingData)) {
                         melhorDist = d;
                         alvoFugitivo = fug;
                     }
@@ -434,7 +443,7 @@ export function criarSistemaClones(scene, {
                 x: c.root.position.x,
                 z: c.root.position.z,
                 heading: c.heading,
-                papel: papelJogador,
+                papel: papelAtivo,
                 ehClone: true,
                 invisivel: false,
                 capturado: false,

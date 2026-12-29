@@ -190,39 +190,80 @@ export const GAME_RULES = {
     },
 
     inteligenciaBots: {
-        arquitetura: 'IA v3: NavGrid 2D + A* + String Pulling (conhece prédios, árvores e vãos) + Utility AI + Visão Estratégica (Cerco) + Dedução Humana de Clones + Mapa Mental (25 cruzamentos) + Vetor Emocional, rodando a ~3 Hz com velocidade de corrida equilibrada com o jogador (4,05 vs 4,10).',
+        arquitetura: 'IA v3: NavGrid 2D + A* + String Pulling (conhece prédios, árvores e vãos) + Utility AI + Visão Estratégica (Cerco) + Dedução Humana de Clones + Uso Tático dos 5 Poderes + Mapa Mental (25 cruzamentos) + Vetor Emocional, rodando a ~3 Hz.',
+        velocidadePadraoUnica: 'Bots e Clones NUNCA usam velocidade fixa própria: obedecem 100% a velocidade padrão configurada no jogo (andar, correr, cansaço, exaustão, Adrenalina e Supervelocidade são idênticas para jogadores e bots).',
+        logicaBaseComum: 'velocidadesPadrao = { walkSpeed, runSpeed, exhaustedSpeed, fatorCansaco, adrenalinaMult: 1.4, supervelocidadeMult: 1.18 } passado ao vivo de motorCidade.ts -> multiplayer.js -> cerebroBot.js & clones.js.',
         fairPlayZeroTrapaca: 'O bot NÃO lê a posição do jogador através de paredes, nem quando invisível, nem sabe qual personagem é real no meio dos Clones. Enxerga apenas no cone frontal (110°), até 44m (2 quadras) normal ou 22m (1 quadra) com Visão Raio-X ligada.',
         tempoReacaoHumano: '0,25s a 0,36s antes de reagir a um novo avistamento (simula reflexo humano real).',
         mapaMental: 'Cada esquina guarda calor (0.0 acabou de visitar -> 1.0 faz tempo sem passar). Ao perder a visão do alvo, o Caçador vasculha 3 fases: Última Posição Vista -> Direção de Fuga -> Esquina Lateral Provável.',
-        pilaresOrganizados: [
+        blocosCacador: [
             {
-                titulo: '1. Dedução Humana de Clones',
+                titulo: '1. Coleta de Água & Poderes (Caçador)',
                 regras: [
-                    'Clones de Fugitivo entram no mesmo campo visual dos jogadores reais: o Caçador escolhe o alvo por custo-benefício (proximidade + ângulo frontal + continuidade), podendo perseguir uma isca como um humano faria.',
-                    'Desmascaramento por contato: se o Caçador encostar/atravessar um clone intangível (<= 1,55m), percebe na hora que é falso e troca imediatamente para outro candidato visível.',
-                    'Memória humana sob pressão: se um clone já desmascarado sumir de vista por mais de 3,5s, o Caçador perde a certeza e pode voltar a confundi-lo no caos da perseguição.',
+                    'Nasce e renasce com 0 água e 0 poderes, igual ao jogador humano.',
+                    'Fora de perseguição ativa, busca garrafinhas de água nas ruas para manter o fôlego e nunca ficar lento, e coleta cards (?) para montar arsenal de até 5 poderes.',
                 ],
+                logicaValidacao: 'precisaAgua: aguaGotas < 2 || estamina < 65 | precisaPoder: totalCargasPoderes() < 6 | raio busca <= 34m | nota = valorBase - dist * 1.15.',
             },
             {
-                titulo: '2. Visão Estratégica (Cerco & Contorno)',
+                titulo: '2. Uso Estratégico dos 5 Poderes (Nunca Aleatório)',
                 regras: [
-                    'Quando persegue um alvo perto da borda do mapa ou rente a um prédio grande, avalia se cortar pelo outro lado do prédio para fechar a saída é mais vantajoso do que apenas correr atrás em linha reta.',
-                    'Usa interceptação preditiva pela velocidade do alvo para antecipar esquinas via A* sem desperdiçar CPU (recalcula rota apenas se o alvo deslocar > 2,4m).',
+                    'Invisibilidade: ativada na aproximação furtiva quando está chegando perto do fugitivo, aumentando a chance de captura antes da fuga.',
+                    'Visão Raio-X: ativada imediatamente quando o fugitivo perseguido entra atrás de uma parede/prédio para manter o rastro e a drenagem de vida.',
+                    'Supervelocidade: ativada quando avista um fugitivo longe ou 2+ fugitivos juntos, encurtando a distância rapidamente com a mesma regra do jogador.',
+                    'Adrenalina: usada como arrancada em perseguições médias/longas quando o custo-benefício compensa.',
+                    'Multiclone (Clones): ativado quando estava perto de um fugitivo e ele fica invisível na rua aberta — os 5 clones se dispersam em estrela tentando esbarrar e capturar o invisível.',
                 ],
+                logicaValidacao: 'supervelocidade: (visiveis >= 2 && dist >= 9m) || (16m..42m) | invisibilidade: 8m..22m && nota > 58 | adrenalina: 5m..24m && nota > 68 | raio_x: perdeu alvo atrás de prédio (<= 22m) | clones: alvo ficou invisível sem parede (<= 18m) -> spawna 5 clones reais com captura por esbarrão (<= 1.35m).',
             },
             {
-                titulo: '3. Reação a Poderes & Velocidade Justa',
+                titulo: '3. Dedução Humana de Clones',
                 regras: [
-                    'Velocidade equilibrada: bots correm a 4,05 (jogador corre a 4,10), garantindo fuga justa baseada em habilidade, curvas e gestão de estamina.',
-                    'Supervelocidade: ao perceber o mundo desacelerado com alvo distante (> 8m), o Caçador economiza estamina em vez de queimá-la à toa em linha reta.',
+                    'Clones de Fugitivo entram no mesmo campo visual dos jogadores reais: o Caçador escolhe o alvo por custo-benefício (proximidade, ângulo frontal e continuidade), podendo perseguir uma isca como um humano faria.',
+                    'Desmascaramento físico: se o Caçador encostar/atravessar um clone intangível, percebe na hora que é falso e troca imediatamente para outro alvo visível.',
+                    'Memória humana sob pressão: se um clone já desmascarado sumir de vista por alguns segundos, o Caçador perde a certeza e pode voltar a confundi-lo no caos.',
                 ],
+                logicaValidacao: 'pool = fugitivosReais + clonesAtivos (Zero Trapaça) | nota = (44 - d)*2.1 + alinhamento*10 + continuidade(14) + ruido(±1.5) | desmascara se d <= 1.55m | esquece se tempoSemVer > 3.5s.',
+            },
+            {
+                titulo: '4. Visão Estratégica (Cerco) & Mapa Mental',
+                regras: [
+                    'Quando persegue alguém perto da borda do mapa ou rente a um prédio grande, avalia cortar pelo outro lado do prédio para fechar a saída em vez de apenas seguir atrás em linha reta.',
+                    'Se o fugitivo ativar Supervelocidade estando longe, o Caçador poupa estamina em vez de queimá-la à toa.',
+                    'Ao perder o rastro, investiga em 3 fases: Última Posição Vista -> Direção de Fuga -> Esquina Lateral Provável.',
+                ],
+                logicaValidacao: 'cerco: 7m..28m && (|x|>30 || |z|>27 || predio < 9.5m) -> projeta saída (10.5m..12m) se distEuSaida < menorDist + 6.5m | A* só recalcula se destino mover > 2.4m | superVel penalidade estamina: -34 se dist > 8m.',
+            },
+        ],
+        blocosFugitivo: [
+            {
+                titulo: '1. Coleta Segura & Circulação Ativa',
+                regras: [
+                    'Nasce e renasce com 0 água e 0 poderes e circula ativamente pelos quarteirões interiores buscando garrafinhas e cards (?), nunca ficando parado nos 4 cantos mortos.',
+                    'Evita correr para itens onde o Caçador foi visto recentemente por perto.',
+                ],
+                logicaValidacao: 'ignora coletável se distCacador < 13m | circula por nós interiores do mapaCalor (0.0..1.0) andando para poupar estamina.',
+            },
+            {
+                titulo: '2. Fuga com Cobertura & Torre do Salve',
+                regras: [
+                    'Ao detectar perigo (sendo visto, linha limpa <= 38m ou Caçador muito perto <= 12m), calcula rotas A* para esquinas com cobertura de prédio.',
+                    'Se a vida cair e a Torre do Salve estiver acessível e mais vantajosa que o Caçador, corre para teletransportar.',
+                ],
+                logicaValidacao: 'torre: vida < (48 + coragem*22) && distTorre < 28m && distTorre < distCacador + 8m | fuga: escolherNoFugaComCobertura() priorizando segmentoBloqueadoPorPredio.',
+            },
+            {
+                titulo: '3. Uso Defensivo de Poderes (Base Atual)',
+                regras: [
+                    'Quando está sendo visto pelo Caçador, avalia usar Invisibilidade para quebrar a perseguição ou Adrenalina para abrir distância (novas regras de fuga serão expandidas na próxima etapa).',
+                ],
+                logicaValidacao: 'invisibilidade: sendoVisto && notaInvis > 76 | adrenalina: distCacador < 15 + coragem*6 | descanso: estamina <= 14% fora de perigo.',
             },
         ],
         custoBeneficio: [
-            'Coleta Real de Água & Poderes: todos os bots nascem e renascem com 0 água e 0 poderes e buscam garrafinhas e cards (?) reais no chão (consumindo do mapa com VFX).',
+            'Velocidade Padrão Única: bots e clones obedecem exatamente a velocidade configurada no motor do jogo.',
+            'Coleta Real de Água & Poderes: todos os bots nascem e renascem com 0 água e 0 poderes e consomem itens reais do mapa com VFX.',
             'Andar vs. Correr: respeita exatamente os 10s por gota de água e os 10s livres sem água, economizando fôlego.',
-            'Fugitivos Ativos na Cidade: fora de perigo imediato, circulam pelos quarteirões interiores buscando recursos e cobertura — nunca ficam presos nos 4 cantos mortos do mapa.',
-            'Cobertura Real & Torre do Salve: em perigo, Fugitivos cortam a visão atrás de prédios via A* ou arriscam a Torre do Salve quando a vida cai.',
         ],
         vetorEmocional: [
             {
@@ -231,7 +272,7 @@ export const GAME_RULES = {
             },
             {
                 nome: 'Impaciência (impatience)',
-                efeito: 'Sobe quando o Caçador fica muito tempo sem avistar ninguém — acelera a busca e ativa Raio-X mais cedo.',
+                efeito: 'Sobe quando o Caçador fica muito tempo sem avistar ninguém — acelera a busca e amplia a varredura.',
             },
             {
                 nome: 'Confiança / Ranking (confidence)',

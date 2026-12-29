@@ -200,54 +200,106 @@ export default function RulesBlueprintScreen() {
 
                 {/* ABA: IA DOS BOTS */}
                 {aba === 'bots' && (
-                    <section className="space-y-4">
+                    <section className="space-y-5">
+                        {/* BASE COMUM */}
                         <div className="rounded-3xl border border-emerald-300/30 bg-emerald-400/10 p-5 text-sm text-emerald-100">
-                            <p className="font-bold text-emerald-200">🤖 Fair Play (Zero Trapaça) &amp; Arquitetura</p>
-                            <p className="mt-1 text-slate-100">{GAME_RULES.inteligenciaBots.arquitetura}</p>
+                            <p className="font-bold text-emerald-200">🤖 Base Comum — Fair Play (Zero Trapaça) &amp; Velocidade Padrão Única</p>
+                            <p className="mt-1.5 text-slate-100">{GAME_RULES.inteligenciaBots.velocidadePadraoUnica}</p>
                             <p className="mt-1.5 text-xs text-emerald-200/95">
                                 <strong>Zero Trapaça:</strong> {GAME_RULES.inteligenciaBots.fairPlayZeroTrapaca}
                             </p>
                             <p className="mt-1 text-xs text-slate-200">
-                                <strong>Tempo de Reação Humano:</strong> {GAME_RULES.inteligenciaBots.tempoReacaoHumano}
+                                <strong>Arquitetura &amp; Reação:</strong> {GAME_RULES.inteligenciaBots.arquitetura} ({GAME_RULES.inteligenciaBots.tempoReacaoHumano})
                             </p>
+                            <div className="mt-3 rounded-xl border border-emerald-300/20 bg-slate-950/60 px-3 py-2 font-mono text-[11px] text-emerald-200/90">
+                                <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                                    ✓ Validação da Lógica (Motor):{' '}
+                                </span>
+                                {GAME_RULES.inteligenciaBots.logicaBaseComum}
+                            </div>
                         </div>
 
-                        <div className="grid gap-4 md:grid-cols-3">
-                            {GAME_RULES.inteligenciaBots.pilaresOrganizados.map(pilar => (
-                                <article key={pilar.titulo} className="rounded-3xl border border-cyan-300/20 bg-cyan-400/5 p-5">
-                                    <h2 className="mb-2.5 text-sm font-bold text-cyan-200">{pilar.titulo}</h2>
-                                    <ul className="space-y-2 text-xs text-slate-200">
-                                        {pilar.regras.map((regra, idx) => (
-                                            <li key={idx}>• {regra}</li>
-                                        ))}
-                                    </ul>
-                                </article>
-                            ))}
+                        {/* INTELIGÊNCIA DO CAÇADOR */}
+                        <div className="space-y-3">
+                            <div className="flex items-center gap-2">
+                                <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-rose-200">
+                                    🎯 Inteligência do Caçador
+                                </span>
+                                <span className="text-xs text-slate-400">Estratégia de caça, coleta e uso tático dos 5 poderes</span>
+                            </div>
+                            <div className="grid gap-4 md:grid-cols-2">
+                                {GAME_RULES.inteligenciaBots.blocosCacador.map(bloco => (
+                                    <article
+                                        key={bloco.titulo}
+                                        className="flex flex-col justify-between rounded-3xl border border-rose-300/20 bg-rose-500/5 p-5"
+                                    >
+                                        <div>
+                                            <h2 className="mb-2.5 text-sm font-bold text-rose-200">{bloco.titulo}</h2>
+                                            <ul className="space-y-2 text-xs leading-relaxed text-slate-200">
+                                                {bloco.regras.map((regra, idx) => (
+                                                    <li key={idx}>• {regra}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                        <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 font-mono text-[11px] leading-snug text-slate-300">
+                                            <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                                                ✓ Validação da Lógica:{' '}
+                                            </span>
+                                            {bloco.logicaValidacao}
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
                         </div>
 
+                        {/* INTELIGÊNCIA DOS FUGITIVOS */}
+                        <div className="space-y-3">
+                            <div className="flex items-center gap-2">
+                                <span className="rounded-full border border-sky-400/40 bg-sky-500/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-sky-200">
+                                    🏃 Inteligência dos Fugitivos
+                                </span>
+                                <span className="text-xs text-slate-400">Sobrevivência, cobertura real e coleta segura</span>
+                            </div>
+                            <div className="grid gap-4 md:grid-cols-3">
+                                {GAME_RULES.inteligenciaBots.blocosFugitivo.map(bloco => (
+                                    <article
+                                        key={bloco.titulo}
+                                        className="flex flex-col justify-between rounded-3xl border border-sky-300/20 bg-sky-500/5 p-5"
+                                    >
+                                        <div>
+                                            <h2 className="mb-2.5 text-sm font-bold text-sky-200">{bloco.titulo}</h2>
+                                            <ul className="space-y-2 text-xs leading-relaxed text-slate-200">
+                                                {bloco.regras.map((regra, idx) => (
+                                                    <li key={idx}>• {regra}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                        <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 font-mono text-[11px] leading-snug text-slate-300">
+                                            <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                                                ✓ Validação da Lógica:{' '}
+                                            </span>
+                                            {bloco.logicaValidacao}
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* VETOR EMOCIONAL & PERSONALIDADES */}
                         <div className="grid gap-4 md:grid-cols-2">
                             <article className="rounded-3xl border border-white/10 bg-white/5 p-5">
-                                <h2 className="mb-3 text-base font-bold text-sky-300">🗺️ Mapa Mental &amp; Custo × Benefício</h2>
-                                <p className="mb-3 text-xs text-slate-200">{GAME_RULES.inteligenciaBots.mapaMental}</p>
+                                <h2 className="mb-3 text-base font-bold text-amber-300">💓 Vetor Emocional</h2>
                                 <ul className="space-y-2 text-xs text-slate-200">
-                                    {GAME_RULES.inteligenciaBots.custoBeneficio.map((item, idx) => (
-                                        <li key={idx}>• {item}</li>
-                                    ))}
-                                </ul>
-                            </article>
-
-                            <article className="rounded-3xl border border-white/10 bg-white/5 p-5">
-                                <h2 className="mb-3 text-base font-bold text-amber-300">💓 Vetor Emocional &amp; Personalidades</h2>
-                                <ul className="mb-4 space-y-2 text-xs text-slate-200">
                                     {GAME_RULES.inteligenciaBots.vetorEmocional.map(e => (
                                         <li key={e.nome}>
                                             <strong className="text-amber-200">{e.nome}:</strong> {e.efeito}
                                         </li>
                                     ))}
                                 </ul>
-                                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                                    3 Personalidades Únicas
-                                </h3>
+                            </article>
+
+                            <article className="rounded-3xl border border-white/10 bg-white/5 p-5">
+                                <h2 className="mb-3 text-base font-bold text-slate-100">🎭 3 Personalidades Únicas</h2>
                                 <ul className="space-y-1.5 text-xs text-slate-200">
                                     {GAME_RULES.inteligenciaBots.personalidades.map(p => (
                                         <li key={p.nome}>
