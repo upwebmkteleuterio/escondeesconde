@@ -215,6 +215,9 @@ export function criarSistemaPoderes(scene, {
     estaNoLimbo,
     onAtivarClones,
     onEncerrarClones,
+    onSomColetaPoder,
+    onSomAbsorverPoder,
+    onSomAtivarPoder,
 }) {
     const criarSlotVazio = () => ({
         poderId: null,
@@ -1180,6 +1183,8 @@ export function criarSistemaPoderes(scene, {
         slot.duracaoAtual = sorteado.duracaoSegundos;
 
         dispararVfxAbsorcao(posicaoVfx || ultimaPosicaoJogador, sorteado.cor, 'poder');
+        onSomColetaPoder?.();
+        window.setTimeout(() => onSomAbsorverPoder?.(), 260);
         animarColetaPoder3Etapas(slotIdx, sorteado);
         return true;
     }
@@ -1501,6 +1506,7 @@ export function criarSistemaPoderes(scene, {
         estado.tempoRestante = info.duracaoSegundos;
         estado.expiraEmMs = agoraMs() + info.duracaoSegundos * 1000;
         estado.cargasRestantes = slot.cargasRestantes;
+        onSomAtivarPoder?.(info.id);
 
         if (info.id === 'adrenalina') {
             estado.multiplicadorVelocidade = 1.4;

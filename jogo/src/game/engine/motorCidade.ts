@@ -18,6 +18,7 @@ import {
     type GameSettingsJson,
     type PlayerQuickSettings,
 } from '@/services/settingsService';
+import { audioEngine } from '@/game/audio/audioEngine';
 
 function shortestAngleDiff(fromAngle: number, toAngle: number): number {
     let diff = (toAngle - fromAngle + Math.PI) % (Math.PI * 2);
@@ -570,6 +571,15 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onEncerrarClones: () => {
                       sistemaClones?.desativar(true);
                   },
+                  onSomColetaPoder: () => {
+                      audioEngine.tocarSfx('poder-coleta', 0.88);
+                  },
+                  onSomAbsorverPoder: () => {
+                      audioEngine.tocarSfx('poder-absorver', 0.82);
+                  },
+                  onSomAtivarPoder: () => {
+                      audioEngine.tocarSfx('poder-ativar', 0.9);
+                  },
               })
             : null;
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
@@ -959,12 +969,17 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         vento.estado.ativo = cfg.vento.ativo;
         vento.estado.forca = cfg.vento.forca;
 
+        audioEngine.definirSomAtivo(cfg.audio?.efeitosSonoros ?? true);
+
         painelCtrl.atualizarUIClima();
         painelCtrl.atualizarUIAtmosfera();
     }
 
     // Aplica o padrão oficial do HIDEFALL (ou preferências salvas do jogador) imediatamente!
     aplicarSettingsNoMotor(settingsAtuais);
+    if (modoCena === 'cidade') {
+        void audioEngine.precarregar();
+    }
 
     // ============================================================================
     // 6. LOOP FÍSICO E MATEMÁTICA DE CÂMERA (EASE-OUT + SPRING-ARM + UE5 BLUR)
@@ -1335,6 +1350,16 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         }
 
         sombras.atualizar(playerRoot.position, ehNoite);
+        if (modoCena === 'cidade') {
+            audioEngine.atualizarOuvinte3D(
+                { x: playerRoot.position.x, y: playerRoot.position.y + 1.5, z: playerRoot.position.z },
+                camForwardLoco
+            );
+            audioEngine.atualizarPortal3D(
+                torreSalve.estaAtiva(),
+                torreSalve.estaAtiva() ? torreSalve.root.position : null
+            );
+        }
         if (atualizarEscuridaoLia) {
             const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
             const badgeEscuro = document.getElementById('alleyDarknessBadge');
@@ -1608,6 +1633,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         dispose: () => {
             if (disposed) return;
             disposed = true;
+            audioEngine.pararPortal3D();
             if (timerRecuperacaoContexto) window.clearTimeout(timerRecuperacaoContexto);
             limparTimeouts();
             for (const fn of cleanups) fn();

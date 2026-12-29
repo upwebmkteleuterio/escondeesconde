@@ -21,13 +21,14 @@ const NIVEIS_QUALIDADE: Array<{ id: QualityModeId; label: string }> = [
 ];
 
 const CHAVES_CONFIG: Array<{ key: keyof Omit<PlayerQuickSettings, 'qualityMode'>; label: string }> = [
+    { key: 'efeitosSonoros', label: 'Efeitos Sonoros' },
     { key: 'sombrasDiurnas', label: 'Sombras do Cenário' },
-    { key: 'nevoaAtmosfera', label: 'Névoa e Atmosfera' },
     { key: 'sombrasPersonagens', label: 'Sombras dos Personagens' },
-    { key: 'particulasAr', label: 'Partículas no Ar' },
     { key: 'motionBlurAtivo', label: 'Rastro de Movimento' },
-    { key: 'reflexoSol', label: 'Reflexo do Sol' },
     { key: 'cameraDinamica', label: 'Câmera Dinâmica' },
+    { key: 'nevoaAtmosfera', label: 'Névoa e Atmosfera' },
+    { key: 'particulasAr', label: 'Partículas no Ar' },
+    { key: 'reflexoSol', label: 'Reflexo do Sol' },
     { key: 'ventoArvores', label: 'Vento nas Árvores' },
 ];
 

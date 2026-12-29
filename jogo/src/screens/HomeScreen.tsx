@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import FeixesAnimados from '@/components/FeixesAnimados';
 import HidefallModal from '@/components/HidefallModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
+import { audioEngine } from '@/game/audio/audioEngine';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { useUiStore, type QualidadeGrafica } from '@/store/useUiStore';
 
@@ -60,6 +61,8 @@ export default function HomeScreen() {
     }
 
     function aoClicarJogar() {
+        audioEngine.desbloquear();
+        void audioEngine.precarregar();
         navegar('/servidores', { replace: true });
     }
 

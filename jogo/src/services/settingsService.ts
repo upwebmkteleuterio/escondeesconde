@@ -97,6 +97,9 @@ export interface GameSettingsJson {
         ativo: boolean;
         forca: number;
     };
+    audio: {
+        efeitosSonoros: boolean;
+    };
 }
 
 export interface PlayerQuickSettings {
@@ -109,6 +112,7 @@ export interface PlayerQuickSettings {
     particulasAr: boolean;
     reflexoSol: boolean;
     ventoArvores: boolean;
+    efeitosSonoros: boolean;
 }
 
 export const SETTINGS_STORAGE_KEY = 'hidefall_game_settings_v2';
@@ -202,6 +206,9 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsJson = Object.freeze<GameSetting
         ativo: true,
         forca: 0.75,
     },
+    audio: {
+        efeitosSonoros: true,
+    },
 });
 
 function clonarPadrao(): GameSettingsJson {
@@ -233,6 +240,7 @@ export function loadGameSettings(): GameSettingsJson {
             escuridao: { ...base.escuridao, ...(saved.escuridao || {}) },
             atmosfera: { ...base.atmosfera, ...(saved.atmosfera || {}) },
             vento: { ...base.vento, ...(saved.vento || {}) },
+            audio: { ...base.audio, ...(saved.audio || {}) },
         };
     } catch {
         return base;
@@ -265,6 +273,7 @@ export function extrairQuickSettings(s: GameSettingsJson): PlayerQuickSettings {
         particulasAr: s.atmosfera.poeiraAtiva,
         reflexoSol: s.clima.lensFlareAtivo,
         ventoArvores: s.vento.ativo,
+        efeitosSonoros: s.audio?.efeitosSonoros ?? true,
     };
 }
 
@@ -273,6 +282,7 @@ export function aplicarQuickSettings(
     quick: Partial<PlayerQuickSettings>
 ): GameSettingsJson {
     const next = JSON.parse(JSON.stringify(atual)) as GameSettingsJson;
+    if (!next.audio) next.audio = { efeitosSonoros: true };
     if (quick.qualityMode !== undefined) {
         next.graphics.qualityMode = quick.qualityMode;
         next.graphics.isHighQuality = quick.qualityMode === 'hd';
@@ -303,6 +313,9 @@ export function aplicarQuickSettings(
     }
     if (quick.ventoArvores !== undefined) {
         next.vento.ativo = quick.ventoArvores;
+    }
+    if (quick.efeitosSonoros !== undefined) {
+        next.audio.efeitosSonoros = quick.efeitosSonoros;
     }
     saveGameSettings(next);
     return next;
