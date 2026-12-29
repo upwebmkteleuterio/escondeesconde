@@ -804,13 +804,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         alturaSegundoPuloPadrao,
     });
 
-    const toggleQualityBtn = document.getElementById('toggleQualityBtn');
-    const qualityBtnLabel = document.getElementById('qualityBtnLabel');
-    on(toggleQualityBtn, 'click', () => {
-        const mode = applyGraphicsQuality(qualityModeIdx + 1);
-        if (qualityBtnLabel) qualityBtnLabel.textContent = mode.label;
-    });
-
     // ============================================================================
     // 5. PAINÉIS INTERATIVOS E CACHE (`lia_camera_settings_v1`)
     // ============================================================================

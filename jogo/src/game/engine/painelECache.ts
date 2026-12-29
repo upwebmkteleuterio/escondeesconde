@@ -1229,6 +1229,9 @@ export function criarPainelECache(ctx: ContextoPainelECache): ControladorPainelE
         on(btn, 'click', saveSettingsToCache);
     });
 
+    // Carrega imediatamente todas as 54 preferências salvas (modo gráfico, atmosfera, partículas, câmera, etc.)
+    loadSettingsFromCache();
+
     return {
         bolhaSecundaria,
         atualizarUIAtmosfera,
