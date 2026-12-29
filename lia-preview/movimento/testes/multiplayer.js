@@ -186,6 +186,98 @@ function criarTexturaSombraCircular(scene) {
     return tex;
 }
 
+/**
+ * Réplica fiel 1:1 do marcador luminoso acima da cabeça do Caçador (aprovado em hidefall_marcador_cabeca_v1):
+ * - Aura ambiente vermelho-âmbar suave
+ * - Losango superior facetado com borda luminosa dourado-pêssego e núcleo vermelho-coral
+ * - Chevron inferior em "V" afiado apontando para baixo abraçando o losango
+ */
+function criarTexturaMarcadorCacador(scene) {
+    const S = 256;
+    const tex = new BABYLON.DynamicTexture('hunterOverheadMarkerTex', { width: S, height: S }, scene, false);
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, S, S);
+
+    // 1. Brilho ambiente vermelho-âmbar suave por trás
+    const aura = ctx.createRadialGradient(128, 128, 14, 128, 128, 118);
+    aura.addColorStop(0.0, 'rgba(255, 76, 38, 0.44)');
+    aura.addColorStop(0.45, 'rgba(244, 52, 34, 0.20)');
+    aura.addColorStop(1.0, 'rgba(244, 52, 34, 0.0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, S, S);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 82, 38, 0.92)';
+    ctx.shadowBlur = 16;
+
+    // 2. Losango superior alongado (camada externa luminosa)
+    const gradDiam = ctx.createLinearGradient(128, 22, 128, 142);
+    gradDiam.addColorStop(0.0, '#FFE4A8');
+    gradDiam.addColorStop(0.42, '#FF8442');
+    gradDiam.addColorStop(1.0, '#F03824');
+
+    ctx.beginPath();
+    ctx.moveTo(128, 24);
+    ctx.lineTo(166, 92);
+    ctx.lineTo(128, 136);
+    ctx.lineTo(90, 92);
+    ctx.closePath();
+    ctx.fillStyle = gradDiam;
+    ctx.fill();
+    ctx.lineWidth = 4.2;
+    ctx.strokeStyle = '#FFE2A8';
+    ctx.lineJoin = 'miter';
+    ctx.stroke();
+
+    // Faceta interna vermelha-coral saturada do losango
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.moveTo(128, 52);
+    ctx.lineTo(148, 92);
+    ctx.lineTo(128, 120);
+    ctx.lineTo(108, 92);
+    ctx.closePath();
+    ctx.fillStyle = '#E63322';
+    ctx.fill();
+
+    // 3. Chevron inferior em "V" afiado abraçando o losango
+    ctx.shadowColor = 'rgba(255, 82, 38, 0.92)';
+    ctx.shadowBlur = 16;
+    const gradV = ctx.createLinearGradient(128, 102, 128, 228);
+    gradV.addColorStop(0.0, '#FFC684');
+    gradV.addColorStop(0.45, '#FF6836');
+    gradV.addColorStop(1.0, '#E82E20');
+
+    ctx.beginPath();
+    ctx.moveTo(46, 104);
+    ctx.quadraticCurveTo(92, 128, 128, 166);
+    ctx.quadraticCurveTo(164, 128, 210, 104);
+    ctx.lineTo(128, 226);
+    ctx.closePath();
+    ctx.fillStyle = gradV;
+    ctx.fill();
+    ctx.lineWidth = 4.0;
+    ctx.strokeStyle = '#FFE0A2';
+    ctx.lineJoin = 'miter';
+    ctx.stroke();
+
+    // Detalhe interno mais quente dentro do chevron "V"
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.moveTo(74, 126);
+    ctx.quadraticCurveTo(104, 148, 128, 178);
+    ctx.quadraticCurveTo(152, 148, 182, 126);
+    ctx.lineTo(128, 206);
+    ctx.closePath();
+    ctx.fillStyle = '#EE3B24';
+    ctx.fill();
+
+    ctx.restore();
+    tex.hasAlpha = true;
+    tex.update();
+    return tex;
+}
+
 export function criarTesteMultiplayer(
     scene,
     chao,
@@ -199,6 +291,7 @@ export function criarTesteMultiplayer(
     let modelo;
     let carregando;
     let texSombraCircular = null;
+    let texMarcadorCacador = null;
     const bots = [];
     const modoCidade = Boolean(opcoes.modoCidade ?? (obstaculos && obstaculos.length > 6));
     const navGrid = modoCidade ? criarNavGridCidade(obstaculos) : null;
@@ -222,6 +315,27 @@ export function criarTesteMultiplayer(
         disco.isPickable = false;
         disco.receiveShadows = false;
         return { disco, mat };
+    }
+
+    function criarMarcadorCabecaCacador(indice, parentRoot) {
+        if (!texMarcadorCacador) texMarcadorCacador = criarTexturaMarcadorCacador(scene);
+        const mat = new BABYLON.StandardMaterial('hunterMarkerMat_' + indice, scene);
+        mat.disableLighting = true;
+        mat.diffuseTexture = texMarcadorCacador;
+        mat.emissiveTexture = texMarcadorCacador;
+        mat.useAlphaFromDiffuseTexture = true;
+        mat.disableDepthWrite = true;
+        mat.backFaceCulling = false;
+
+        const placa = BABYLON.MeshBuilder.CreatePlane('hunterMarker_' + indice, { width: 0.56, height: 0.56 }, scene);
+        placa.parent = parentRoot;
+        placa.position.set(0, 2.28, 0);
+        placa.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+        placa.material = mat;
+        placa.isPickable = false;
+        placa.receiveShadows = false;
+        placa.alwaysSelectAsActiveMesh = true;
+        return { placa, mat };
     }
 
     function vincularMotorPartida(motor) {
@@ -264,6 +378,7 @@ export function criarTesteMultiplayer(
                 const startZ = modoCidade ? (spawnPersonalizado?.z ?? rota.spawnZ) : rota.z;
 
                 const sombraCircular = criarDiscoSombra(indice + 1);
+                const marcadorCacador = papelBot === 'cacador' ? criarMarcadorCabecaCacador(indice + 1, root) : null;
                 const cerebro = modoCidade
                     ? criarCerebroBot({
                           id: rota.id,
@@ -296,6 +411,8 @@ export function criarTesteMultiplayer(
                     sombraDisco: sombraCircular.disco,
                     sombraMat: sombraCircular.mat,
                     sombraAlphaAtual: 1,
+                    marcadorCacadorPlaca: marcadorCacador?.placa || null,
+                    marcadorCacadorMat: marcadorCacador?.mat || null,
                 };
                 bots.push(bot);
 
@@ -360,6 +477,8 @@ export function criarTesteMultiplayer(
 
     function desativar() {
         for (const bot of bots.splice(0)) {
+            bot.marcadorCacadorPlaca?.dispose();
+            bot.marcadorCacadorMat?.dispose();
             bot.sombraDisco?.dispose();
             bot.sombraMat?.dispose();
             bot.instancia.dispose();
@@ -598,6 +717,14 @@ export function criarTesteMultiplayer(
             }
 
             if (!deveMostrar) continue;
+
+            // Flutuação suave do marcador luminoso acima da cabeça do Caçador
+            if (bot.marcadorCacadorPlaca) {
+                const onda = Math.sin(bot.tempo * 3.2);
+                bot.marcadorCacadorPlaca.position.y = 2.28 + onda * 0.055;
+                const esc = 1 + onda * 0.045;
+                bot.marcadorCacadorPlaca.scaling.set(esc, esc, 1);
+            }
 
             // 2. Sombra circular suave com FADE gradual na borda da Bolha Secundária (some na invisibilidade!)
             if (bot.sombraDisco && bot.sombraMat) {

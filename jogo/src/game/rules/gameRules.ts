@@ -60,47 +60,47 @@ export const GAME_RULES = {
         toqueDiretoCapturaInstantanea: true,
         tempoLimboSegundos: 10,
         protecaoRespawnSegundos: 3,
-        regraRenascimento: 'Ao ser capturado, solta fumaça no local, entra em 10s de Limbo com câmera espectador elevada ("VOCÊ FOI CAPTURADO!") e renasce como Fugitivo na ponta mais distante do Caçador com Torre ciana + 3s de proteção.',
+        regraRenascimento: 'Ao ser capturado, solta fumaça no local, entra em 10s de Limbo com câmera espectador elevada ("CAPTURADO · RENASCENDO EM Xs") e renasce como Fugitivo na ponta mais distante do Caçador com Torre ciana + 3s de proteção, SEM água (0/3) e SEM poderes (0/3).',
         regraPartidaContinua: 'A partida NÃO encerra por capturas: roda os 14 minutos completos (1 Dia + 1 Noite) somando todas as capturas para o Ranking.',
-        feedbackVisualVisto: 'Brilho/vinheta vermelha pulsando nas bordas da tela enquanto perde vida.',
+        feedbackVisualVisto: 'Brilho/vinheta vermelha pulsando nas bordas da tela enquanto perde vida. Apenas o Caçador exibe o marcador luminoso vermelho-âmbar flutuando acima da cabeça.',
         feedbackVisualRegenerando: 'Brilho suave verde/dourado quando completa 3s protegido e a vida volta a subir.',
     },
 
     estaminaEHidratacao: {
         cargasMaximasAgua: 3,
         segundosCorridaLivreAntesDeConsumir: 10,
-        regraCorridaLivre: 'Regra fixa de 10s correndo livre antes de iniciar o consumo — vale tanto para começar a gastar Água quanto para começar a gastar Estamina (quando estiver sem água).',
-        ordemConsumo: '1º consome a Água Corporal (até 3 gotas); quando zera (ou se estiver sem água), aguarda os 10s fixos e passa a consumir a Estamina.',
-        duracaoAguaPorGotaSegundos: 3.5,
+        regraCorridaLivre: 'Regra fixa de 10s correndo para CADA gota de água (10s -> consome 1 gota e zera o contador para a próxima). Quando estiver com 0 gotas, corre 10s livres e depois passa a consumir a Estamina.',
+        ordemConsumo: 'Nasce e renasce com 0/3 gotas de água. Quando coleta água, cada gota sustenta 10s inteiros de corrida; com 0 gotas, após 10s livres drena a Estamina.',
+        duracaoAguaPorGotaSegundos: 10.0,
         duracaoEstaminaCheiaSegundos: 6.0,
-        limiarCansacoPct: 30,
+        limiarCansacoPct: 35,
         limiarExaustaoPct: 0,
         niveisEstamina: [
             {
-                nivel: 'Corrida Livre & Normal (>30%)',
-                regra: '10s livres de corrida sem gastar nada. Andar ou ficar parado SEMPRE descansa e recarrega a estamina.',
+                nivel: 'Corrida Livre & Normal (>35%)',
+                regra: '10s por gota de água (ou 10s livres sem água). Parar ou andar ANTES de zerar recarrega a estamina mais rápido (+38%/s parado, +24%/s andando).',
             },
             {
-                nivel: 'Cansado (1%–30%)',
-                regra: 'A corrida desacelera suavemente para avisar que o fôlego está acabando. Andar já recarrega a estamina.',
+                nivel: 'Cansado (1%–35%)',
+                regra: 'A corrida desacelera suavemente para avisar que o fôlego está acabando. Parar ou andar antes de zerar garante recarga rápida.',
             },
             {
-                nivel: 'Recuperando Fôlego (Opção A — 0% → 100%)',
-                regra: 'Ao zerar, mesmo segurando correr o personagem anda normalmente e a barra vai recarregando andando (+22%/s) até 100%, quando destrava a corrida e zera os 10s livres. Parar 1,5s puxando o ar acelera fortemente a recarga (+44%/s parado / +34%/s andando).',
+                nivel: 'Exausto · Descanso Forçado (0% → 100%)',
+                regra: 'Ao drenar a estamina até 0%, o sistema FORÇA o personagem a parar para descansar por 2,0 segundos (pose ofegante, mesmo segurando correr). Após os 2s volta a andar (ou idle se soltar o controle), mas não corre até recarregar 100% em velocidade mais lenta (+16%/s) ou pegar uma garrafinha de água.',
             },
         ],
-        efeitoCansaco: 'Entre 1% e 30%, a corrida desacelera levemente, mas andar já recupera estamina.',
-        efeitoExaustao: 'Ao zerar (0%), entra em Recuperando Fôlego: continua andando e recarregando até 100% (ou 1,5s parado acelera a recarga).',
-        recuperacaoRapidaDelaySegundos: 0.8,
-        recuperacaoExaustoDelaySegundos: 1.5,
-        aguaColetavelVisivel: 'Garrafinha azul com luz azul no chão. Gole de Fôlego: além de +1 gota (até 3), restaura 100% da estamina na hora e tira do estado ofegante!',
+        efeitoCansaco: 'Entre 1% e 35%, a corrida desacelera levemente; parar antes de zerar garante recarga rápida.',
+        efeitoExaustao: 'Ao zerar (0%), força 2,0s de descanso parado; depois volta a andar sem correr enquanto recarrega mais devagar (+16%/s) até 100%.',
+        recuperacaoRapidaDelaySegundos: 0.6,
+        recuperacaoExaustoDelaySegundos: 2.0,
+        aguaColetavelVisivel: 'Garrafinha azul com luz azul no chão. Gole de Fôlego: além de +1 gota (até 3), restaura 100% da estamina na hora e encerra o descanso/estado ofegante!',
     },
 
     poderes: {
         duracaoPadraoSegundos: 10,
         cargasPadrao: 3,
         bloqueioDuploCliqueEnquantoAtivo: true,
-        hudDescricao: '3 bolinhas (slots independentes) em arco ao redor do pulo, cada uma com 1 linha fina dividida em 3 arcos (3 usos de 10s). Só preenche slot vazio; com os 3 cheios, passa direto.',
+        hudDescricao: 'Nasce e renasce SEM poderes (0/3). 3 bolinhas (slots independentes) em arco ao redor do pulo, cada uma com 1 linha fina dividida em 3 arcos (3 usos de 10s). Só preenche slot vazio; com os 3 cheios, passa direto.',
         coletaDescricao: 'Cards hexagonais misteriosos (?) flutuando na rua. Ao encostar, revela o poder e faz animação sendo sugado para dentro da bolinha.',
         lista: [
             {
@@ -160,14 +160,15 @@ export const GAME_RULES = {
     },
 
     inteligenciaBots: {
-        arquitetura: 'Utility AI (Custo × Benefício) + Mapa Mental (Heatmap de 25 cruzamentos reais) + Vetor Emocional, rodando a ~3 Hz (leve para celular).',
+        arquitetura: 'NavGrid 2D + A* + String Pulling (conhece todos os prédios, árvores e vãos em "V") + Utility AI + Mapa Mental (25 cruzamentos) + Vetor Emocional, rodando a ~3 Hz (leve para celular).',
         fairPlayZeroTrapaca: 'O bot NÃO lê a posição do jogador através de paredes nem quando invisível. Enxerga apenas no cone frontal (110°), até 44m (2 quadras) normal ou 22m (1 quadra) com Visão Raio-X ligada.',
         tempoReacaoHumano: '0,25s a 0,36s antes de reagir a um novo avistamento (simula reflexo humano real).',
-        mapaMental: 'Cada esquina da cidade guarda calor (0.0 acabou de visitar -> 1.0 faz tempo sem passar). O Caçador varre áreas quentes sem girar em círculos e investiga a Última Posição Conhecida (Last Known Position) quando perde alguém atrás de uma esquina.',
+        mapaMental: 'Cada esquina guarda calor (0.0 acabou de visitar -> 1.0 faz tempo sem passar). Na perseguição, o Caçador projeta a velocidade do alvo para cortar caminho pelas esquinas via A* e, se perder a visão, vasculha 3 fases: Última Posição Vista -> Direção de Fuga -> Esquina Lateral Provável.',
         custoBeneficio: [
-            'Andar vs. Correr: respeita exatamente os 6s fixos de corrida livre e os 3 níveis de estamina (descansa andando nos níveis 1 e 2; para atrás de prédio se cair no nível 3 exausto).',
-            'Uso de Poderes: só gasta carga de Adrenalina, Raio-X ou Invisibilidade quando o ganho tático supera o custo da carga.',
-            'Cobertura Real & Torre do Salve: Fugitivos escolhem cruzamentos que colocam um prédio entre eles e o Caçador, ou arriscam a Torre quando a vida cai abaixo de 58%.',
+            'Coleta Real de Água & Poderes: todos os bots nascem e renascem com 0 água e 0 poderes e buscam garrafinhas e cards (?) reais no chão (consumindo do mapa com VFX).',
+            'Andar vs. Correr: respeita exatamente os 10s por gota de água e os 10s livres sem água, economizando fôlego.',
+            'Fugitivos Ativos na Cidade: fora de perigo imediato, circulam pelos quarteirões interiores buscando recursos e cobertura — nunca ficam presos nos 4 cantos mortos do mapa.',
+            'Cobertura Real & Torre do Salve: em perigo, Fugitivos cortam a visão atrás de prédios via A* ou arriscam a Torre do Salve quando a vida cai.',
         ],
         vetorEmocional: [
             {

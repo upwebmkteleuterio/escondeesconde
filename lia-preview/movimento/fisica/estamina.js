@@ -1,53 +1,52 @@
 /**
- * Motor de Estamina & Hidratação — Modo Aventura (Opção A) — HIDEFALL.
+ * Sistema Oficial de Estamina & Hidratação — HIDEFALL.
  *
- * Regras oficiais (espelhadas em jogo/src/game/rules/gameRules.ts):
- * - Carência FIXA de 10 segundos correndo antes de começar a consumir Água ou Estamina.
- * - Ordem de queima após os 10s:
- *     1º consome a Água Corporal (3 gotas; 3,5s por gota);
- *     2º quando a água zera (ou se estiver sem água), passa a consumir a Estamina (6,0s cheia -> 0%).
- * - Andar SEMPRE descansa e recarrega estamina (fim da penalidade que drenava andando).
- * - Quando a Estamina zera (0%) -> entra em `Recuperando Fôlego` (Opção A):
- *     - Mesmo segurando correr, o personagem anda normalmente e a barra VAI RECARREGANDO andando (+22%/s).
- *     - Se der uma respirada parado por 1,5s (pose de mão no joelho puxando o ar, cancelável na hora ao andar),
- *       a recarga acelera fortemente (+44%/s parado / +34%/s ao voltar a andar).
- *     - Ao bater 100%, a corrida destrava automaticamente e a contagem de 10s livres reinicia!
- * - Gole de Fôlego (Garrafinha de Água): coletar água restaura +1 gota E enche 100% da estamina na hora,
- *   tirando imediatamente do estado ofegante!
+ * Regras exatas aprovadas pelo usuário:
+ * - Nasce e renasce com 0/3 gotas de água.
+ * - Regra fixa de 10 segundos para CADA gota de água:
+ *   • Correndo com água: a cada 10s exatos de corrida, consome 1 gota de água e reinicia o contador de 10s.
+ *   • Correndo com 0 gotas: após 10s de corrida livre, começa a drenar a barra de estamina (6s até 0%).
+ * - Descanso forçado de 2 segundos ao zerar a estamina (0%):
+ *   • O personagem PARA automaticamente por 2.0s (bloqueia movimento e corrida, entra na pose ofegante).
+ *   • Passados os 2.0s, volta ao normal se estiver parado ou volta a andar se mexer no controle, mas
+ *     NÃO consegue correr até a estamina recarregar 100% (ou pegar uma garrafinha de água).
+ * - Velocidade de recarga diferenciada:
+ *   • Parou/andou ANTES de zerar: recarga rápida (38%/s parado, 24%/s andando).
+ *   • Drenou até 0%: recarga mais lenta (16%/s até 100%).
+ * - Coletar garrafinha de água ("Gole de Fôlego"): +1 gota (até 3) e restaura 100% da estamina na hora.
  */
 
 import { agoraMs } from '../cenario/relogioSincronizado.js';
 
 export const REGRAS_ESTAMINA = {
+    segundosPorGotaAgua: 10.0,         // Exatamente 10s correndo para consumir cada gota
+    segundosCorridaLivre: 10.0,        // 10s correndo antes de drenar estamina quando está sem água
+    duracaoEstaminaCheiaSegundos: 6.0, // Tempo de 100% -> 0% drenando estamina sem água
     cargasMaximasAgua: 3,
-    segundosCorridaLivre: 10.0,
-    duracaoAguaPorGotaSegundos: 3.5,
-    duracaoEstaminaCheiaSegundos: 6.0,
-    limiarCansacoPct: 30,
-    respiradaParadoSegundos: 1.5,
-    recargaAndandoOfegantePctPorSegundo: 22,
-    recargaAposRespiradaAndandoPctPorSegundo: 34,
-    recargaParadoFolegoPctPorSegundo: 44,
-    recargaNormalPctPorSegundo: 28,
-    delayRecargaNormalSegundos: 0.8,
+    limiarCansacoPct: 35,              // Abaixo de 35% desacelera levemente
+    descansoForcadoSegundos: 2.0,      // Zera estamina -> para obrigatoriamente 2s descansando
+    recargaRapidaParadoPctPorSeg: 38,  // Recarga rápida se parou ANTES de zerar
+    recargaRapidaAndandoPctPorSeg: 24, // Recarga andando se parou ANTES de zerar
+    recargaLentaPosZeroPctPorSeg: 16,  // Recarga mais lenta quando drenou até 0%
+    delayRecargaNormalSegundos: 0.6,
 };
 
 export function criarSistemaEstamina({ onAguaMudou } = {}) {
     const barFill = document.getElementById('staminaBarFill');
 
     const estado = {
-        estamina: 100,                                // 0..100
-        aguaNivel: 0,                                 // 0..3.0 contínuo (nasce SEM água!)
-        aguaGotas: 0,                                 // inteiro 0..3 (nasce SEM água!)
-        tempoCorrendoLivre: 0,                        // 0..10s de carência fixa
-        tempoDescansando: 0,                          // tempo sem correr (para recarga normal)
-        tempoParadoFolego: 0,                         // tempo parado no modo ofegante (meta 1,5s)
-        recuperandoFolego: false,                     // Opção A: zerou -> recarrega andando/parado até 100%
-        respiradaAtivada: false,                      // true após dar 1,5s de respirada parado
-        puxandoFolegoAnim: false,                     // true enquanto está parado em recuperandoFolego (pose mão no joelho)
-        exausto: false,                               // espelho de recuperandoFolego para compatibilidade
+        estamina: 100,                  // 0..100
+        aguaNivel: 0,                   // 0..3 (nasce SEM água!)
+        aguaGotas: 0,                   // inteiro 0..3 (nasce SEM água!)
+        tempoCorrendoLivre: 0,          // contador 0..10s (para cada gota OU para corrida livre sem água)
+        tempoDescansando: 0,
+        tempoDescansoForcado: 0,        // > 0 durante os 2.0s obrigatórios após zerar a estamina
+        bloqueiaMovimento: false,       // true durante os 2.0s de descanso forçado
+        recuperandoFolego: false,       // true quando zerou 0% e ainda está recarregando lento até 100%
+        puxandoFolegoAnim: false,       // true durante os 2.0s de descanso forçado
+        exausto: false,
         multiplicadorVelocidade: 1.0,
-        status: 'normal',                             // 'normal' | 'queimando_agua' | 'cansado' | 'folego'
+        status: 'normal',               // 'normal' | 'queimando_agua' | 'cansado' | 'folego'
     };
 
     let ultimaPctDom = -1;
@@ -80,8 +79,9 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
     }
 
     function sincronizarGotas() {
-        const novasGotas = Math.ceil(Math.max(0, estado.aguaNivel) - 0.001);
-        estado.aguaGotas = Math.max(0, Math.min(REGRAS_ESTAMINA.cargasMaximasAgua, novasGotas));
+        const novasGotas = Math.max(0, Math.min(REGRAS_ESTAMINA.cargasMaximasAgua, Math.round(estado.aguaGotas)));
+        estado.aguaGotas = novasGotas;
+        estado.aguaNivel = novasGotas;
         if (estado.aguaGotas !== ultimasGotasNotificadas) {
             ultimasGotasNotificadas = estado.aguaGotas;
             onAguaMudou?.(estado.aguaGotas, estado.aguaNivel);
@@ -90,8 +90,7 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
 
     /**
      * Coleta de Água + "Gole de Fôlego":
-     * - Pode coletar se tiver menos de 3 gotas OU se estiver precisando de fôlego (estamina < 95%).
-     * - Restaura +1 gota (até 3) E recupera 100% da estamina imediatamente!
+     * - +1 gota (até 3) E restaura 100% da estamina (encerra eventual modo ofegante).
      */
     function adicionarAgua(qtd = 1) {
         const precisaAgua = estado.aguaGotas < REGRAS_ESTAMINA.cargasMaximasAgua;
@@ -99,23 +98,16 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         if (!precisaAgua && !precisaFolego) return false;
 
         if (precisaAgua) {
-            estado.aguaNivel = Math.min(
-                REGRAS_ESTAMINA.cargasMaximasAgua,
-                Math.floor(estado.aguaNivel) + qtd,
-            );
-            if (estado.aguaNivel <= estado.aguaGotas) {
-                estado.aguaNivel = Math.min(REGRAS_ESTAMINA.cargasMaximasAgua, estado.aguaGotas + qtd);
-            }
+            estado.aguaGotas = Math.min(REGRAS_ESTAMINA.cargasMaximasAgua, estado.aguaGotas + qtd);
             sincronizarGotas();
         }
 
-        // Gole de fôlego instantâneo!
         estado.estamina = 100;
         estado.recuperandoFolego = false;
         estado.exausto = false;
-        estado.respiradaAtivada = false;
+        estado.tempoDescansoForcado = 0;
+        estado.bloqueiaMovimento = false;
         estado.puxandoFolegoAnim = false;
-        estado.tempoParadoFolego = 0;
         estado.tempoCorrendoLivre = 0;
         atualizarBarUI();
         return true;
@@ -126,86 +118,81 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         const dt = Math.min(Math.max(0, (agora - ultimoTickMs) / 1000), 0.25);
         ultimoTickMs = agora;
 
-        const correndoAgora = Boolean(tentandoCorrer && movendo && !estado.recuperandoFolego);
-
         if (estado.recuperandoFolego) {
-            // Opção A: recarrega SEMPRE até 100% (mesmo andando ou segurando correr!)
-            if (!movendo) {
-                estado.tempoParadoFolego += dt;
-                estado.puxandoFolegoAnim = true;
-                if (estado.tempoParadoFolego >= REGRAS_ESTAMINA.respiradaParadoSegundos) {
-                    estado.respiradaAtivada = true;
-                }
-                const taxaParado = estado.respiradaAtivada
-                    ? REGRAS_ESTAMINA.recargaParadoFolegoPctPorSegundo
-                    : REGRAS_ESTAMINA.recargaAposRespiradaAndandoPctPorSegundo;
-                estado.estamina = Math.min(100, estado.estamina + dt * taxaParado);
+            // 1. Primeiros 2.0 segundos após zerar: descanso FORÇADO (para de andar e correr obrigatoriamente!)
+            if (estado.tempoDescansoForcado > 0) {
+                estado.tempoDescansoForcado = Math.max(0, estado.tempoDescansoForcado - dt);
+                estado.bloqueiaMovimento = estado.tempoDescansoForcado > 0;
+                estado.puxandoFolegoAnim = estado.bloqueiaMovimento;
             } else {
-                // Ao andar, cancela imediatamente a pose de mão no joelho e continua recarregando!
+                estado.bloqueiaMovimento = false;
                 estado.puxandoFolegoAnim = false;
-                const taxaAndando = estado.respiradaAtivada
-                    ? REGRAS_ESTAMINA.recargaAposRespiradaAndandoPctPorSegundo
-                    : REGRAS_ESTAMINA.recargaAndandoOfegantePctPorSegundo;
-                estado.estamina = Math.min(100, estado.estamina + dt * taxaAndando);
             }
 
-            // Ao bater 100%, destrava a corrida automaticamente e reinicia os 10s livres!
+            // Recarga mais lenta por ter drenado até 0%
+            estado.estamina = Math.min(100, estado.estamina + dt * REGRAS_ESTAMINA.recargaLentaPosZeroPctPorSeg);
+
             if (estado.estamina >= 100) {
                 estado.estamina = 100;
                 estado.recuperandoFolego = false;
                 estado.exausto = false;
-                estado.respiradaAtivada = false;
+                estado.tempoDescansoForcado = 0;
+                estado.bloqueiaMovimento = false;
                 estado.puxandoFolegoAnim = false;
-                estado.tempoParadoFolego = 0;
                 estado.tempoCorrendoLivre = 0;
             }
-        } else if (correndoAgora) {
-            estado.tempoDescansando = 0;
+        } else {
+            const correndoAgora = Boolean(tentandoCorrer && movendo);
+            estado.bloqueiaMovimento = false;
             estado.puxandoFolegoAnim = false;
 
-            // Regra fixa de 10 segundos livres antes de consumir Água OU Estamina!
-            if (estado.tempoCorrendoLivre < REGRAS_ESTAMINA.segundosCorridaLivre) {
-                estado.tempoCorrendoLivre = Math.min(
-                    REGRAS_ESTAMINA.segundosCorridaLivre,
-                    estado.tempoCorrendoLivre + dt,
-                );
-            } else if (estado.aguaNivel > 0) {
-                const antes = estado.aguaNivel;
-                const taxaAgua = 1 / REGRAS_ESTAMINA.duracaoAguaPorGotaSegundos;
-                estado.aguaNivel = Math.max(0, estado.aguaNivel - dt * taxaAgua);
-                sincronizarGotas();
-                // Ao zerar a última gota de água, concede nova carência de 10s antes de consumir estamina
-                if (antes > 0 && estado.aguaNivel === 0) {
-                    estado.tempoCorrendoLivre = 0;
+            if (correndoAgora) {
+                estado.tempoDescansando = 0;
+                estado.tempoCorrendoLivre += dt;
+
+                if (estado.aguaGotas > 0) {
+                    // Regra exata: 10 segundos de corrida para CADA gota de água!
+                    if (estado.tempoCorrendoLivre >= REGRAS_ESTAMINA.segundosPorGotaAgua) {
+                        estado.tempoCorrendoLivre -= REGRAS_ESTAMINA.segundosPorGotaAgua;
+                        estado.aguaGotas = Math.max(0, estado.aguaGotas - 1);
+                        sincronizarGotas();
+                    }
+                } else if (estado.tempoCorrendoLivre > REGRAS_ESTAMINA.segundosCorridaLivre) {
+                    // Sem água e passou de 10s correndo: drena estamina!
+                    const excessoDt = Math.min(dt, estado.tempoCorrendoLivre - REGRAS_ESTAMINA.segundosCorridaLivre);
+                    const taxaEstamina = 100 / REGRAS_ESTAMINA.duracaoEstaminaCheiaSegundos;
+                    estado.estamina = Math.max(0, estado.estamina - excessoDt * taxaEstamina);
+
+                    if (estado.estamina <= 0.01) {
+                        estado.estamina = 0;
+                        estado.recuperandoFolego = true;
+                        estado.exausto = true;
+                        estado.tempoDescansoForcado = REGRAS_ESTAMINA.descansoForcadoSegundos;
+                        estado.bloqueiaMovimento = true;
+                        estado.puxandoFolegoAnim = true;
+                        estado.tempoCorrendoLivre = 0;
+                    }
                 }
             } else {
-                const taxaEstamina = 100 / REGRAS_ESTAMINA.duracaoEstaminaCheiaSegundos;
-                estado.estamina = Math.max(0, estado.estamina - dt * taxaEstamina);
-                if (estado.estamina <= 0.01) {
-                    estado.estamina = 0;
-                    estado.recuperandoFolego = true;
-                    estado.exausto = true;
-                    estado.respiradaAtivada = false;
-                    estado.tempoParadoFolego = 0;
+                // Parou ou está andando ANTES de zerar: recarrega mais rápido!
+                estado.tempoDescansando += dt;
+                if (estado.tempoDescansando >= REGRAS_ESTAMINA.delayRecargaNormalSegundos) {
+                    if (estado.estamina < 100) {
+                        const taxa = !movendo
+                            ? REGRAS_ESTAMINA.recargaRapidaParadoPctPorSeg
+                            : REGRAS_ESTAMINA.recargaRapidaAndandoPctPorSeg;
+                        estado.estamina = Math.min(100, estado.estamina + dt * taxa);
+                    }
+                    estado.tempoCorrendoLivre = Math.max(0, estado.tempoCorrendoLivre - dt * 2.5);
                 }
-            }
-        } else {
-            // Andando ou parado fora do modo ofegante: SEMPRE descansa e recarrega!
-            estado.puxandoFolegoAnim = false;
-            estado.tempoDescansando += dt;
-            if (estado.tempoDescansando >= REGRAS_ESTAMINA.delayRecargaNormalSegundos) {
-                if (estado.estamina < 100) {
-                    const taxa = !movendo
-                        ? REGRAS_ESTAMINA.recargaParadoFolegoPctPorSegundo
-                        : REGRAS_ESTAMINA.recargaNormalPctPorSegundo;
-                    estado.estamina = Math.min(100, estado.estamina + dt * taxa);
-                }
-                estado.tempoCorrendoLivre = Math.max(0, estado.tempoCorrendoLivre - dt * 2.5);
             }
         }
 
-        // Velocidade física: no modo Recuperando Fôlego anda normalmente (sem travar!)
-        if (estado.recuperandoFolego) {
+        // Velocidade física: bloqueado (0) nos 2s de descanso forçado; depois anda normal (sem correr) até recarregar 100%
+        if (estado.bloqueiaMovimento) {
+            estado.multiplicadorVelocidade = 0;
+            estado.status = 'folego';
+        } else if (estado.recuperandoFolego) {
             estado.multiplicadorVelocidade = 0.62;
             estado.status = 'folego';
         } else if (estado.estamina < REGRAS_ESTAMINA.limiarCansacoPct) {
@@ -214,9 +201,7 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
             estado.status = 'cansado';
         } else {
             estado.multiplicadorVelocidade = 1.0;
-            estado.status = (correndoAgora && estado.tempoCorrendoLivre >= REGRAS_ESTAMINA.segundosCorridaLivre && estado.aguaNivel > 0)
-                ? 'queimando_agua'
-                : 'normal';
+            estado.status = (tentandoCorrer && movendo && estado.aguaGotas > 0) ? 'queimando_agua' : 'normal';
         }
 
         atualizarBarUI();
@@ -229,9 +214,9 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         estado.aguaGotas = 0;
         estado.tempoCorrendoLivre = 0;
         estado.tempoDescansando = 0;
-        estado.tempoParadoFolego = 0;
+        estado.tempoDescansoForcado = 0;
+        estado.bloqueiaMovimento = false;
         estado.recuperandoFolego = false;
-        estado.respiradaAtivada = false;
         estado.puxandoFolegoAnim = false;
         estado.exausto = false;
         estado.multiplicadorVelocidade = 1.0;

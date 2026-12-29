@@ -233,20 +233,17 @@ export function criarCerebroBot({
             }
         }
 
-        // Regra oficial dos 10s fixos + Modo Aventura (andar sempre descansa!)
+        // Regra oficial: 10s correndo para CADA gota de água; sem água, 10s livres e depois drena estamina
         if (estado.correndo && movendo && estado.estamina > 0) {
             estado.tempoParado = 0;
             estado.tempoCorridaLivre += dt;
-            if (estado.tempoCorridaLivre > 10.0) {
-                if (estado.aguaGotas > 0) {
-                    const antes = estado.aguaGotas;
-                    estado.aguaGotas = Math.max(0, estado.aguaGotas - dt / 3.5);
-                    if (antes > 0 && estado.aguaGotas === 0) {
-                        estado.tempoCorridaLivre = 0;
-                    }
-                } else {
-                    estado.estamina = Math.max(0, estado.estamina - (100 / 6.0) * dt);
+            if (estado.aguaGotas > 0) {
+                if (estado.tempoCorridaLivre >= 10.0) {
+                    estado.tempoCorridaLivre -= 10.0;
+                    estado.aguaGotas = Math.max(0, estado.aguaGotas - 1);
                 }
+            } else if (estado.tempoCorridaLivre > 10.0) {
+                estado.estamina = Math.max(0, estado.estamina - (100 / 6.0) * dt);
             }
         } else {
             estado.tempoCorridaLivre = Math.max(0, estado.tempoCorridaLivre - dt * 2.0);

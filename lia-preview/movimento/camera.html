@@ -2571,22 +2571,28 @@ function matte(hex){
                     - Number(!!(keyState.KeyS || keyState.ArrowDown));
                 const usandoTeclado = horizontal !== 0 || vertical !== 0;
                 const noLimboLocal = Boolean(motorPartida?.estaNoLimboLocal?.());
-                const moveX = noLimboLocal ? 0 : (usandoTeclado ? horizontal : joyInput.x);
-                const moveY = noLimboLocal ? 0 : (usandoTeclado ? vertical : joyInput.y);
+                const descansoForcadoLocal = Boolean(sistemaEstamina.estado.bloqueiaMovimento);
+                const bloqueadoMover = noLimboLocal || descansoForcadoLocal;
+                const moveX = bloqueadoMover ? 0 : (usandoTeclado ? horizontal : joyInput.x);
+                const moveY = bloqueadoMover ? 0 : (usandoTeclado ? vertical : joyInput.y);
                 const inputMag = Math.min(1.0, Math.hypot(moveX, moveY));
                 const movendo = inputMag > 0;
-                setPlayerSprintingState(usandoTeclado
+                const querCorrer = usandoTeclado
                     ? Boolean(keyState.ShiftLeft || keyState.ShiftRight)
-                    : joyInput.correndo);
+                    : joyInput.correndo;
+                const estadoEstamina = sistemaEstamina.atualizar(dt, {
+                    tentandoCorrer: querCorrer,
+                    movendo,
+                });
+                const podeCorrerAgora = querCorrer && !estadoEstamina.recuperandoFolego && !estadoEstamina.bloqueiaMovimento;
+                setPlayerSprintingState(podeCorrerAgora);
                 const controleManual = seguimento.temControleManual(nowSec, lookInput.active);
 
                 const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
                 const targetHeading = seguimento.direcao(moveX, moveY);
-                const estadoEstamina = sistemaEstamina.atualizar(dt, {
-                    tentandoCorrer: playerState.isRunningMode,
-                    movendo,
-                });
-                const multEstamina = playerState.isRunningMode ? estadoEstamina.multiplicadorVelocidade : 1;
+                const multEstamina = estadoEstamina.bloqueiaMovimento
+                    ? 0
+                    : (playerState.isRunningMode ? estadoEstamina.multiplicadorVelocidade : 1);
                 const multPoder = sistemaPoderes?.estado.multiplicadorVelocidade ?? 1;
                 const desiredSpeed = playerState.moveSpeed * multEstamina * multPoder * inputMag;
                 const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65,desiredSpeed) : desiredSpeed;
