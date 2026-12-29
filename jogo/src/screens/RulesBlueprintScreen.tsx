@@ -260,7 +260,7 @@ export default function RulesBlueprintScreen() {
                                 </span>
                                 <span className="text-xs text-slate-400">Sobrevivência, cobertura real e coleta segura</span>
                             </div>
-                            <div className="grid gap-4 md:grid-cols-3">
+                            <div className="grid gap-4 md:grid-cols-2">
                                 {GAME_RULES.inteligenciaBots.blocosFugitivo.map(bloco => (
                                     <article
                                         key={bloco.titulo}

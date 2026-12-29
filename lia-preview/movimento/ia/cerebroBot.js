@@ -153,6 +153,8 @@ export function criarCerebroBot({
         ultimaObsAlvo: null, // { id, x, z, tempo }
         ultimaPista: null, // { x, z, dirX, dirZ, tempoRestante, faseBusca }
         clonesDesmascarados: new Map(), // idClone -> { tempoSemVer }
+        tempoEscondido: 0,
+        planoPosRaioX: null, // 'clones_emboscada' | 'fuga_oposta' | null
         acumPensamento: Math.random() * 0.25,
         tempoRelogio: 0,
     };
@@ -185,6 +187,8 @@ export function criarCerebroBot({
         estado.ultimaPista = null;
         estado.alvoAvistadoId = null;
         estado.clonesDesmascarados.clear();
+        estado.tempoEscondido = 0;
+        estado.planoPosRaioX = null;
     }
 
     function precisaDeItem(tipo) {
@@ -747,26 +751,118 @@ export function criarCerebroBot({
             return;
         }
 
-        // ==================== CÉREBRO DO FUGITIVO ====================
+        // ==================== CÉREBRO DO FUGITIVO (IA v3) ====================
         const cacador = participantes.find(p => p.papel === 'cacador');
-        let perigoDetectado = false;
+        const raioXAtivoAgora = estado.poderAtivo === 'raio_x';
+        let perigoVisivel = false;
+        let vendoPorRaioX = false;
+        let bloqueadoPorPredio = true;
         let distCacador = Infinity;
 
         if (cacador) {
             distCacador = Math.hypot(cacador.x - eu.x, cacador.z - eu.z);
-            const bloqueado = segmentoBloqueadoPorPredio(eu.x, eu.z, cacador.x, cacador.z, obstaculos);
-            if (eu.sendoVisto || (!bloqueado && distCacador <= 38) || distCacador <= 12) {
-                perigoDetectado = true;
-                estado.ultimaPista = { x: cacador.x, z: cacador.z, dirX: 0, dirZ: 0, tempoRestante: 10.0, faseBusca: 0 };
+            bloqueadoPorPredio = segmentoBloqueadoPorPredio(eu.x, eu.z, cacador.x, cacador.z, obstaculos);
+            // Zero Trapaça: SEM Raio-X, o Fugitivo NUNCA vê através de paredes!
+            // Só detecta se: (a) está sendo visto (aviso vermelho), (b) linha limpa e Caçador visível <= 38m,
+            // ou (c) Raio-X ativo dentro de 1 quadra (<= 22m).
+            if (eu.sendoVisto || (!bloqueadoPorPredio && !cacador.invisivel && distCacador <= 38)) {
+                perigoVisivel = true;
+                estado.ultimaPista = {
+                    x: cacador.x,
+                    z: cacador.z,
+                    dirX: Math.sin(cacador.heading || 0),
+                    dirZ: Math.cos(cacador.heading || 0),
+                    tempoRestante: 10.0,
+                    faseBusca: 0,
+                };
+            } else if (raioXAtivoAgora && !cacador.invisivel && distCacador <= 22.0) {
+                vendoPorRaioX = true;
+                estado.ultimaPista = {
+                    x: cacador.x,
+                    z: cacador.z,
+                    dirX: Math.sin(cacador.heading || 0),
+                    dirZ: Math.cos(cacador.heading || 0),
+                    tempoRestante: 10.0,
+                    faseBusca: 0,
+                };
             }
         }
 
-        if (perigoDetectado && cacador) {
-            em.stress = Math.min(1, em.stress + (eu.sendoVisto ? 0.28 : 0.14));
-            if (eu.sendoVisto) em.confidence = Math.max(0.15, em.confidence - 0.03);
+        // Desespero emocional crescente conforme a vida cai durante os 10s de visão!
+        const desesperoVida = Math.max(0, Math.min(1, (100 - (eu.vida ?? 100)) / 100));
+        if (eu.sendoVisto) {
+            em.stress = Math.min(1, Math.max(em.stress, 0.25 + desesperoVida * 0.85) + 0.08);
+            em.confidence = Math.max(0.12, em.confidence - 0.035);
+        } else if (perigoVisivel) {
+            em.stress = Math.min(1, em.stress + 0.14);
+        }
 
-            // 1) Torre do Salve se vida baixa e rota viável
-            const limiarVidaTorre = 48 + perfil.coragemRisco * 22;
+        // Executa plano gravado pós-Raio-X assim que o Raio-X encerra (respeitando 1 poder por vez!)
+        if (!estado.poderAtivo && estado.planoPosRaioX && estado.ultimaPista) {
+            const plano = estado.planoPosRaioX;
+            estado.planoPosRaioX = null;
+            const distUlt = Math.hypot(estado.ultimaPista.x - eu.x, estado.ultimaPista.z - eu.z);
+            if (plano === 'clones_emboscada' && estado.cargasClones > 0 && distUlt >= 7.0 && distUlt <= 20.0) {
+                ativarPoderBot('clones');
+            } else if (plano === 'fuga_oposta' && distUlt <= 24.0) {
+                if (estado.cargasSupervelocidade > 0 && distUlt <= 14.0) ativarPoderBot('supervelocidade');
+                else if (estado.cargasInvisibilidade > 0) ativarPoderBot('invisibilidade');
+                else if (estado.cargasAdrenalina > 0) ativarPoderBot('adrenalina');
+            }
+        }
+
+        // 1) LEITURA COM RAIO-X ESCONDIDO ATRÁS DE PRÉDIO (Correr pelas Costas vs. Saída Oposta!)
+        if (vendoPorRaioX && cacador && bloqueadoPorPredio && !eu.sendoVisto) {
+            const paraMimX = eu.x - cacador.x;
+            const paraMimZ = eu.z - cacador.z;
+            const lenParaMim = Math.hypot(paraMimX, paraMimZ) || 1;
+            const cacFwdX = Math.sin(cacador.heading || 0);
+            const cacFwdZ = Math.cos(cacador.heading || 0);
+            // dotCostas < -0.25 => Caçador está DE COSTAS indo embora!
+            // dotCostas >  0.30 => Caçador está VINDO na direção do esconderijo!
+            const dotCostas = (paraMimX * cacFwdX + paraMimZ * cacFwdZ) / lenParaMim;
+
+            if (dotCostas < -0.25 && distCacador >= 7.0) {
+                // TRUQUE REALISTA: Caçador virou as costas! Atravessa pelas costas dele para outra quadra!
+                estado.tempoEscondido = 0;
+                estado.planoPosRaioX = null;
+                estado.modo = 'fugir';
+                estado.parado = false;
+                const noCostas = escolherNoFugaComCobertura(cacador.x, cacador.z, obstaculos);
+                estado.noDestinoId = noCostas;
+                definirDestino(NOS_MAPA_CIDADE[noCostas].x, NOS_MAPA_CIDADE[noCostas].z, eu, navGrid, true);
+                estado.correndo = estado.estamina > 28;
+                return;
+            }
+
+            if (dotCostas > 0.30 && distCacador <= 19.0) {
+                // Caçador está vindo pelo lado do prédio: grava plano pós-Raio-X e já escorrega pela saída oposta!
+                if (estado.cargasClones > 0 && distCacador >= 7.0 && distCacador <= 19.0) {
+                    estado.planoPosRaioX = 'clones_emboscada';
+                } else if (
+                    estado.cargasInvisibilidade > 0 ||
+                    estado.cargasAdrenalina > 0 ||
+                    estado.cargasSupervelocidade > 0
+                ) {
+                    estado.planoPosRaioX = 'fuga_oposta';
+                }
+                estado.tempoEscondido = 0;
+                estado.modo = 'fugir';
+                estado.parado = false;
+                const noOposto = escolherNoFugaComCobertura(cacador.x, cacador.z, obstaculos);
+                estado.noDestinoId = noOposto;
+                definirDestino(NOS_MAPA_CIDADE[noOposto].x, NOS_MAPA_CIDADE[noOposto].z, eu, navGrid, true);
+                estado.correndo = distCacador <= 13.0 || estado.estamina > 35;
+                return;
+            }
+        }
+
+        // 2) PERIGO DIRETO (Sendo visto ou linha de visão aberta com o Caçador)
+        if (perigoVisivel && cacador) {
+            estado.tempoEscondido = 0;
+
+            // 2a) Torre do Salve se vida caindo (desespero) e rota viável
+            const limiarVidaTorre = 48 + perfil.coragemRisco * 22 + desesperoVida * 15;
             if (eu.vida < limiarVidaTorre && torreSalvePos) {
                 const distTorre = Math.hypot(torreSalvePos.x - eu.x, torreSalvePos.z - eu.z);
                 if (distTorre < 28 && distTorre < distCacador + 8) {
@@ -774,39 +870,84 @@ export function criarCerebroBot({
                     estado.parado = false;
                     estado.correndo = estado.estamina > 5;
                     definirDestino(torreSalvePos.x, torreSalvePos.z, eu, navGrid, true);
-                    if (!estado.poderAtivo && eu.vida < 45 + perfil.usoPoderAgressivo * 15) {
-                        ativarPoderBot('adrenalina');
+                    if (!estado.poderAtivo && eu.vida < 50 + perfil.usoPoderAgressivo * 15) {
+                        if (estado.cargasSupervelocidade > 0 && distCacador <= 14) ativarPoderBot('supervelocidade');
+                        else if (estado.cargasAdrenalina > 0) ativarPoderBot('adrenalina');
                     }
                     return;
                 }
             }
 
-            // 2) Usa Invisibilidade ou Adrenalina se tiver coletado!
-            if (eu.sendoVisto && !estado.poderAtivo) {
-                const notaInvis =
-                    44 + em.stress * 35 + (100 - eu.vida) * 0.42 + perfil.usoPoderAgressivo * 18 + em.confidence * 14;
-                if (notaInvis > 76 && estado.cargasInvisibilidade > 0) {
-                    ativarPoderBot('invisibilidade');
-                } else if (distCacador < 15 + perfil.coragemRisco * 6 && estado.cargasAdrenalina > 0) {
+            // 2b) USO ESTRATÉGICO DOS 5 PODERES DO FUGITIVO (Regra global: 1 poder por vez, NUNCA aleatório!)
+            if (!estado.poderAtivo && (eu.sendoVisto || distCacador <= 20.0)) {
+                // Supervelocidade: Caçador muito perto (<= 12m) ou vida crítica (< 50%) sendo visto
+                if (estado.cargasSupervelocidade > 0 && (distCacador <= 12.0 || (eu.sendoVisto && eu.vida < 50))) {
+                    ativarPoderBot('supervelocidade');
+                }
+                // Clones (Multiclone): JANELA IDEAL (7m a 19m) — nem colado (esbarrão), nem longe demais (tempo desperdiçado)
+                else if (estado.cargasClones > 0 && distCacador >= 7.0 && distCacador <= 19.0 && (eu.sendoVisto || em.stress > 0.38)) {
+                    ativarPoderBot('clones');
+                }
+                // Invisibilidade: sendo visto em rua aberta (8m a 26m) com desespero subindo
+                else if (estado.cargasInvisibilidade > 0 && eu.sendoVisto && distCacador >= 8.0 && distCacador <= 26.0) {
+                    const notaInvis =
+                        42 + em.stress * 34 + desesperoVida * 44 + perfil.usoPoderAgressivo * 16;
+                    if (notaInvis > 70) ativarPoderBot('invisibilidade');
+                }
+                // Adrenalina: arrancada para abrir distância em perseguição próxima
+                else if (estado.cargasAdrenalina > 0 && (distCacador <= 18.0 || eu.vida < 55)) {
                     ativarPoderBot('adrenalina');
                 }
             }
 
-            // 3) Foge para esquina com cobertura de prédio via A*
-            estado.modo = 'fugir';
+            // 2c) DIFERENÇA REAL ENTRE "SE ESCONDER" vs. "FUGIR":
+            //     - Caçador LONGE (> 20m) e vida ainda controlada (> 48%): entra atrás do prédio mais próximo para SE ESCONDER!
+            //     - Caçador PERTO (<= 20m) ou vida apertando: FUGIR cortando quarteirões via A*!
+            const prefereEsconder =
+                distCacador > 20.0 &&
+                eu.vida > 48 &&
+                (perfil.economiaEstamina >= 0.45 || !eu.sendoVisto);
+
+            const proxCobertura = escolherNoFugaComCobertura(cacador.x, cacador.z, obstaculos);
+            estado.noDestinoId = proxCobertura;
+            const noDest = NOS_MAPA_CIDADE[proxCobertura];
+            const deslocDest = Math.hypot(noDest.x - estado.destinoFinalX, noDest.z - estado.destinoFinalZ);
+            definirDestino(noDest.x, noDest.z, eu, navGrid, deslocDest > 2.4 || estado.waypointIdx >= estado.caminho.length);
+
+            estado.modo = prefereEsconder ? 'esconder_ativo' : 'fugir';
             estado.parado = false;
-            const proxFuga = escolherNoFugaComCobertura(cacador.x, cacador.z, obstaculos);
-            estado.noDestinoId = proxFuga;
-            definirDestino(NOS_MAPA_CIDADE[proxFuga].x, NOS_MAPA_CIDADE[proxFuga].z, eu, navGrid, true);
             const limiarEstaminaFuga = 16 + perfil.economiaEstamina * 16;
             estado.correndo =
                 eu.sendoVisto ||
-                distCacador < 15 + (1 - perfil.coragemRisco) * 6 ||
-                (estado.estamina > limiarEstaminaFuga && em.stress > 0.32);
+                (!prefereEsconder && distCacador < 16 + (1 - perfil.coragemRisco) * 6) ||
+                (estado.estamina > limiarEstaminaFuga && em.stress > 0.35);
             return;
         }
 
-        // Sem perigo imediato: relaxa stress e circula ativamente pela cidade (coletando itens + mudando de quarteirão!)
+        // 3) ESCONDIDO ATRÁS DE PRÉDIO COM PISTA RECENTE DO CAÇADOR POR PERTO
+        //    Aqui decide se fica escondido recuperando fôlego e se ativa VISÃO RAIO-X para ler a movimentação!
+        if (estado.ultimaPista && estado.ultimaPista.tempoRestante > 0 && bloqueadoPorPredio && !eu.sendoVisto) {
+            const distPista = Math.hypot(estado.ultimaPista.x - eu.x, estado.ultimaPista.z - eu.z);
+            if (distPista <= 24.0 && estado.tempoEscondido < (5.5 + perfil.economiaEstamina * 3.5)) {
+                estado.tempoEscondido += 0.30;
+                estado.modo = 'esconder_ativo';
+                estado.parado = true;
+                estado.correndo = false;
+                em.stress = Math.max(0.12, em.stress - 0.05);
+
+                // Se tem Visão Raio-X e está escondido sem ver o Caçador, ativa para decidir entre costas vs. lado oposto!
+                if (!estado.poderAtivo && estado.cargasRaioX > 0 && estado.tempoEscondido >= 0.6) {
+                    const chanceRaioX = (1 - perfil.coragemRisco) * 0.4 + 0.55 + em.stress * 0.25;
+                    if (chanceRaioX > 0.72) {
+                        ativarPoderBot('raio_x');
+                    }
+                }
+                return;
+            }
+        }
+
+        // Sem perigo imediato: relaxa stress, zera tempo escondido e circula ativamente pela cidade
+        estado.tempoEscondido = 0;
         em.stress = Math.max(0.06, em.stress - 0.12);
         em.confidence = Math.min(1, em.confidence + 0.015);
 

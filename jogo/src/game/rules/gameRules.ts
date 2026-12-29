@@ -237,27 +237,40 @@ export const GAME_RULES = {
         ],
         blocosFugitivo: [
             {
-                titulo: '1. Coleta Segura & Circulação Ativa',
+                titulo: '1. Esconder vs. Fugir & Desespero Crescente',
                 regras: [
-                    'Nasce e renasce com 0 água e 0 poderes e circula ativamente pelos quarteirões interiores buscando garrafinhas e cards (?), nunca ficando parado nos 4 cantos mortos.',
-                    'Evita correr para itens onde o Caçador foi visto recentemente por perto.',
+                    'Zero Trapaça atrás de paredes: sem Visão Raio-X ligada, o Fugitivo NUNCA enxerga o Caçador através de prédios (só percebe o aviso de "sendo visto" ou visão limpa na rua).',
+                    'Desespero crescente: quanto mais a vida cai durante os 10s sendo visto, maior o stress emocional — com vida alta joga frio; com vida baixa busca Torre do Salve ou poder de emergência.',
+                    'Diferença real entre Se Esconder e Fugir: se o Caçador está longe (> 20m) e a vida está segura, entra atrás do prédio mais próximo para se esconder e recuperar fôlego; se está perto (<= 20m) ou a vida aperta, foge cortando quarteirões via A*.',
                 ],
-                logicaValidacao: 'ignora coletável se distCacador < 13m | circula por nós interiores do mapaCalor (0.0..1.0) andando para poupar estamina.',
+                logicaValidacao: 'sem Raio-X: só detecta se eu.sendoVisto || (!bloqueado && !cacador.invisivel && d <= 38m) | desesperoVida = (100 - vida)/100 -> stress >= 0.25 + desespero*0.85 | prefereEsconder: d > 20m && vida > 48%.',
             },
             {
-                titulo: '2. Fuga com Cobertura & Torre do Salve',
+                titulo: '2. Esconderijo + Raio-X + Correr pelas Costas',
                 regras: [
-                    'Ao detectar perigo (sendo visto, linha limpa <= 38m ou Caçador muito perto <= 12m), calcula rotas A* para esquinas com cobertura de prédio.',
-                    'Se a vida cair e a Torre do Salve estiver acessível e mais vantajosa que o Caçador, corre para teletransportar.',
+                    'Quando está escondido atrás de um prédio sem ver o Caçador (com pista recente por perto) e possui Visão Raio-X, ativa o poder para ler onde o Caçador está dentro de 1 quadra (22m).',
+                    'Truque de correr pelas costas: se o Raio-X mostrar que o Caçador virou as costas e está indo embora, o Fugitivo aproveita na hora e atravessa para outra quadra pelas costas dele.',
+                    'Saída oposta & plano pós-Raio-X: se o Caçador estiver vindo na direção do esconderijo, o bot escorrega pela saída oposta e já grava o próximo poder para disparar assim que o Raio-X terminar (obedecendo a regra global de 1 poder por vez).',
                 ],
-                logicaValidacao: 'torre: vida < (48 + coragem*22) && distTorre < 28m && distTorre < distCacador + 8m | fuga: escolherNoFugaComCobertura() priorizando segmentoBloqueadoPorPredio.',
+                logicaValidacao: 'escondido + pista <= 24m + tempoEscondido >= 0.6s -> ativa raio_x | leitura <= 22m: dotCostas < -0.25 -> atravessa pelas costas | dotCostas > 0.30 && d <= 19m -> grava planoPosRaioX ("clones_emboscada" | "fuga_oposta") e executa ao encerrar raio_x.',
             },
             {
-                titulo: '3. Uso Defensivo de Poderes (Base Atual)',
+                titulo: '3. Uso Estratégico dos 5 Poderes (Nunca Aleatório)',
                 regras: [
-                    'Quando está sendo visto pelo Caçador, avalia usar Invisibilidade para quebrar a perseguição ou Adrenalina para abrir distância (novas regras de fuga serão expandidas na próxima etapa).',
+                    'Multiclone (Clones): disparado apenas na janela ideal (7m a 19m) — nem colado demais (evita esbarrão imediato) nem longe demais (evita queimar os 15s antes do Caçador chegar).',
+                    'Supervelocidade: ativada quando o Caçador encurta muito (<= 12m) ou a vida cai abaixo de 50% sendo visto, abrindo fuga limpa.',
+                    'Invisibilidade: usada quando está sendo visto em rua aberta (8m a 26m) conforme o desespero sobe.',
+                    'Adrenalina: usada para correr até a Torre do Salve com vida baixa ou abrir distância em fuga próxima.',
                 ],
-                logicaValidacao: 'invisibilidade: sendoVisto && notaInvis > 76 | adrenalina: distCacador < 15 + coragem*6 | descanso: estamina <= 14% fora de perigo.',
+                logicaValidacao: '1 poder por vez (!estado.poderAtivo) | supervelocidade: d <= 12m || (visto && vida < 50%) | clones: 7m..19m (dispara 5 clones reais) | invisibilidade: visto && 8m..26m && nota > 70 | adrenalina: d <= 18m || vida < 55%.',
+            },
+            {
+                titulo: '4. Coleta Segura & Torre do Salve',
+                regras: [
+                    'Nasce e renasce com 0 água e 0 poderes e circula ativamente pelos quarteirões interiores buscando garrafinhas e cards (?), nunca ficando travado nos 4 cantos mortos.',
+                    'Evita correr para itens onde o Caçador foi visto recentemente por perto e arrisca a Torre do Salve quando a vida cai e a rota é vantajosa.',
+                ],
+                logicaValidacao: 'ignora coletável se distCacador < 13m | torre: vida < (48 + coragem*22 + desespero*15) && distTorre < 28m && distTorre < distCacador + 8m | descanso: estamina <= 14% fora de perigo.',
             },
         ],
         custoBeneficio: [
