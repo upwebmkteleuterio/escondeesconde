@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import CidadeHudOverlay from '@/components/CidadeHudOverlay';
+import MenuJogoFase from '@/components/MenuJogoFase';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { iniciarMotorCidade } from '@/game/engine/motorCidade';
 import type { InstanciaMotorCidade, ModoCena, PapelJogador } from '@/game/engine/tipos';
@@ -158,8 +159,23 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
 
             <CidadeHudOverlay
                 emPartida={emPartida}
+                ocultarMenuDebug={modo === 'cidade'}
                 onAbrirPersonalizacao={() => navegarCinematica('/personagem')}
             />
+
+            {modo === 'cidade' && (
+                <MenuJogoFase
+                    onAplicarConfig={quick => {
+                        motorRef.current?.aplicarConfiguracoesRapidas(quick);
+                    }}
+                    onRestaurarPadrao={() => {
+                        motorRef.current?.restaurarConfiguracoesPadrao();
+                    }}
+                    onConfirmarSaida={() => {
+                        navegarCinematica('/');
+                    }}
+                />
+            )}
 
             {erroCarga && (
                 <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[#0b1021]/95 px-6 text-center text-white">

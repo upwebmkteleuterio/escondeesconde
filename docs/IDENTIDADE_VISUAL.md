@@ -26,3 +26,5 @@ Todos os ícones de poderes em `lia-preview/movimento/efeitos/icones/*.webp` (25
 - **Lobby (`LobbyScreen`):** `/app/img/hidefall-lobby-bg.webp` + feixes animados + personagens em escala 50% (formação dinâmica 1–10 jogadores).
 - **Resultado (`ResultScreen`):** Pódio Ouro/Prata/Bronze com filetes laterais, brilho diagonal dourado no 1º lugar, badges `INVICTO` (dourado sólido) e `CAPTURADO` (vermelho rubi) + ícones WebP recortados em `jogo/public/img/icones/`.
 - **Botão Voltar (`BotaoVoltar`):** Seta dupla dourada aninhada sem borda circular, com brilho radial quente suave.
+- **Modal Padrão Reutilizável (`HidefallModal`):** Moldura dupla azul-marinho (`#0b1021` → `#17213b`) com filetes e cantos chanfrados dourados (`#f5c451` / `#ffe58f`), aba opcional `HIDEFALL` no topo — usado em todos os modais do sistema (Opções, Instalar PWA, Criar Rede, Membros, Configurações da Fase e Confirmação de Saída).
+- **Ícones HUD Oficiais (WebP com transparência):** `jogo/public/img/icones/engrenagem-config.webp` e `jogo/public/img/icones/porta-sair.webp` (nunca usar ícones genéricos baixados).

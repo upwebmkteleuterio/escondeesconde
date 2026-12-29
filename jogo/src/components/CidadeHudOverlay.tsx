@@ -7,6 +7,7 @@
 
 interface CidadeHudOverlayProps {
     emPartida: boolean;
+    ocultarMenuDebug?: boolean;
     onAbrirPersonalizacao?: () => void;
 }
 
@@ -134,7 +135,11 @@ const ESTILOS_CIDADE_HUD = `
 }
 `;
 
-export default function CidadeHudOverlay({ emPartida, onAbrirPersonalizacao }: CidadeHudOverlayProps) {
+export default function CidadeHudOverlay({
+    emPartida,
+    ocultarMenuDebug = false,
+    onAbrirPersonalizacao,
+}: CidadeHudOverlayProps) {
     return (
         <>
             <style>{ESTILOS_CIDADE_HUD}</style>
@@ -150,13 +155,13 @@ export default function CidadeHudOverlay({ emPartida, onAbrirPersonalizacao }: C
                 </span>
             </div>
 
-            {/* Botão Flutuante Compacto (3 pauzinhos) para abrir os menus de ajuste */}
+            {/* Botão Flutuante Compacto (3 pauzinhos) — visível apenas em Playground e Asset Zoo */}
             <button
                 id="restoreHudFloatingBtn"
                 type="button"
                 aria-label="Mostrar Menus"
                 title="Mostrar Menus"
-                className="game-btn-neutral fixed top-3 right-3 z-30 w-[38px] h-[38px] rounded-[14px] text-white/90 hover:bg-white/15 active:scale-95 transition flex items-center justify-center shadow-lg"
+                className={`${ocultarMenuDebug ? 'hidden' : 'flex'} game-btn-neutral fixed top-3 right-3 z-30 w-[38px] h-[38px] rounded-[14px] text-white/90 hover:bg-white/15 active:scale-95 transition items-center justify-center shadow-lg`}
             >
                 <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                     <path d="M4 7h16" />

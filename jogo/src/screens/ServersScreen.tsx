@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import HidefallModal from '@/components/HidefallModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { matchesService } from '@/services/matchesService';
 import { serversService } from '@/services/serversService';
@@ -178,57 +179,42 @@ export default function ServersScreen() {
                 </section>
             </div>
 
-            {/* Modal compacto Criar Nova Rede */}
-            {modalCriar && (
-                <div
-                    className="fixed inset-0 z-30 flex items-center justify-center bg-[#060a16]/80 p-4"
-                    onClick={() => setModalCriar(false)}
-                >
-                    <form
-                        onSubmit={aoCriarSala}
-                        onClick={e => e.stopPropagation()}
-                        className="w-full max-w-sm rounded-2xl border border-amber-300/35 bg-[#10182b] p-5 shadow-2xl"
-                    >
-                        <div className="mb-3 flex items-center justify-between">
-                            <h2 className="text-sm font-black uppercase tracking-wider text-white">
-                                Criar Nova Rede
-                            </h2>
-                            <button
-                                type="button"
-                                aria-label="Fechar"
-                                onClick={() => setModalCriar(false)}
-                                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm text-white hover:bg-white/20"
-                            >
-                                ×
-                            </button>
-                        </div>
-                        <input
-                            type="text"
-                            autoFocus
-                            value={nomeNovaSala}
-                            onChange={e => setNomeNovaSala(e.target.value)}
-                            placeholder="Nome da rede (ex.: Turma do Sábado)"
-                            className="mb-4 w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-amber-300/70 sm:text-sm"
-                        />
-                        <div className="flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setModalCriar(false)}
-                                className="hf-pill !w-auto !px-4 !py-1.5 !text-xs"
-                            >
-                                Cancelar
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={criarSalaMutation.isPending}
-                                className="hf-pill-gold !w-auto !px-5 !py-1.5 !text-xs disabled:opacity-50"
-                            >
-                                {criarSalaMutation.isPending ? 'Criando…' : 'Criar e Entrar'}
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            )}
+            {/* Modal padronizado Criar Nova Rede */}
+            <HidefallModal
+                aberto={modalCriar}
+                onFechar={() => setModalCriar(false)}
+                titulo="Criar Nova Rede"
+                mostrarMarcaTopo
+                larguraMaxima="sm"
+                zIndexClass="z-30"
+            >
+                <form onSubmit={aoCriarSala}>
+                    <input
+                        type="text"
+                        autoFocus
+                        value={nomeNovaSala}
+                        onChange={e => setNomeNovaSala(e.target.value)}
+                        placeholder="Nome da rede (ex.: Turma do Sábado)"
+                        className="mb-4 w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-xs text-white placeholder-slate-400 outline-none focus:border-[#f5c451]/75 sm:text-sm"
+                    />
+                    <div className="flex justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setModalCriar(false)}
+                            className="hf-pill !w-auto !px-4 !py-1.5 !text-xs"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={criarSalaMutation.isPending}
+                            className="hf-pill-gold !w-auto !px-5 !py-1.5 !text-xs disabled:opacity-50"
+                        >
+                            {criarSalaMutation.isPending ? 'Criando…' : 'Criar e Entrar'}
+                        </button>
+                    </div>
+                </form>
+            </HidefallModal>
         </main>
     );
 }

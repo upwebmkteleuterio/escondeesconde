@@ -1,4 +1,5 @@
 import type { RegistroPartida, ResultadoJogadorPartida } from '@/services/matchesService';
+import type { GameSettingsJson, PlayerQuickSettings } from '@/services/settingsService';
 
 export type ModoCena = 'cidade' | 'playground' | 'zoo';
 export type PapelJogador = 'cacador' | 'fugitivo';
@@ -44,6 +45,8 @@ export interface OpcoesMotorCidade {
 export interface InstanciaMotorCidade {
     dispararMatchGo: (startedAtMs?: number) => void;
     encerrarPartida: (motivo?: 'time_up' | 'host_ended') => void;
+    aplicarConfiguracoesRapidas: (quick: Partial<PlayerQuickSettings>) => GameSettingsJson;
+    restaurarConfiguracoesPadrao: () => GameSettingsJson;
     dispose: () => void;
 }
 

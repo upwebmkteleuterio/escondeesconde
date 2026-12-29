@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import HidefallModal from '@/components/HidefallModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { useUiStore, type QualidadeGrafica } from '@/store/useUiStore';
@@ -154,131 +155,107 @@ export default function HomeScreen() {
                 </nav>
             </div>
 
-            {opcoesAbertas && (
-                <div
-                    className="fixed inset-0 z-30 flex items-center justify-center bg-[#060a16]/70 p-4 backdrop-blur-sm"
-                    onClick={() => setOpcoesAbertas(false)}
-                >
-                    <div
-                        className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#10182b]/90 p-6 text-white shadow-2xl backdrop-blur-xl"
-                        onClick={e => e.stopPropagation()}
-                    >
-                        <div className="mb-5 flex items-center justify-between">
-                            <h2 className="text-lg font-bold tracking-wide">Opções</h2>
+            <HidefallModal
+                aberto={opcoesAbertas}
+                onFechar={() => setOpcoesAbertas(false)}
+                titulo="Opções"
+                mostrarMarcaTopo
+                larguraMaxima="sm"
+                zIndexClass="z-30"
+            >
+                <div className="mb-4">
+                    <p className="mb-2 text-center text-[11px] font-bold uppercase tracking-[0.16em] text-[#ffe58f]">
+                        Qualidade Gráfica
+                    </p>
+                    <div className="grid grid-cols-3 gap-2 rounded-full border border-white/10 bg-black/30 p-1">
+                        {OPCOES_QUALIDADE.map(op => (
                             <button
+                                key={op.id}
                                 type="button"
-                                aria-label="Fechar opções"
-                                onClick={() => setOpcoesAbertas(false)}
-                                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white hover:bg-white/20"
+                                onClick={() => definirQualidade(op.id)}
+                                className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                                    qualidade === op.id
+                                        ? 'bg-gradient-to-b from-[#ffe58f] via-[#f5c451] to-[#c9871d] text-[#111827] shadow-[0_0_14px_rgba(245,196,81,0.4)]'
+                                        : 'text-slate-300 hover:text-white'
+                                }`}
                             >
-                                ×
+                                {op.label}
                             </button>
-                        </div>
-
-                        <div className="mb-5">
-                            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-300">
-                                Qualidade gráfica
-                            </p>
-                            <div className="grid grid-cols-3 gap-2">
-                                {OPCOES_QUALIDADE.map(op => (
-                                    <button
-                                        key={op.id}
-                                        type="button"
-                                        onClick={() => definirQualidade(op.id)}
-                                        className={`rounded-full border px-3 py-2 text-xs font-semibold transition ${
-                                            qualidade === op.id
-                                                ? 'border-amber-300/80 bg-amber-400/25 text-amber-100'
-                                                : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
-                                        }`}
-                                    >
-                                        {op.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="border-t border-white/10 pt-4">
-                            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-300">
-                                Laboratório 3D
-                            </p>
-                            <div className="flex flex-col gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => navegar('/regras')}
-                                    className="rounded-full border border-amber-300/50 bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-400/25"
-                                >
-                                    📋 Regras &amp; Blueprint do Jogo
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        if ('serviceWorker' in navigator) {
-                                            navigator.serviceWorker
-                                                .getRegistration()
-                                                .then(r => r?.update())
-                                                .finally(() => window.location.reload());
-                                        } else {
-                                            window.location.reload();
-                                        }
-                                    }}
-                                    className="rounded-full border border-sky-300/45 bg-sky-400/15 px-4 py-2 text-sm font-semibold text-sky-100 transition hover:bg-sky-400/25"
-                                >
-                                    🔄 Atualizar Jogo (Puxar nova versão)
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => navigate('/playground')}
-                                    className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-slate-100 transition hover:bg-white/15"
-                                >
-                                    Abrir Playground
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => navigate('/zoo')}
-                                    className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-slate-100 transition hover:bg-white/15"
-                                >
-                                    Abrir Asset Zoo (Elementos)
-                                </button>
-                            </div>
-                        </div>
+                        ))}
                     </div>
                 </div>
-            )}
-            {ajudaPwa && (
-                <div
-                    className="fixed inset-0 z-30 flex items-center justify-center bg-[#060a16]/75 p-4 backdrop-blur-sm"
-                    onClick={() => setAjudaPwa(false)}
-                >
-                    <div
-                        className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#10182b]/95 p-6 text-white shadow-2xl backdrop-blur-xl"
-                        onClick={e => e.stopPropagation()}
-                    >
-                        <div className="mb-3 flex items-center justify-between">
-                            <h2 className="text-lg font-bold">Instalar HIDEFALL</h2>
-                            <button
-                                type="button"
-                                aria-label="Fechar"
-                                onClick={() => setAjudaPwa(false)}
-                                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 hover:bg-white/20"
-                            >
-                                ×
-                            </button>
-                        </div>
-                        <p className="mb-4 text-sm text-slate-300">
-                            {ehIos
-                                ? 'No Safari do iPhone/iPad: toque no botão Compartilhar (↑) e escolha "Adicionar à Tela de Início".'
-                                : 'No Chrome do Android: toque nos 3 pontinhos (⋮) no topo do navegador e escolha "Instalar aplicativo" para abrir sempre em tela cheia na horizontal.'}
-                        </p>
+
+                <div className="border-t border-[#f5c451]/15 pt-3.5">
+                    <p className="mb-2 text-center text-[11px] font-bold uppercase tracking-[0.16em] text-slate-300">
+                        Laboratório 3D
+                    </p>
+                    <div className="flex flex-col gap-2">
                         <button
                             type="button"
-                            onClick={() => setAjudaPwa(false)}
-                            className="hf-pill-gold w-full"
+                            onClick={() => navegar('/regras')}
+                            className="rounded-full border border-[#f5c451]/50 bg-[#f5c451]/15 px-4 py-2 text-xs font-bold text-[#ffe58f] transition hover:bg-[#f5c451]/25 sm:text-sm"
                         >
-                            Entendi
+                            Regras &amp; Blueprint do Jogo
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if ('serviceWorker' in navigator) {
+                                    navigator.serviceWorker
+                                        .getRegistration()
+                                        .then(r => r?.update())
+                                        .finally(() => window.location.reload());
+                                } else {
+                                    window.location.reload();
+                                }
+                            }}
+                            className="rounded-full border border-sky-300/45 bg-sky-400/15 px-4 py-2 text-xs font-bold text-sky-100 transition hover:bg-sky-400/25 sm:text-sm"
+                        >
+                            Atualizar Jogo (Puxar nova versão)
+                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => navegar('/playground')}
+                                className="rounded-full border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/15"
+                            >
+                                Playground
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => navegar('/zoo')}
+                                className="rounded-full border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/15"
+                            >
+                                Asset Zoo
+                            </button>
+                        </div>
                     </div>
                 </div>
-            )}
+            </HidefallModal>
+
+            <HidefallModal
+                aberto={ajudaPwa}
+                onFechar={() => setAjudaPwa(false)}
+                titulo="Instalar HIDEFALL"
+                mostrarMarcaTopo
+                larguraMaxima="sm"
+                zIndexClass="z-30"
+                rodape={
+                    <button
+                        type="button"
+                        onClick={() => setAjudaPwa(false)}
+                        className="hf-pill-gold w-full"
+                    >
+                        Entendi
+                    </button>
+                }
+            >
+                <p className="text-center text-sm leading-relaxed text-slate-200">
+                    {ehIos
+                        ? 'No Safari do iPhone/iPad: toque no botão Compartilhar (↑) e escolha "Adicionar à Tela de Início".'
+                        : 'No Chrome do Android: toque nos 3 pontinhos (⋮) no topo do navegador e escolha "Instalar aplicativo" para abrir sempre em tela cheia na horizontal.'}
+                </p>
+            </HidefallModal>
         </main>
     );
 }

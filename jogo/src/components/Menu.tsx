@@ -5,16 +5,17 @@ export default function Menu() {
     const [aberto, abrir] = useState(false);
     const local = useLocation();
 
-    // Telas oficiais do jogo já têm sua própria navegação limpa integrada
+    // Telas oficiais do jogo (incluindo a Fase Cidade) já têm sua própria navegação limpa integrada;
+    // Playground e Asset Zoo mantêm o menu flutuante de laboratório.
     const ocultar =
         local.pathname === '/' ||
         local.pathname === '/servidores' ||
         local.pathname === '/lobby' ||
         local.pathname === '/resultado' ||
-        local.pathname === '/regras';
+        local.pathname === '/regras' ||
+        local.pathname === '/cidade';
     const flutuante =
         local.pathname === '/playground' ||
-        local.pathname === '/cidade' ||
         local.pathname === '/zoo';
     const area = useRef<HTMLElement | null>(null);
     const botao = useRef<HTMLButtonElement | null>(null);

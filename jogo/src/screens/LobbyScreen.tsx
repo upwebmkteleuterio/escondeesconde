@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import HidefallModal from '@/components/HidefallModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { montarCenaLobby, type ParticipanteLobby3D } from '@/game/lobbyScene';
 import { precarregarAssetsCidade } from '@/game/preloadCidade';
@@ -255,91 +256,72 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
                 </button>
             </div>
 
-            {/* Modal leve de Servidores & Aprovação (já usando serversService pronto para Supabase) */}
-            {painelMembros && (
-                <div
-                    className="fixed inset-0 z-30 flex items-center justify-center bg-[#060a16]/70 p-4 backdrop-blur-sm"
-                    onClick={() => setPainelMembros(false)}
-                >
-                    <div
-                        className="w-full max-w-md rounded-3xl border border-white/15 bg-[#10182b]/92 p-6 text-white shadow-2xl backdrop-blur-xl"
-                        onClick={e => e.stopPropagation()}
+            {/* Modal padronizado de Servidores & Aprovação (pronto para Supabase) */}
+            <HidefallModal
+                aberto={painelMembros}
+                onFechar={() => setPainelMembros(false)}
+                titulo="Membros & Servidor"
+                subtitulo={`Código da sala: ${servidorAtual?.invite_code || '—'}`}
+                mostrarMarcaTopo
+                larguraMaxima="md"
+                zIndexClass="z-30"
+            >
+                <div className="mb-4 flex gap-2">
+                    <input
+                        type="text"
+                        value={codigoBusca}
+                        onChange={e => setCodigoBusca(e.target.value)}
+                        placeholder="Código do servidor (ex: FAM-2026)"
+                        className="flex-1 rounded-full border border-white/15 bg-black/35 px-4 py-2 text-sm text-white placeholder:text-slate-400 focus:border-[#f5c451]/70 focus:outline-none"
+                    />
+                    <button
+                        type="button"
+                        onClick={simularPedidoEntrada}
+                        className="rounded-full border border-[#f5c451]/60 bg-[#f5c451]/20 px-4 py-2 text-xs font-bold text-[#ffe58f] hover:bg-[#f5c451]/30"
                     >
-                        <div className="mb-4 flex items-center justify-between">
+                        Pedir entrada
+                    </button>
+                </div>
+                {msgServidor && <p className="mb-3 text-xs text-[#ffe58f]">{msgServidor}</p>}
+
+                <div className="max-h-52 space-y-2 overflow-y-auto">
+                    {membros.map(m => (
+                        <div
+                            key={m.id}
+                            className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm"
+                        >
                             <div>
-                                <h2 className="text-lg font-bold">Membros & Servidor</h2>
-                                <p className="text-xs text-slate-300">
-                                    Código da sala: <strong className="text-amber-300">{servidorAtual?.invite_code}</strong>
+                                <p className="font-semibold">{m.display_name}</p>
+                                <p className="text-[11px] uppercase tracking-wider text-slate-300">
+                                    {m.status === 'approved'
+                                        ? 'Autorizado'
+                                        : m.status === 'pending'
+                                          ? 'Aguardando aprovação'
+                                          : 'Removido'}
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                aria-label="Fechar"
-                                onClick={() => setPainelMembros(false)}
-                                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 hover:bg-white/20"
-                            >
-                                ×
-                            </button>
-                        </div>
-
-                        <div className="mb-4 flex gap-2">
-                            <input
-                                type="text"
-                                value={codigoBusca}
-                                onChange={e => setCodigoBusca(e.target.value)}
-                                placeholder="Código do servidor (ex: FAM-2026)"
-                                className="flex-1 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm text-white placeholder:text-slate-400 focus:border-amber-300/70 focus:outline-none"
-                            />
-                            <button
-                                type="button"
-                                onClick={simularPedidoEntrada}
-                                className="rounded-full border border-amber-300/60 bg-amber-400/20 px-4 py-2 text-xs font-bold text-amber-100 hover:bg-amber-400/30"
-                            >
-                                Pedir entrada
-                            </button>
-                        </div>
-                        {msgServidor && <p className="mb-3 text-xs text-amber-200">{msgServidor}</p>}
-
-                        <div className="max-h-56 space-y-2 overflow-y-auto">
-                            {membros.map(m => (
-                                <div
-                                    key={m.id}
-                                    className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm"
-                                >
-                                    <div>
-                                        <p className="font-semibold">{m.display_name}</p>
-                                        <p className="text-[11px] uppercase tracking-wider text-slate-300">
-                                            {m.status === 'approved'
-                                                ? 'Autorizado'
-                                                : m.status === 'pending'
-                                                  ? 'Aguardando aprovação'
-                                                  : 'Removido'}
-                                        </p>
-                                    </div>
-                                    {m.status === 'pending' && (
-                                        <div className="flex gap-1.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => aprovarMutation.mutate({ id: m.id, status: 'approved' })}
-                                                className="rounded-full bg-emerald-500/80 px-3 py-1 text-xs font-bold text-slate-950 hover:bg-emerald-400"
-                                            >
-                                                Aceitar
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => aprovarMutation.mutate({ id: m.id, status: 'banned' })}
-                                                className="rounded-full bg-rose-500/75 px-3 py-1 text-xs font-bold text-white hover:bg-rose-400"
-                                            >
-                                                Recusar
-                                            </button>
-                                        </div>
-                                    )}
+                            {m.status === 'pending' && (
+                                <div className="flex gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => aprovarMutation.mutate({ id: m.id, status: 'approved' })}
+                                        className="rounded-full bg-emerald-500/80 px-3 py-1 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                                    >
+                                        Aceitar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => aprovarMutation.mutate({ id: m.id, status: 'banned' })}
+                                        className="rounded-full bg-rose-500/80 px-3 py-1 text-xs font-bold text-white hover:bg-rose-400"
+                                    >
+                                        Recusar
+                                    </button>
                                 </div>
-                            ))}
+                            )}
                         </div>
-                    </div>
+                    ))}
                 </div>
-            )}
+            </HidefallModal>
         </main>
     );
 }

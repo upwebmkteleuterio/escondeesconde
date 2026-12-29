@@ -736,13 +736,16 @@ export function criarTesteMultiplayer(
                 bot.marcadorCacadorPlaca.scaling.set(esc, esc, 1);
             }
 
-            // 2. Sombra circular suave com FADE gradual na borda da Bolha Secundária (some na invisibilidade!)
+            // 2. Sombra circular suave com FADE gradual na borda da Bolha Secundária (some na invisibilidade ou se desligada nas configurações!)
             if (bot.sombraDisco && bot.sombraMat) {
-                const fatorDistancia = dist <= raioBolha
-                    ? 1
-                    : dist >= raioFimFade
-                      ? 0
-                      : 1 - (dist - raioBolha) / fadeBolha;
+                const sombraPersonagensAtiva = bolhaSecundaria?.sombrasPersonagens !== false;
+                const fatorDistancia = !sombraPersonagensAtiva
+                    ? 0
+                    : dist <= raioBolha
+                      ? 1
+                      : dist >= raioFimFade
+                        ? 0
+                        : 1 - (dist - raioBolha) / fadeBolha;
                 const fatorVisibilidade = Math.max(0, 1 - bot.invisivelProgresso * 1.6);
                 const alvoAlpha = fatorDistancia * fatorVisibilidade * (ehNoite ? 0.45 : 0.92);
                 bot.sombraAlphaAtual += (alvoAlpha - bot.sombraAlphaAtual) * Math.min(1, dt * 6.5);

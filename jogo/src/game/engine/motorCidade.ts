@@ -11,6 +11,13 @@ import { criarControlesEntrada } from './controlesEntrada';
 import { criarSistemaNpcEAudicao } from './npcEAudicao';
 import { criarPainelECache } from './painelECache';
 import type { InstanciaMotorCidade, OpcoesMotorCidade } from './tipos';
+import {
+    aplicarQuickSettings,
+    loadGameSettings,
+    resetGameSettings,
+    type GameSettingsJson,
+    type PlayerQuickSettings,
+} from '@/services/settingsService';
 
 function shortestAngleDiff(fromAngle: number, toAngle: number): number {
     let diff = (toAngle - fromAngle + Math.PI) % (Math.PI * 2);
@@ -85,6 +92,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     const noopInstancia: InstanciaMotorCidade = {
         dispararMatchGo: () => {},
         encerrarPartida: () => {},
+        aplicarConfiguracoesRapidas: (quick) => aplicarQuickSettings(loadGameSettings(), quick),
+        restaurarConfiguracoesPadrao: () => resetGameSettings(),
         dispose: () => {
             limparTimeouts();
             limparDomDinamicoJogo();
@@ -878,11 +887,84 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     painelCtrlRef = painelCtrl;
     const { bolhaSecundaria } = painelCtrl;
 
-    // Regra oficial: toda partida começa sempre de DIA (mesmo se o jogador saiu na Noite da partida anterior!)
-    if (emPartida) {
-        clima.setModo('dia');
+    let settingsAtuais: GameSettingsJson = loadGameSettings();
+
+    function aplicarSettingsNoMotor(cfg: GameSettingsJson) {
+        settingsAtuais = cfg;
+        // 1. Corrida & movimento (Fonte Única — bots e clones leem de playerState.runSpeed!)
+        playerState.runSpeed = cfg.corrida.velocidade;
+        if (playerState.isRunningMode) playerState.moveSpeed = playerState.runSpeed;
+        if (corrida) {
+            corrida.velocidade = cfg.corrida.velocidade;
+            corrida.ritmo = cfg.corrida.ritmo;
+            corrida.inclinacao = cfg.corrida.inclinacao;
+            corrida.bracos = cfg.corrida.bracos;
+        }
+        if (typeof salto?.definirAlturaSegundoPulo === 'function') {
+            salto.definirAlturaSegundoPulo(cfg.movimento.alturaSegundoPulo);
+        } else if (salto) {
+            salto.alturaSegundoPulo = cfg.movimento.alturaSegundoPulo;
+        }
+
+        // 2. Câmera & pós-processamento
+        camera.fov = calcularFov(cfg.camera.focalLengthMm);
+        camera.minZ = cfg.camera.minZ;
+        camConfig.desiredDistance = cfg.camera.desiredDistance;
+        camConfig.rotSmoothSpeed = cfg.camera.rotSmoothSpeed;
+        camConfig.followSmoothSpeed = cfg.camera.followSmoothSpeed;
+        camConfig.curveAutoAlignStrength = cfg.camera.curveAutoAlignStrength;
+        camConfig.springRayEnabled = cfg.camera.springRayEnabled;
+        camConfig.collisionMargin = cfg.camera.collisionMargin;
+        camConfig.blurStrengthMultiplier = cfg.camera.blurStrengthMultiplier;
+        camConfig.chromaStrengthMultiplier = cfg.camera.chromaStrengthMultiplier;
+        camConfig.filterMode = cfg.camera.filterMode;
+
+        // 3. Qualidade gráfica, sombras & motion blur
+        applyGraphicsQuality(cfg.graphics.qualityMode);
+        definirSombras(cfg.graphics.sombrasDiurnas);
+        (bolhaSecundaria as any).sombrasPersonagens = cfg.graphics.sombrasPersonagens ?? true;
+        posProcesso.setMotionBlurAtivo(cfg.graphics.motionBlurAtivo);
+
+        // 4. Clima, escuridão, atmosfera (porDoSol) & vento
+        clima.setLensFlare(cfg.clima.lensFlareAtivo);
+        clima.setIntensidadeNoite(cfg.clima.intensidadeNoite);
+        clima.setDessaturacaoNoite(cfg.clima.dessaturacaoNoite);
+        clima.setModo(emPartida ? 'dia' : cfg.clima.modo);
+
+        escuridao.setAtivo(cfg.escuridao.ativo);
+        escuridao.setForca(cfg.escuridao.forca);
+        escuridao.setAlcance(cfg.escuridao.alcance);
+
+        atmosfera.estado.preset = cfg.atmosfera.preset;
+        atmosfera.estado.ativo = cfg.atmosfera.ativo;
+        atmosfera.estado.nevoaAtiva = cfg.atmosfera.nevoaAtiva;
+        atmosfera.estado.nevoaForca = cfg.atmosfera.nevoaForca;
+        atmosfera.estado.densidadeManual = cfg.atmosfera.densidadeManual;
+        atmosfera.estado.gradingAtivo = cfg.atmosfera.gradingAtivo;
+        atmosfera.estado.gradingForca = cfg.atmosfera.gradingForca;
+        atmosfera.estado.poeiraAtiva = cfg.atmosfera.poeiraAtiva;
+        atmosfera.estado.poeiraForca = cfg.atmosfera.poeiraForca;
+        atmosfera.estado.luzDouradaAtiva = cfg.atmosfera.luzDouradaAtiva;
+        atmosfera.estado.solQuenteForca = cfg.atmosfera.solQuenteForca;
+        atmosfera.estado.reflexoVidroForca = cfg.atmosfera.reflexoVidroForca;
+        atmosfera.estado.corReflexoVidro = cfg.atmosfera.corReflexoVidro;
+        atmosfera.estado.brilhoRuaForca = cfg.atmosfera.brilhoRuaForca;
+        atmosfera.estado.godRaysAtivo = cfg.atmosfera.godRaysAtivo;
+        atmosfera.estado.godRaysForca = cfg.atmosfera.godRaysForca;
+        atmosfera.estado.godRaysAlcance = cfg.atmosfera.godRaysAlcance;
+        atmosfera.estado.godRaysDensidade = cfg.atmosfera.godRaysDensidade;
+        atmosfera.estado.godRaysQualidade = cfg.atmosfera.godRaysQualidade;
+        atmosfera.sincronizarPaleta();
+
+        vento.estado.ativo = cfg.vento.ativo;
+        vento.estado.forca = cfg.vento.forca;
+
         painelCtrl.atualizarUIClima();
+        painelCtrl.atualizarUIAtmosfera();
     }
+
+    // Aplica o padrão oficial do HIDEFALL (ou preferências salvas do jogador) imediatamente!
+    aplicarSettingsNoMotor(settingsAtuais);
 
     // ============================================================================
     // 6. LOOP FÍSICO E MATEMÁTICA DE CÂMERA (EASE-OUT + SPRING-ARM + UE5 BLUR)
@@ -1512,6 +1594,16 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         },
         encerrarPartida: (motivo: 'time_up' | 'host_ended' = 'host_ended') => {
             if (!disposed) motorPartida?.encerrar(motivo);
+        },
+        aplicarConfiguracoesRapidas: (quick: Partial<PlayerQuickSettings>) => {
+            const next = aplicarQuickSettings(settingsAtuais, quick);
+            if (!disposed) aplicarSettingsNoMotor(next);
+            return next;
+        },
+        restaurarConfiguracoesPadrao: () => {
+            const padrao = resetGameSettings();
+            if (!disposed) aplicarSettingsNoMotor(padrao);
+            return padrao;
         },
         dispose: () => {
             if (disposed) return;
