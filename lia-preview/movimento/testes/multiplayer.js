@@ -51,7 +51,7 @@ const DISTANCIA_SOMBRA_INICIO_FADE = 18;
 const DISTANCIA_SOMBRA_FIM_FADE = 27;
 const DISTANCIA_MAXIMA_VISIVEL = 78;
 const RAIO_BOT_COLISAO = 0.54;
-const RAIO_SEPARACAO_PERSONAGEM = 0.84;
+const RAIO_SEPARACAO_PERSONAGEM = 0.78;
 
 // Teste 2D rápido (segmento vs AABB) para detectar se um prédio bloqueia a linha de visão.
 function segmentoInterceptaCaixa(ax, az, bx, bz, b) {

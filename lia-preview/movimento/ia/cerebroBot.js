@@ -1025,23 +1025,36 @@ export function criarCerebroBot({
         // Regra de Fonte Única: bots NUNCA usam velocidade fixa própria — obedecem sempre a velocidade padrão do jogo!
         const vCfg = ctx.velocidadesPadrao || {
             walkSpeed: 2.6,
-            runSpeed: 4.1,
+            runSpeed: 5.0,
             exhaustedSpeed: 1.69,
             fatorCansaco: 0.80,
             adrenalinaMult: 1.4,
             supervelocidadeMult: 1.18,
         };
-        let velBase = estado.correndo ? vCfg.runSpeed : vCfg.walkSpeed;
-        if (estado.correndo && estado.estamina <= 30 && estado.estamina > 0) {
-            velBase *= vCfg.fatorCansaco;
-        } else if (estado.estamina <= 0) {
-            velBase = vCfg.exhaustedSpeed;
+        let velAlvo = movendo ? (estado.correndo ? vCfg.runSpeed : vCfg.walkSpeed) : 0;
+        if (movendo && estado.correndo && estado.estamina <= 30 && estado.estamina > 0) {
+            velAlvo *= vCfg.fatorCansaco;
+        } else if (movendo && estado.estamina <= 0) {
+            velAlvo = vCfg.exhaustedSpeed;
         }
         if (estado.poderAtivo === 'adrenalina') {
-            velBase *= vCfg.adrenalinaMult;
+            velAlvo *= vCfg.adrenalinaMult;
         } else if (estado.poderAtivo === 'supervelocidade') {
-            velBase *= vCfg.supervelocidadeMult;
+            velAlvo *= vCfg.supervelocidadeMult;
         }
+
+        // Inércia humana de aceleração e curva (igual à locomocaoAvancada do jogador: sem arrancada instantânea robótica!)
+        const headingAlvo = movendo ? Math.atan2(dx, dz) : eu.heading;
+        if (movendo) {
+            let diffCurva = Math.abs(((headingAlvo - (eu.heading || 0) + Math.PI) % (Math.PI * 2)) - Math.PI);
+            if (diffCurva > Math.PI) diffCurva = Math.PI * 2 - diffCurva;
+            const fatorCurva = Math.max(0.76, 1 - (diffCurva / Math.PI) * 0.32);
+            velAlvo *= fatorCurva;
+        }
+        const velPrev = typeof estado.velAtual === 'number' ? estado.velAtual : 0;
+        const taxaAcel = velAlvo > velPrev ? 5.2 : 9.0;
+        estado.velAtual = velPrev + (velAlvo - velPrev) * Math.min(1, dt * taxaAcel);
+        const velBase = estado.velAtual;
 
         const ativouClones = estado.ativouClonesNesteTick;
         estado.ativouClonesNesteTick = false;
@@ -1051,7 +1064,7 @@ export function criarCerebroBot({
             vz: movendo ? (dz / dist) * velBase : 0,
             velocidade: movendo ? velBase : 0,
             correndo: movendo && estado.correndo,
-            headingAlvo: movendo ? Math.atan2(dx, dz) : eu.heading,
+            headingAlvo,
             invisivel: estado.poderAtivo === 'invisibilidade',
             raioXAtivo: estado.poderAtivo === 'raio_x',
             supervelocidadeAtiva: estado.poderAtivo === 'supervelocidade',

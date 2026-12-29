@@ -22,7 +22,7 @@ export const REGRAS_VISAO_CAPTURA = {
     decaimentoPorSegundo: 10,      // -10%/s (10s até captura)
     tempoEscondidoRegenerar: 3.0,  // 3s protegido para iniciar regeneração
     regeneracaoPorSegundo: 9,      // +9%/s
-    distanciaToqueCaptura: 1.35,   // Toque direto = captura instantânea
+    distanciaToqueCaptura: 0.92,   // Toque físico real = captura instantânea
     tempoLimboSegundos: 10.0,      // Penalização de 10s no limbo antes de renascer
     protecaoRespawnSegundos: 3.0,  // 3s de imunidade ao renascer na torre
 };
@@ -133,24 +133,25 @@ export function criarMotorPartida({
                 z-index: 18;
                 pointer-events: none;
                 opacity: 0;
+                will-change: opacity;
                 transition: opacity 220ms ease;
             }
             #hfVisionVignette.visto {
                 opacity: 1;
-                box-shadow: inset 0 0 85px 22px rgba(239, 68, 68, 0.62);
-                animation: hfPulseDanger 0.75s ease-in-out infinite;
+                background: radial-gradient(ellipse at center, rgba(239, 68, 68, 0) 56%, rgba(239, 68, 68, 0.56) 100%);
+                animation: hfPulseDanger 0.85s ease-in-out infinite;
             }
             #hfVisionVignette.regen {
                 opacity: 1;
-                box-shadow: inset 0 0 70px 14px rgba(52, 211, 153, 0.36);
+                background: radial-gradient(ellipse at center, rgba(52, 211, 153, 0) 60%, rgba(52, 211, 153, 0.34) 100%);
             }
             #hfVisionVignette.limbo {
                 opacity: 1;
-                box-shadow: inset 0 0 110px 30px rgba(10, 16, 32, 0.72);
+                background: radial-gradient(ellipse at center, rgba(10, 16, 32, 0.15) 45%, rgba(10, 16, 32, 0.72) 100%);
             }
             @keyframes hfPulseDanger {
-                0%, 100% { box-shadow: inset 0 0 75px 18px rgba(239, 68, 68, 0.48); }
-                50% { box-shadow: inset 0 0 115px 30px rgba(239, 68, 68, 0.78); }
+                0%, 100% { opacity: 0.58; }
+                50% { opacity: 1; }
             }
             /* Feed discreto de terceiros no canto superior direito (ex.: LEO FOI CAPTURADO / MAYA RENASCEU) */
             #hfThirdPartyFeed {

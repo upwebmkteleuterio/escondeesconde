@@ -236,10 +236,12 @@ class HidefallAudioEngine {
 
             const panner = this.ctx.createPanner();
             panner.panningModel = 'HRTF';
+            // Direção 3D pura no PannerNode (esquerda/direita/frente/costas);
+            // a curva de volume por distância fica 100% no GainNode abaixo (evita dupla atenuação!).
             panner.distanceModel = 'linear';
-            panner.refDistance = 3.0;
-            panner.maxDistance = 26.0;
-            panner.rolloffFactor = 1.0;
+            panner.refDistance = 1.0;
+            panner.maxDistance = 1000.0;
+            panner.rolloffFactor = 0.0;
 
             const gain = this.ctx.createGain();
             gain.gain.value = 0.0001;
@@ -276,17 +278,46 @@ class HidefallAudioEngine {
             (p as unknown as { setPosition: (...args: number[]) => void }).setPosition(x, y + 1.5, -z);
         }
 
-        // Curva suave de proximidade (0% além de 26m, crescendo naturalmente até 100% perto do portal!)
+        // Curva única e limpa de proximidade (100% perto <= 4m, caindo suavemente até 0% em 28m!)
         const dist = Math.hypot(x - this.ouvinteX, z - this.ouvinteZ);
-        const maxDist = 26.0;
-        const refDist = 3.0;
+        const maxDist = 28.0;
+        const refDist = 4.0;
         let fator = 0;
         if (ativo && dist < maxDist) {
             const t = Math.max(0, Math.min(1, 1 - (dist - refDist) / (maxDist - refDist)));
-            // Curva quadrática suave: sensação orgânica de aproximação
-            fator = t * t * 0.72;
+            fator = Math.pow(t, 1.5) * 0.92;
         }
-        this.portalFonte.gain.gain.setTargetAtTime(fator, agora, 0.08);
+        this.portalFonte.gain.gain.setTargetAtTime(fator, agora, 0.06);
+    }
+
+    /**
+     * Toca o som do portal com fade-in/fade-out suave no nascimento, renascimento ou teletransporte!
+     */
+    tocarPulsoPortal(duracaoSeg = 2.4, volume = 0.85): void {
+        if (!this.somAtivo) return;
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        this.carregarBuffer('portal-loop').then(buf => {
+            if (!buf || !this.ctx || !this.masterGain || !this.somAtivo) return;
+            const agora = this.ctx.currentTime;
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            src.loop = true;
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.001, agora);
+            g.gain.linearRampToValueAtTime(volume, agora + 0.18);
+            g.gain.setValueAtTime(volume, agora + Math.max(0.4, duracaoSeg - 0.55));
+            g.gain.linearRampToValueAtTime(0.001, agora + duracaoSeg);
+
+            src.connect(g);
+            g.connect(this.masterGain);
+            src.start(agora);
+            src.stop(agora + duracaoSeg + 0.05);
+        }).catch(() => {});
     }
 
     /**

@@ -436,6 +436,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             posicao: { x: playerRoot.position.x, y: playerRoot.position.y, z: playerRoot.position.z },
             duracaoSegundos: 5.5,
         });
+        audioEngine.tocarPulsoPortal(3.8, 0.82);
 
         // 2. Acende as torres dos outros 3 jogadores/bots nascendo pela cidade ao fundo
         const posicoesBots = multiplayerTeste?.obterPosicoes?.() || [];
@@ -646,6 +647,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                               posicao: pontoDest,
                               duracaoSegundos: 3.4,
                           });
+                          audioEngine.tocarPulsoPortal(3.0, 0.86);
                       } else {
                           multiplayerTeste?.reposicionarBot(fug.id, pontoDest);
                           const torreBot = torresBots[indiceTorreRespawnBot % torresBots.length];
@@ -1246,6 +1248,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     posicao: dest,
                     duracaoSegundos: 3.2,
                 });
+                audioEngine.tocarPulsoPortal(3.0, 0.9);
                 const prox = encontrarPontoNaRua(dest.x > 0 ? -18 : 18, dest.z > 0 ? -18 : 18);
                 torreSalve.posicionar(prox.x, prox.y, prox.z);
             }
