@@ -574,13 +574,13 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       sistemaClones?.desativar(true);
                   },
                   onSomColetaPoder: () => {
-                      audioEngine.tocarSfx('poder-coleta', 0.88);
+                      audioEngine.tocarSfx('poder-coleta', 0.52);
                   },
                   onSomAbsorverPoder: () => {
-                      audioEngine.tocarSfx('poder-absorver', 0.82);
+                      audioEngine.tocarSfx('poder-absorver', 0.6);
                   },
                   onSomAtivarPoder: () => {
-                      audioEngine.tocarSfx('poder-ativar', 0.9);
+                      audioEngine.tocarSfx('poder-ativar', 0.85);
                   },
               })
             : null;
@@ -1330,6 +1330,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                         sistemaClones.ativar(botOrigem.root.position, botOrigem.heading || 0, duracaoSeg, {
                             papelOverride: botOrigem.papel || 'cacador',
                             ehDoJogadorLocal: false,
+                            coresOverride: botOrigem.cores || botOrigem.rota?.cores || null,
                         });
                     }
                 },
@@ -1367,16 +1368,16 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 torreSalve.estaAtiva() ? torreSalve.root.position : null
             );
 
-            // Passos do jogador por cadência sincronizada à velocidade real (sem distorção de pitch!)
-            if (!noLimboLocal && playerState.isGrounded && actualSpeed > 0.65 && salto.roll === null) {
-                const intervaloPasso = Math.max(0.2, Math.min(0.54, 1.32 / Math.max(1.5, actualSpeed)));
-                (playerState as any)._passoAcum = ((playerState as any)._passoAcum ?? 0.14) + dt;
+            // Passos do jogador por cadência sincronizada a cada passada real (sem falhar nem distorcer!)
+            if (!noLimboLocal && playerState.isGrounded && actualSpeed > 0.55 && salto.roll === null) {
+                const intervaloPasso = Math.max(0.2, Math.min(0.48, 1.18 / Math.max(1.6, actualSpeed)));
+                (playerState as any)._passoAcum = ((playerState as any)._passoAcum ?? intervaloPasso * 0.85) + dt;
                 if ((playerState as any)._passoAcum >= intervaloPasso) {
-                    (playerState as any)._passoAcum -= intervaloPasso;
+                    (playerState as any)._passoAcum %= intervaloPasso;
                     audioEngine.tocarPassoLocal(playerState.isRunningMode);
                 }
             } else {
-                (playerState as any)._passoAcum = 0.14;
+                (playerState as any)._passoAcum = 0.2;
             }
 
             // Relógio cinemático de urgência: toca só quando sendo visto e com vida < 60% (últimos ~5-6s)

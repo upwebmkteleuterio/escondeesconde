@@ -208,8 +208,12 @@ export function criarSistemaClones(scene, {
                 z: posOrigem.z,
             });
 
+            const coresAtivas = opcoesAtivacao.coresOverride || coresJogador;
             for (let i = 0; i < clones.length; i++) {
                 const c = clones[i];
+                if (coresAtivas) {
+                    personalizarLia(c.meshes)(coresAtivas);
+                }
                 const ang = headingOrigem + c.anguloEstrela;
                 c.heading = ang;
                 c.velX = Math.sin(ang) * c.velocidade;

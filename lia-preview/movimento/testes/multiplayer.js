@@ -439,6 +439,7 @@ export function criarTesteMultiplayer(
                 }
                 const cores = { ...rota.cores };
                 if (cores.Blusa === coresJogador.Blusa && cores.Calça === coresJogador.Calça) cores.Calça = '#855840';
+                bot.cores = cores;
                 personalizarLia(malhas)(cores);
 
                 if (modoCidade) {
