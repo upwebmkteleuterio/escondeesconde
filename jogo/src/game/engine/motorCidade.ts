@@ -574,10 +574,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       sistemaClones?.desativar(true);
                   },
                   onSomColetaPoder: () => {
-                      audioEngine.tocarSfx('poder-coleta', 0.52);
+                      audioEngine.tocarSfx('poder-coleta', 0.34);
                   },
                   onSomAbsorverPoder: () => {
-                      audioEngine.tocarSfx('poder-absorver', 0.6);
+                      audioEngine.tocarSfx('poder-absorver', 0.45);
                   },
                   onSomAtivarPoder: () => {
                       audioEngine.tocarSfx('poder-ativar', 0.85);
@@ -658,6 +658,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                               posicao: pontoDest,
                               duracaoSegundos: 3.4,
                           });
+                          audioEngine.tocarPulsoPortal3D(pontoDest, 3.0, 0.86);
                       }
                   },
               })
@@ -718,6 +719,14 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 const dest = encontrarPontoNaRua(spawnX + Math.cos(ang) * 28, spawnZ + Math.sin(ang) * 28);
                 const prox = encontrarPontoNaRua(dest.x > 0 ? -18 : 18, dest.z > 0 ? -18 : 18);
                 torreSalve.posicionar(prox.x, prox.y, prox.z);
+                const torreBot = torresBots[indiceTorreRespawnBot % torresBots.length];
+                indiceTorreRespawnBot++;
+                torreBot?.ativar({
+                    tipo: 'salve',
+                    posicao: dest,
+                    duracaoSegundos: 3.2,
+                });
+                audioEngine.tocarPulsoPortal3D(dest, 3.0, 0.9);
                 return dest;
             },
         }

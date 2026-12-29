@@ -356,6 +356,68 @@ class HidefallAudioEngine {
     }
 
     /**
+     * Som 3D espacial do portal quando OUTRO jogador/bot nasce, renasce ou teletransporta perto de você (<= 28m).
+     */
+    tocarPulsoPortal3D(pos: { x: number; y: number; z: number }, duracaoSeg = 3.0, volumeMax = 0.88): void {
+        if (!this.somAtivo || !pos) return;
+        const dist = Math.hypot(pos.x - this.ouvinteX, pos.z - this.ouvinteZ);
+        const maxDist = 28.0;
+        if (dist >= maxDist) return;
+
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        this.carregarBuffer('portal-loop').then(buf => {
+            if (!buf || !this.ctx || !this.masterGain || !this.somAtivo) return;
+            const dAtual = Math.hypot(pos.x - this.ouvinteX, pos.z - this.ouvinteZ);
+            if (dAtual >= maxDist) return;
+            const t = Math.max(0, Math.min(1, 1 - (dAtual - 4.0) / (maxDist - 4.0)));
+            const vol = Math.pow(t, 1.5) * volumeMax;
+            if (vol < 0.03) return;
+
+            const agora = this.ctx.currentTime;
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            src.loop = true;
+
+            const panner = this.ctx.createPanner();
+            panner.panningModel = 'HRTF';
+            panner.distanceModel = 'linear';
+            panner.refDistance = 1.0;
+            panner.maxDistance = 1000.0;
+            panner.rolloffFactor = 0.0;
+            if (panner.positionX) {
+                panner.positionX.setValueAtTime(pos.x, agora);
+                panner.positionY.setValueAtTime(pos.y + 1.5, agora);
+                panner.positionZ.setValueAtTime(-pos.z, agora);
+            }
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.001, agora);
+            g.gain.linearRampToValueAtTime(vol, agora + 0.18);
+            g.gain.setValueAtTime(vol, agora + Math.max(0.5, duracaoSeg - 0.65));
+            g.gain.linearRampToValueAtTime(0.001, agora + duracaoSeg);
+
+            src.connect(panner);
+            panner.connect(g);
+            g.connect(this.masterGain);
+            src.onended = () => {
+                try {
+                    src.disconnect();
+                    panner.disconnect();
+                    g.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            };
+            src.start(agora);
+            src.stop(agora + duracaoSeg + 0.05);
+        }).catch(() => {});
+    }
+
+    /**
      * Atualiza a posição 3D do Portal (Torre do Salve) a cada frame.
      */
     atualizarPortal3D(ativo: boolean, pos?: { x: number; y: number; z: number } | null): void {
@@ -651,7 +713,8 @@ class HidefallAudioEngine {
             }
             return;
         }
-        const volAlvo = 0.52 + Math.max(0, Math.min(1, urgencia01)) * 0.4;
+        // Mesmo patamar suave da coleta de poder na pista (~0.30 a 0.42)
+        const volAlvo = 0.3 + Math.max(0, Math.min(1, urgencia01)) * 0.12;
         if (this.contagemFonte && this.ctx) {
             this.contagemFonte.gain.gain.setTargetAtTime(volAlvo, this.ctx.currentTime, 0.08);
             return;
