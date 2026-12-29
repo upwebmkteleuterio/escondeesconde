@@ -667,6 +667,7 @@ export function criarSistemaPoderes(scene, {
 
         <div id="hfXrayLens" aria-hidden="true"></div>
         <div id="hfSpeedAura" aria-hidden="true"></div>
+        <div id="hfTimeSlowAura" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;z-index:14;opacity:0;transition:opacity 240ms ease;background:radial-gradient(circle at 50% 50%, rgba(6,182,212,0) 44%, rgba(6,182,212,0.16) 78%, rgba(14,165,233,0.42) 100%);box-shadow:inset 0 0 60px rgba(34,211,238,0.45);"></div>
         <div id="hfPickupFlash" aria-hidden="true"></div>
         <div id="hfPowerFly" aria-hidden="true"></div>
 
@@ -682,6 +683,7 @@ export function criarSistemaPoderes(scene, {
     const pickupFlash = hudRoot.querySelector('#hfPickupFlash');
     const xrayLens = hudRoot.querySelector('#hfXrayLens');
     const speedAura = hudRoot.querySelector('#hfSpeedAura');
+    const timeSlowAura = hudRoot.querySelector('#hfTimeSlowAura');
     const waterHud = hudRoot.querySelector('#hfWaterHud');
     const waterToast = hudRoot.querySelector('#hfWaterToast');
     const waterFly = hudRoot.querySelector('#hfWaterFly');
@@ -1513,8 +1515,9 @@ export function criarSistemaPoderes(scene, {
             onAtivarClones?.(info.duracaoSegundos);
         } else if (info.id === 'supervelocidade') {
             estado.supervelocidadeAtiva = true;
-            estado.escalaTempoMundo = 0.33;
-            speedAura.style.opacity = '0.85';
+            estado.escalaTempoMundo = 0.20;
+            estado.multiplicadorVelocidade = 1.18;
+            if (timeSlowAura) timeSlowAura.style.opacity = '1';
         }
         atualizarArcosUI();
     }
@@ -1553,7 +1556,8 @@ export function criarSistemaPoderes(scene, {
         } else if (tipo === 'supervelocidade') {
             estado.supervelocidadeAtiva = false;
             estado.escalaTempoMundo = 1;
-            speedAura.style.opacity = '0';
+            estado.multiplicadorVelocidade = 1;
+            if (timeSlowAura) timeSlowAura.style.opacity = '0';
         }
 
         atualizarArcosUI();
@@ -1625,7 +1629,7 @@ export function criarSistemaPoderes(scene, {
             item.halo.visibility = 0.82 + ondaFlut * 0.16;
             item.feixe.visibility = 0.78 + ondaFlut * 0.20;
 
-            if (!temSlotVazio) continue;
+            if (!temSlotVazio || !playerPos) continue;
 
             const dx = playerPos.x - item.root.position.x;
             const dz = playerPos.z - item.root.position.z;
@@ -1661,7 +1665,7 @@ export function criarSistemaPoderes(scene, {
             item.feixe.visibility = 0.76 + ondaFlut * 0.20;
 
             const podePegarAgua = podeColetarAgua ? podeColetarAgua() : estado.aguaGotas < 3;
-            if (!podePegarAgua) continue;
+            if (!podePegarAgua || !playerPos) continue;
 
             const dx = playerPos.x - item.root.position.x;
             const dz = playerPos.z - item.root.position.z;

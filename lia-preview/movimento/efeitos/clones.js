@@ -116,20 +116,19 @@ export function criarSistemaClones(scene, {
 
         for (let i = 0; i < TOTAL_CLONES; i++) {
             const root = new BABYLON.TransformNode(`hfCloneRoot_${i}`, scene);
-            const inst = container.instantiateModelsToScene(name => `hfClone_${i}_${name}`, true);
-            const meshes = [];
+            // CRÍTICO no Babylon.js: skinned meshes precisam de `{ doNotInstantiate: true }` para clonar esqueleto e renderizar visíveis!
+            const inst = container.instantiateModelsToScene(undefined, false, { doNotInstantiate: true });
             for (const rn of inst.rootNodes) {
                 rn.parent = root;
-                if (typeof rn.getChildMeshes === 'function') {
-                    meshes.push(...rn.getChildMeshes(false));
-                }
             }
+            const meshes = root.getChildMeshes();
             if (personagemAtual.estilo === 'anime') aplicarEstiloAnime(meshes);
             personalizarLia(meshes)(coresJogador);
             for (const m of meshes) {
                 if (!m) continue;
                 m.isPickable = false;
                 m.receiveShadows = false;
+                m.alwaysSelectAsActiveMesh = true;
             }
 
             const sombraChao = BABYLON.MeshBuilder.CreateGround(`hfCloneShadow_${i}`, { width: 1.15, height: 1.15 }, scene);
@@ -151,7 +150,7 @@ export function criarSistemaClones(scene, {
                 pose,
                 heading: 0,
                 anguloEstrela: (i / TOTAL_CLONES) * Math.PI * 2,
-                velocidade: 3.9,
+                velocidade: 4.1,
                 velX: 0,
                 velZ: 0,
                 alvoX: 0,
@@ -189,32 +188,41 @@ export function criarSistemaClones(scene, {
     }
 
     async function ativar(posOrigem, headingOrigem = 0, duracaoSegundos = 15) {
-        const clones = await garantirPoolClones();
-        if (!clones) return;
+        try {
+            const clones = await garantirPoolClones();
+            if (!clones || scene.isDisposed) return;
 
-        ativo = true;
-        tempoRestante = duracaoSegundos;
-        tempoDecorrido = 0;
+            ativo = true;
+            tempoRestante = duracaoSegundos;
+            tempoDecorrido = 0;
 
-        aplicarSombraIgualadaNoOriginal(true);
-        fumacaCaptura?.estourar?.({
-            x: posOrigem.x,
-            y: floorHeight(posOrigem.x, posOrigem.z),
-            z: posOrigem.z,
-        });
+            aplicarSombraIgualadaNoOriginal(true);
+            fumacaCaptura?.estourar?.({
+                x: posOrigem.x,
+                y: floorHeight(posOrigem.x, posOrigem.z),
+                z: posOrigem.z,
+            });
 
-        for (let i = 0; i < clones.length; i++) {
-            const c = clones[i];
-            const ang = headingOrigem + c.anguloEstrela;
-            c.heading = ang;
-            c.velX = Math.sin(ang) * c.velocidade;
-            c.velZ = Math.cos(ang) * c.velocidade;
-            c.dtAnimAcum = 0;
-            const y0 = floorHeight(posOrigem.x, posOrigem.z);
-            c.root.position.set(posOrigem.x, y0, posOrigem.z);
-            c.root.rotation.y = ang;
-            c.root.setEnabled(true);
-            escolherDestinoSetor(c, posOrigem.x, posOrigem.z, headingOrigem);
+            for (let i = 0; i < clones.length; i++) {
+                const c = clones[i];
+                const ang = headingOrigem + c.anguloEstrela;
+                c.heading = ang;
+                c.velX = Math.sin(ang) * c.velocidade;
+                c.velZ = Math.cos(ang) * c.velocidade;
+                c.dtAnimAcum = 0;
+                const sx = posOrigem.x + Math.sin(ang) * 0.75;
+                const sz = posOrigem.z + Math.cos(ang) * 0.75;
+                const y0 = floorHeight(sx, sz);
+                c.root.position.set(sx, y0, sz);
+                c.root.rotation.y = ang;
+                c.root.setEnabled(true);
+                for (const m of c.meshes) {
+                    if (m) m.isVisible = true;
+                }
+                escolherDestinoSetor(c, sx, sz, headingOrigem);
+            }
+        } catch (err) {
+            console.error('[clones] Falha ao ativar clones:', err);
         }
     }
 
@@ -410,6 +418,7 @@ export function criarSistemaClones(scene, {
     }
 
     return {
+        preparar: () => garantirPoolClones().catch(() => {}),
         ativar,
         desativar,
         atualizar,

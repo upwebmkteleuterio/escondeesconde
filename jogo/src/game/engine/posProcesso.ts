@@ -111,7 +111,7 @@ const FRAGMENT_SHADER_UE5_CINE = `
         }
         if (superSpeedFactor > 0.01) {
             vec2 radialFlash = normalize(baseUV - playerScreenPos + vec2(0.0001));
-            velocity += radialFlash * (superSpeedFactor * 0.026 * backgroundMask);
+            velocity += radialFlash * (superSpeedFactor * 0.058 * backgroundMask);
         }
 
         float speedMag = length(velocity);
@@ -144,8 +144,11 @@ const FRAGMENT_SHADER_UE5_CINE = `
         vec4 finalColor = accumColor / totalWeight;
         finalColor.rgb += vec3(0.08, 0.22, 0.32) * acousticHighlight * 0.35;
         if (superSpeedFactor > 0.01) {
-            float edgeFlash = smoothstep(0.30, 0.92, distFromPlayer) * superSpeedFactor;
-            finalColor.rgb += vec3(0.06, 0.36, 0.58) * edgeFlash * 0.24;
+            float edgeFlash = smoothstep(0.24, 0.90, distFromPlayer) * superSpeedFactor;
+            vec2 flashShift = normalize(baseUV - playerScreenPos + vec2(0.0001)) * (0.0085 * edgeFlash);
+            finalColor.b = texture2D(textureSampler, clamp(baseUV + flashShift, vec2(0.002), vec2(0.998))).b;
+            finalColor.r = texture2D(textureSampler, clamp(baseUV - flashShift * 0.65, vec2(0.002), vec2(0.998))).r;
+            finalColor.rgb += vec3(0.05, 0.42, 0.68) * edgeFlash * 0.34;
         }
 
         if (filterMode == 1 && chromaStrength > 0.01) {

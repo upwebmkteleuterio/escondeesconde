@@ -658,7 +658,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   papelJogador: papelParam,
               })
             : null;
-    if (sistemaClones) (window as any).__hidefallClones = sistemaClones;
+    if (sistemaClones) {
+        (window as any).__hidefallClones = sistemaClones;
+        sistemaClones.preparar?.();
+    }
 
     // Ponte direta dos eventos do motorPartida (postMessage no mesmo window) para callbacks tipados do React
     on(window, 'message', (ev: Event) => {
@@ -1209,12 +1212,12 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         );
         sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite);
 
-        // Efeito visual "Flash" (Supervelocidade): distorção radial no shader + abertura suave do FOV ao correr!
+        // Efeito visual "Flash" (Supervelocidade): distorção radial forte no shader + abertura cinematográfica do FOV!
         const superVelAtiva = Boolean(sistemaPoderes?.estado.supervelocidadeAtiva);
-        const alvoFlash = superVelAtiva ? 0.35 + Math.min(0.65, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.65) : 0;
-        (camConfig as any).superSpeedFactor = BABYLON.Scalar.Lerp((camConfig as any).superSpeedFactor || 0, alvoFlash, Math.min(1, dt * 7));
+        const alvoFlash = superVelAtiva ? 0.55 + Math.min(0.45, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.45) : 0;
+        (camConfig as any).superSpeedFactor = BABYLON.Scalar.Lerp((camConfig as any).superSpeedFactor || 0, alvoFlash, Math.min(1, dt * 8));
         const lenteBaseMm = Number((document.getElementById('camLensSlider') as HTMLInputElement | null)?.value || enquadramentoPadrao.lenteMm);
-        const fovAlvoFlash = calcularFov(lenteBaseMm) + ((camConfig as any).superSpeedFactor || 0) * 0.16;
+        const fovAlvoFlash = calcularFov(lenteBaseMm) + ((camConfig as any).superSpeedFactor || 0) * 0.25;
         if (superVelAtiva || Math.abs(camera.fov - fovAlvoFlash) > 0.002) {
             camera.fov = BABYLON.Scalar.Lerp(camera.fov, fovAlvoFlash, Math.min(1, dt * 8));
         }
