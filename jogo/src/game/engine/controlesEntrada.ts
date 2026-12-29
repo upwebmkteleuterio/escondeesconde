@@ -12,6 +12,7 @@ export interface ContextoControles {
     lerAnalogico: (nx: number, ny: number, correndo: boolean) => { x: number; y: number; correndo: boolean };
     salto: any;
     alturaSegundoPuloPadrao: number;
+    podePular?: () => boolean;
 }
 
 export interface ControladorEntrada {
@@ -171,7 +172,10 @@ export function criarControlesEntrada(ctx: ContextoControles): ControladorEntrad
     };
     canvas.addEventListener('pointerdown', aoTocarCanvas);
 
-    const triggerJump = () => salto.jump();
+    const triggerJump = () => {
+        if (ctx.podePular && !ctx.podePular()) return;
+        salto.jump();
+    };
 
     function aplicarAlturaDoPulo() {
         if (!alturaPuloSlider) return;

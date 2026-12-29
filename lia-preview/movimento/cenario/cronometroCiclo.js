@@ -14,6 +14,7 @@ export function criarCronometroCiclo({
     duracaoSegundos = 7 * 60,
     inicioPartidaMs = null,
     papelJogador = null,
+    encerrarNoFimDaNoite = false,
     onTrocarPeriodo,
 } = {}) {
     const duracaoMs = duracaoSegundos * 1000;
@@ -24,6 +25,7 @@ export function criarCronometroCiclo({
         inicioPartidaMs: inicioPartidaMs ?? agoraMs(),
         ciclosCompletos: 0,
         pausado: false,
+        encerrarNoFimDaNoite: Boolean(encerrarNoFimDaNoite),
     };
 
     const ehCacador = papelJogador === 'cacador';
@@ -199,6 +201,18 @@ export function criarCronometroCiclo({
     function atualizar(_dt, permitirAviso = true) {
         if (estado.pausado) return;
         const decorridoMs = Math.max(0, agoraMs() - estado.inicioPartidaMs);
+
+        // Regra oficial: ao finalizar a Noite em partida, o tempo congela em NOITE 00:00 (não amanhece o Dia!)
+        if (estado.encerrarNoFimDaNoite && decorridoMs >= duracaoMs * 2) {
+            estado.periodo = 'noite';
+            estado.tempoRestante = 0;
+            estado.ciclosCompletos = 1;
+            estado.pausado = true;
+            ultimoSegundoRender = -1;
+            sincronizarUI();
+            return;
+        }
+
         const indicePeriodo = Math.floor(decorridoMs / duracaoMs);
         const novoPeriodo = indicePeriodo % 2 === 0 ? 'dia' : 'noite';
         const restoMs = duracaoMs - (decorridoMs % duracaoMs);

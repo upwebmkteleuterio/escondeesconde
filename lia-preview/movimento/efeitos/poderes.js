@@ -192,6 +192,7 @@ export function criarSistemaPoderes(scene, {
     malhasPredios = [],
     onColetarAgua,
     podeColetarAgua,
+    estaNoLimbo,
 }) {
     const criarSlotVazio = () => ({
         poderId: null,
@@ -1450,6 +1451,7 @@ export function criarSistemaPoderes(scene, {
     }
 
     function ativarPoder(slotIdx) {
+        if (estaNoLimbo?.()) return;
         // Regra anti-duplo-clique acidental: não ativa enquanto um poder ainda está descarregando!
         if (estado.ativo) return;
         const idx = typeof slotIdx === 'number'
@@ -1547,9 +1549,10 @@ export function criarSistemaPoderes(scene, {
     }
 
     let tempo = 0;
-    function atualizar(dt, playerPos) {
+    function atualizar(dt, playerPosRaw) {
         tempo += dt;
         const agora = agoraMs();
+        const playerPos = estaNoLimbo?.() ? null : playerPosRaw;
         if (playerPos) {
             ultimaPosicaoJogador = { x: playerPos.x, y: playerPos.y, z: playerPos.z };
         }

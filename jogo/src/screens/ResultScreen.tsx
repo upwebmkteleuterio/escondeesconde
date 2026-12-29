@@ -233,8 +233,10 @@ export default function ResultScreen() {
                                                     )}
                                                 </div>
                                                 <p className="text-[10px] font-medium text-slate-300 sm:text-xs">
-                                                    Visto {formatarTempoCompacto(item.secondsSpotted)} · {formatarTempoCompacto(item.survivalSeconds)}
-                                                    {item.capturesCount > 0 ? ` · ${item.capturesCount} cap.` : ''}
+                                                    {item.capturesCount === 0
+                                                        ? '0 capturas sofridas'
+                                                        : `${item.capturesCount} captura${item.capturesCount === 1 ? '' : 's'} sofrida${item.capturesCount === 1 ? '' : 's'}`}{' '}
+                                                    · Visto {formatarTempoCompacto(item.secondsSpotted)} · {formatarTempoCompacto(item.survivalSeconds)}
                                                 </p>
                                             </div>
                                         </div>
@@ -265,13 +267,13 @@ export default function ResultScreen() {
                                             {melhorCacadorSessao.displayName}
                                         </p>
                                         <p className="mt-1 text-[10px] font-medium text-slate-300 sm:text-xs">
-                                            {melhorCacadorSessao.capturesCount} Captura{melhorCacadorSessao.capturesCount === 1 ? '' : 's'} · Visão {formatarTempoCompacto(melhorCacadorSessao.hunterSpottingSeconds)}
+                                            {melhorCacadorSessao.capturesCount} captura{melhorCacadorSessao.capturesCount === 1 ? '' : 's'} feita{melhorCacadorSessao.capturesCount === 1 ? '' : 's'} · {melhorCacadorSessao.partidasComoCacador} {melhorCacadorSessao.partidasComoCacador === 1 ? 'rodada' : 'rodadas'} como caçador
                                         </p>
                                     </article>
                                 ) : (
                                     <article className="rounded-2xl border border-white/15 bg-[#0d162c]/80 px-4 py-4 text-center text-xs leading-relaxed text-slate-300">
                                         <p className="font-bold uppercase tracking-wider text-amber-200">
-                                            Comparativo de Caçadores
+                                            Ranking dos Caçadores
                                         </p>
                                         <p className="mt-1.5 text-[11px] text-slate-300">
                                             O destaque de Melhor Caçador é liberado a partir da 2ª rodada desta sequência.
@@ -307,7 +309,7 @@ export default function ResultScreen() {
                                                     )}
                                                 </div>
                                                 <p className="text-[10px] font-medium text-slate-300 sm:text-xs">
-                                                    {item.capturesCount} captura{item.capturesCount === 1 ? '' : 's'} · Visualização {formatarTempoCompacto(item.hunterSpottingSeconds)}
+                                                    {item.capturesCount} captura{item.capturesCount === 1 ? '' : 's'} feita{item.capturesCount === 1 ? '' : 's'} · {item.partidasComoCacador} {item.partidasComoCacador === 1 ? 'rodada' : 'rodadas'} · Visão {formatarTempoCompacto(item.hunterSpottingSeconds)}
                                                 </p>
                                             </div>
                                         </div>

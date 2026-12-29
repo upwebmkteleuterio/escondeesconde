@@ -23,6 +23,7 @@ const IDS_DOM_DINAMICOS_JOGO = [
     'hfXrayLens',
     'hfPowerCollectBanner',
     'hfWaterToast',
+    'hidefallCycleClock',
     'hfClockPill',
     'hfMatchHudRoot',
     'hfRoleEntryBanner',
@@ -527,6 +528,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     }
 
     let sistemaPoderes: any = null;
+    let motorPartida: any = null;
     const sistemaEstamina = criarSistemaEstamina({
         onAguaMudou: (gotas: number) => {
             sistemaPoderes?.definirAguaGotas(gotas);
@@ -549,6 +551,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       sistemaEstamina.estado.aguaGotas < 3 ||
                       sistemaEstamina.estado.recuperandoFolego ||
                       sistemaEstamina.estado.estamina < 95,
+                  estaNoLimbo: () => Boolean(motorPartida?.estaNoLimboLocal?.()),
               })
             : null;
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
@@ -560,6 +563,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             ? criarCronometroCiclo({
                   duracaoSegundos: 7 * 60,
                   papelJogador: papelParam,
+                  encerrarNoFimDaNoite: emPartida,
                   onTrocarPeriodo: (periodo: string) => {
                       clima.setModo(periodo);
                       painelCtrlRef?.atualizarUIClima();
@@ -575,7 +579,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     const fumacaCaptura = criarFumacaCaptura(scene);
     let indiceTorreRespawnBot = 0;
 
-    const motorPartida =
+    motorPartida =
         modoCena === 'cidade'
             ? criarMotorPartida({
                   papelJogador: papelParam,
@@ -606,8 +610,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                               if (m) m.isVisible = true;
                           }
                           sombras.registrar(malhasLia, true);
+                          // Regra oficial: luz DOURADA ('salve') no renascimento e teletransporte (azul/vermelha só no nascimento inicial!)
                           torreSpawn.ativar({
-                              tipo: 'fugitivo',
+                              tipo: 'salve',
                               posicao: pontoDest,
                               duracaoSegundos: 3.4,
                           });
@@ -616,7 +621,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                           const torreBot = torresBots[indiceTorreRespawnBot % torresBots.length];
                           indiceTorreRespawnBot++;
                           torreBot?.ativar({
-                              tipo: 'fugitivo',
+                              tipo: 'salve',
                               posicao: pontoDest,
                               duracaoSegundos: 3.4,
                           });
@@ -802,6 +807,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         lerAnalogico,
         salto,
         alturaSegundoPuloPadrao,
+        podePular: () => !motorPartida?.estaNoLimboLocal?.() && !sistemaEstamina.estado.bloqueiaMovimento,
     });
 
     // ============================================================================
@@ -839,6 +845,12 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     });
     painelCtrlRef = painelCtrl;
     const { bolhaSecundaria } = painelCtrl;
+
+    // Regra oficial: toda partida começa sempre de DIA (mesmo se o jogador saiu na Noite da partida anterior!)
+    if (emPartida) {
+        clima.setModo('dia');
+        painelCtrl.atualizarUIClima();
+    }
 
     // ============================================================================
     // 6. LOOP FÍSICO E MATEMÁTICA DE CÂMERA (EASE-OUT + SPRING-ARM + UE5 BLUR)
@@ -1089,8 +1101,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         fumacaCaptura.atualizar(dt);
         for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dt);
 
-        // Regra oficial: APENAS Fugitivos podem teletransportar na Torre do Salve (o Caçador passa direto!)
-        if (modoCena === 'cidade' && papelParam !== 'cacador' && torreSalve.estaAtiva()) {
+        // Regra oficial: APENAS Fugitivos VIVOS (fora do Limbo) podem teletransportar na Torre do Salve (o Caçador passa direto!)
+        if (modoCena === 'cidade' && !noLimboLocal && papelParam !== 'cacador' && torreSalve.estaAtiva()) {
             const dxT = playerRoot.position.x - torreSalve.root.position.x;
             const dzT = playerRoot.position.z - torreSalve.root.position.z;
             if (dxT * dxT + dzT * dzT < 2.25) {
@@ -1122,17 +1134,19 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         const tipoPisoJogador = floorHeight.surfaceType
             ? floorHeight.surfaceType(playerRoot.position.x, playerRoot.position.z)
             : 'concreto';
-        particulasSolo.atualizarPersonagem(
-            'player',
-            dt,
-            playerRoot.position,
-            playerState.velocityX,
-            playerState.velocityZ,
-            playerState.isGrounded,
-            playerState.isRunningMode,
-            salto.roll !== null,
-            tipoPisoJogador
-        );
+        if (!noLimboLocal) {
+            particulasSolo.atualizarPersonagem(
+                'player',
+                dt,
+                playerRoot.position,
+                playerState.velocityX,
+                playerState.velocityZ,
+                playerState.isGrounded,
+                playerState.isRunningMode,
+                salto.roll !== null,
+                tipoPisoJogador
+            );
+        }
         particulasSolo.atualizar(dt);
 
         if (sistemaPoderes) {

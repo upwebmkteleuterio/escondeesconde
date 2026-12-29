@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
+import { matchesService } from '@/services/matchesService';
 import { serversService } from '@/services/serversService';
 
 /**
@@ -24,13 +25,18 @@ export default function ServersScreen() {
         queryFn: () => serversService.getAll(),
     });
 
+    function entrarNaSalaLimpa(servidorId: string) {
+        matchesService.iniciarNovaSessao(servidorId);
+        navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true });
+    }
+
     const criarSalaMutation = useMutation({
         mutationFn: (nome: string) => serversService.create(nome, 'user-voce', 'Você'),
         onSuccess: nova => {
             queryClient.invalidateQueries({ queryKey: ['servers'] });
             setModalCriar(false);
             setNomeNovaSala('');
-            navigate(`/lobby?servidor=${encodeURIComponent(nova.id)}`, { replace: true });
+            entrarNaSalaLimpa(nova.id);
         },
     });
 
@@ -44,7 +50,7 @@ export default function ServersScreen() {
             setFeedback(`Nenhuma rede encontrada com o código "${limpo.toUpperCase()}".`);
             return;
         }
-        navigate(`/lobby?servidor=${encodeURIComponent(encontrada.id)}`, { replace: true });
+        entrarNaSalaLimpa(encontrada.id);
     }
 
     function aoCriarSala(e: React.FormEvent) {
@@ -160,11 +166,7 @@ export default function ServersScreen() {
 
                                     <button
                                         type="button"
-                                        onClick={() =>
-                                            navigate(`/lobby?servidor=${encodeURIComponent(srv.id)}`, {
-                                                replace: true,
-                                            })
-                                        }
+                                        onClick={() => entrarNaSalaLimpa(srv.id)}
                                         className="hf-pill-gold !w-auto !px-4 !py-1.5 !text-[11px] sm:!px-6 sm:!py-2 sm:!text-xs"
                                     >
                                         ENTRAR
