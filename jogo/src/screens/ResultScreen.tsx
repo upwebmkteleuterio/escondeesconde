@@ -126,10 +126,44 @@ export default function ResultScreen() {
                 aria-hidden="true"
             />
 
+            {/* Animação suave do brilho dourado diagonal passando sobre o card do 1º lugar */}
+            <style>{`
+                @keyframes hfGoldCardSweep {
+                    0% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+                    12% { opacity: 0.72; }
+                    52% { opacity: 0.72; }
+                    66% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+                    100% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+                }
+                .hf-highlight-card {
+                    position: relative;
+                    background: linear-gradient(180deg, rgba(16, 25, 48, 0.86) 0%, rgba(11, 18, 36, 0.90) 100%);
+                    border: 1px solid rgba(251, 211, 122, 0.42);
+                    box-shadow:
+                        0 10px 28px rgba(0, 0, 0, 0.48),
+                        inset 1px 0 12px rgba(251, 191, 36, 0.16),
+                        inset -1px 0 12px rgba(251, 191, 36, 0.16),
+                        inset 0 1px 0 rgba(255, 240, 185, 0.42),
+                        inset 0 -1px 0 rgba(251, 191, 36, 0.28);
+                }
+                .hf-highlight-card::before,
+                .hf-highlight-card::after {
+                    content: '';
+                    position: absolute;
+                    left: 16%;
+                    right: 16%;
+                    height: 1px;
+                    pointer-events: none;
+                    background: linear-gradient(90deg, transparent 0%, rgba(254, 240, 178, 0.85) 50%, transparent 100%);
+                }
+                .hf-highlight-card::before { top: -1px; }
+                .hf-highlight-card::after { bottom: -1px; opacity: 0.65; }
+            `}</style>
+
             {/* Container 100% sem rolagem no celular horizontal (390px de altura) */}
             <div className="relative z-10 mx-auto flex h-full w-full max-w-5xl flex-col justify-between px-4 py-2.5 sm:px-8 sm:py-4">
                 {/* Cabeçalho fino em 1 única linha (sem setinha ao lado de Rodada!) */}
-                <header className="flex shrink-0 flex-nowrap items-center justify-between gap-3 border-b border-amber-300/20 pb-2">
+                <header className="flex shrink-0 flex-nowrap items-center justify-between gap-3 border-b border-amber-300/25 pb-2">
                     <div className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
                         <h1 className="text-sm font-black uppercase tracking-[0.12em] text-sky-300 md:text-lg">
                             {etapa === 'fugitivos' ? 'RESULTADO DOS FUGITIVOS' : 'RESULTADO DOS CAÇADORES'}
@@ -138,7 +172,7 @@ export default function ResultScreen() {
                             · RODADA {totalPartidasSessao}
                         </span>
                     </div>
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-300/45 bg-amber-400/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-200 md:text-xs">
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-300/55 bg-amber-400/12 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.18)] md:text-xs">
                         {textoMotivoFim(partidaAtual.endReason)}
                     </span>
                 </header>
@@ -147,111 +181,145 @@ export default function ResultScreen() {
                 <section className="grid min-h-0 flex-1 grid-cols-[35%_1fr] items-center gap-3 py-2 md:gap-5">
                     {etapa === 'fugitivos' ? (
                         <>
-                            {/* Coluna Esquerda: 2 Destaques empilhados compactos */}
-                            <div className="flex flex-col gap-2">
+                            {/* Coluna Esquerda: 2 Destaques com moldura dourada luminosa e ícones reais WebP */}
+                            <div className="flex flex-col gap-2.5">
                                 {temDestaqueFugitivo && melhorFugitivoPartida ? (
                                     <>
-                                        <article className="rounded-2xl border border-amber-300/35 bg-[#0d162c]/82 px-3 py-2.5 text-center shadow-[0_8px_24px_rgba(0,0,0,0.42)] md:px-4 md:py-3.5">
-                                            <p className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-amber-200/90 md:text-[10px]">
+                                        <article className="hf-highlight-card rounded-2xl px-3 py-2.5 text-center md:px-4 md:py-3.5">
+                                            <p className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#fde68a] md:text-[10px]">
                                                 MELHOR FUGITIVO DA PARTIDA
                                             </p>
-                                            <div className="mt-1 flex items-center justify-center gap-1.5">
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-amber-300">
-                                                    <path d="M12 2L15 5H19V9L22 12L19 15V19H15L12 22L9 19H5V15L2 12L5 9V5H9L12 2Z" stroke="currentColor" strokeWidth="1.8" fill="rgba(251,191,36,0.18)" />
-                                                    <path d="M12 8L13.3 10.6L16 11L14 12.9L14.5 15.6L12 14.3L9.5 15.6L10 12.9L8 11L10.7 10.6L12 8Z" fill="currentColor" />
-                                                </svg>
+                                            <div className="mt-1.5 flex items-center justify-center gap-2">
+                                                <img
+                                                    src="/app/img/icones/escudo-partida.webp"
+                                                    alt=""
+                                                    aria-hidden="true"
+                                                    className="h-6 w-6 shrink-0 object-contain drop-shadow-[0_0_8px_rgba(251,191,36,0.5)] md:h-7 md:w-7"
+                                                />
                                                 <span className="truncate text-sm font-black tracking-wide text-white md:text-lg">
                                                     {melhorFugitivoPartida.displayName}
                                                 </span>
                                             </div>
-                                            <p className="mt-0.5 text-[10px] font-medium text-slate-300">
+                                            <p className="mt-1 text-[10px] font-medium text-slate-300">
                                                 {melhorFugitivoPartida.capturesCount} Captura{melhorFugitivoPartida.capturesCount === 1 ? '' : 's'} · Visto {formatarTempoCompacto(melhorFugitivoPartida.secondsSpotted)}
                                             </p>
                                         </article>
 
                                         {melhorFugitivoSessao && (
-                                            <article className="rounded-2xl border border-sky-300/30 bg-[#0d162c]/82 px-3 py-2.5 text-center shadow-[0_8px_24px_rgba(0,0,0,0.42)] md:px-4 md:py-3.5">
-                                                <p className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-amber-200/90 md:text-[10px]">
+                                            <article className="hf-highlight-card rounded-2xl px-3 py-2.5 text-center md:px-4 md:py-3.5">
+                                                <p className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#fde68a] md:text-[10px]">
                                                     MELHOR FUGITIVO DA SESSÃO
                                                 </p>
-                                                <div className="mt-1 flex items-center justify-center gap-1.5">
-                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-amber-300">
-                                                        <path d="M6 4H18V9C18 12.3 15.3 15 12 15C8.7 15 6 12.3 6 9V4Z" stroke="currentColor" strokeWidth="1.8" fill="rgba(251,191,36,0.18)" />
-                                                        <path d="M9 20H15M12 15V20" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                                                    </svg>
+                                                <div className="mt-1.5 flex items-center justify-center gap-2">
+                                                    <img
+                                                        src="/app/img/icones/trofeu-sessao.webp"
+                                                        alt=""
+                                                        aria-hidden="true"
+                                                        className="h-6 w-6 shrink-0 object-contain drop-shadow-[0_0_8px_rgba(251,191,36,0.5)] md:h-7 md:w-7"
+                                                    />
                                                     <span className="truncate text-sm font-black tracking-wide text-white md:text-lg">
                                                         {melhorFugitivoSessao.displayName}
                                                     </span>
                                                 </div>
-                                                <p className="mt-0.5 text-[10px] font-medium text-slate-300">
+                                                <p className="mt-1 text-[10px] font-medium text-slate-300">
                                                     {melhorFugitivoSessao.capturesCount} Captura{melhorFugitivoSessao.capturesCount === 1 ? '' : 's'} · {totalPartidasSessao} {totalPartidasSessao === 1 ? 'rodada' : 'rodadas'}
                                                 </p>
                                             </article>
                                         )}
                                     </>
                                 ) : (
-                                    <article className="rounded-2xl border border-white/15 bg-[#0d162c]/75 p-3 text-center text-xs text-slate-300">
+                                    <article className="hf-highlight-card rounded-2xl p-3 text-center text-xs text-slate-300">
                                         Destaque de Melhor Fugitivo exibido com 2 ou mais fugitivos na partida.
                                     </article>
                                 )}
                             </div>
 
-                            {/* Coluna Direita: Lista ranqueada compacta (3 linhas sem sobreposição em 390px!) */}
-                            <div className="flex flex-col gap-1.5 md:gap-2">
-                                {rankingFugitivos.map(item => (
-                                    <div
-                                        key={item.userId}
-                                        className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2 shadow-[0_6px_18px_rgba(0,0,0,0.35)] md:px-4 md:py-2.5 ${
-                                            item.posicao === 1
-                                                ? 'border-amber-300/45 bg-gradient-to-r from-amber-400/18 via-[#101a34]/85 to-[#0d162c]/85'
-                                                : item.isLocal
-                                                  ? 'border-sky-300/45 bg-gradient-to-r from-sky-400/16 via-[#101a34]/85 to-[#0d162c]/85'
-                                                  : 'border-white/15 bg-[#0d162c]/80'
-                                        }`}
-                                    >
-                                        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                            {/* Coluna Direita: Pódio Ouro (1º), Prata (2º) e Bronze (3º) com brilho diagonal no 1º */}
+                            <div className="flex flex-col gap-2 md:gap-2.5">
+                                {rankingFugitivos.map(item => {
+                                    const estiloCard =
+                                        item.posicao === 1
+                                            ? 'border-[#f5c451]/75 bg-gradient-to-r from-[#5a4114]/78 via-[#17213b]/86 to-[#0e172e]/88 shadow-[0_8px_26px_rgba(0,0,0,0.45),0_0_20px_rgba(245,196,81,0.16)]'
+                                            : item.posicao === 2
+                                              ? 'border-[#cbd5e1]/65 bg-gradient-to-r from-[#364459]/74 via-[#162138]/85 to-[#0e172e]/88 shadow-[0_6px_20px_rgba(0,0,0,0.4),0_0_14px_rgba(203,213,225,0.12)]'
+                                              : item.posicao === 3
+                                                ? 'border-[#b87333]/65 bg-gradient-to-r from-[#452817]/74 via-[#172036]/85 to-[#0e172e]/88 shadow-[0_6px_18px_rgba(0,0,0,0.38)]'
+                                                : 'border-white/15 bg-[#0d162c]/80 shadow-[0_6px_18px_rgba(0,0,0,0.35)]';
+
+                                    const barraEsquerda =
+                                        item.posicao === 1
+                                            ? 'from-[#fff2b2] via-[#f2bd46] to-[#a86d16]'
+                                            : item.posicao === 2
+                                              ? 'from-[#ffffff] via-[#cbd5e1] to-[#64748b]'
+                                              : item.posicao === 3
+                                                ? 'from-[#eab88a] via-[#b87333] to-[#6b3a17]'
+                                                : 'from-sky-300/60 to-sky-600/30';
+
+                                    const numeroMetalico =
+                                        item.posicao === 1
+                                            ? 'bg-gradient-to-b from-[#fff7c8] via-[#f6c54c] to-[#b87914] bg-clip-text text-transparent drop-shadow-[0_2px_8px_rgba(246,197,76,0.45)]'
+                                            : item.posicao === 2
+                                              ? 'bg-gradient-to-b from-[#ffffff] via-[#dbe4f0] to-[#7c8ea6] bg-clip-text text-transparent drop-shadow-[0_2px_6px_rgba(226,232,240,0.35)]'
+                                              : item.posicao === 3
+                                                ? 'bg-gradient-to-b from-[#f5cca3] via-[#c78048] to-[#7a441e] bg-clip-text text-transparent drop-shadow-[0_2px_6px_rgba(199,128,72,0.35)]'
+                                                : 'text-slate-300';
+
+                                    return (
+                                        <div
+                                            key={item.userId}
+                                            className={`relative overflow-hidden flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2 md:px-4 md:py-2.5 ${estiloCard}`}
+                                        >
+                                            {/* Filete metálico luminoso na borda esquerda */}
                                             <span
-                                                className={`w-7 shrink-0 text-center font-mono text-lg font-black sm:w-9 sm:text-2xl ${
-                                                    item.posicao === 1
-                                                        ? 'text-amber-300'
-                                                        : item.posicao === 2
-                                                          ? 'text-slate-200'
-                                                          : 'text-amber-500/90'
+                                                aria-hidden="true"
+                                                className={`pointer-events-none absolute inset-y-0 left-0 w-[4px] bg-gradient-to-b ${barraEsquerda}`}
+                                            />
+
+                                            {/* Brilho dourado diagonal lento passando continuamente no 1º lugar */}
+                                            {item.posicao === 1 && (
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="pointer-events-none absolute inset-y-0 left-0 w-[38%] bg-gradient-to-r from-transparent via-[#fde68a]/28 to-transparent"
+                                                    style={{ animation: 'hfGoldCardSweep 4.8s ease-in-out infinite' }}
+                                                />
+                                            )}
+
+                                            <div className="relative z-10 flex min-w-0 items-center gap-3 pl-1 sm:gap-4">
+                                                <span className={`w-8 shrink-0 text-center font-mono text-xl font-black sm:w-10 sm:text-2xl ${numeroMetalico}`}>
+                                                    {item.posicao}º
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="truncate text-sm font-black tracking-wide text-white sm:text-base">
+                                                            {item.displayName}
+                                                        </span>
+                                                        {item.empate && (
+                                                            <span className="rounded-full border border-sky-300/45 bg-sky-400/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sky-200">
+                                                                EMPATE
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-[10px] font-medium text-slate-300 sm:text-xs">
+                                                        {item.capturesCount === 0
+                                                            ? '0 capturas sofridas'
+                                                            : `${item.capturesCount} captura${item.capturesCount === 1 ? '' : 's'} sofrida${item.capturesCount === 1 ? '' : 's'}`}{' '}
+                                                        · Visto {formatarTempoCompacto(item.secondsSpotted)} · {formatarTempoCompacto(item.survivalSeconds)}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <span
+                                                className={`relative z-10 shrink-0 rounded-full border px-3.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] sm:px-4 sm:py-1.5 sm:text-xs ${
+                                                    item.sobreviveu
+                                                        ? 'border-[#fef08a]/90 bg-gradient-to-b from-[#ffe58f] via-[#f2be49] to-[#c9871d] text-[#1a1205] shadow-[0_0_18px_rgba(251,191,36,0.45),inset_0_1px_0_rgba(255,255,255,0.55)]'
+                                                        : 'border-[#dc2626]/90 bg-gradient-to-b from-[#7f1d1d]/85 to-[#450a0a]/90 text-[#fecaca] shadow-[0_0_14px_rgba(220,38,38,0.28)]'
                                                 }`}
                                             >
-                                                {item.posicao}º
+                                                {item.sobreviveu ? 'INVICTO' : 'CAPTURADO'}
                                             </span>
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="truncate text-sm font-black tracking-wide text-white sm:text-base">
-                                                        {item.displayName}
-                                                    </span>
-                                                    {item.empate && (
-                                                        <span className="rounded-full border border-sky-300/45 bg-sky-400/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sky-200">
-                                                            EMPATE
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <p className="text-[10px] font-medium text-slate-300 sm:text-xs">
-                                                    {item.capturesCount === 0
-                                                        ? '0 capturas sofridas'
-                                                        : `${item.capturesCount} captura${item.capturesCount === 1 ? '' : 's'} sofrida${item.capturesCount === 1 ? '' : 's'}`}{' '}
-                                                    · Visto {formatarTempoCompacto(item.secondsSpotted)} · {formatarTempoCompacto(item.survivalSeconds)}
-                                                </p>
-                                            </div>
                                         </div>
-
-                                        <span
-                                            className={`shrink-0 rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] sm:px-4 sm:py-1.5 sm:text-xs ${
-                                                item.sobreviveu
-                                                    ? 'border-amber-300/75 bg-gradient-to-b from-amber-300/30 to-amber-500/20 text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.22)]'
-                                                    : 'border-rose-400/70 bg-rose-500/20 text-rose-200'
-                                            }`}
-                                        >
-                                            {item.sobreviveu ? 'INVICTO' : 'CAPTURADO'}
-                                        </span>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </>
                     ) : (

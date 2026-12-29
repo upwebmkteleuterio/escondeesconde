@@ -1182,7 +1182,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             }
         }
 
-        sombras.atualizar(playerRoot.position);
+        sombras.atualizar(playerRoot.position, ehNoite);
         if (atualizarEscuridaoLia) {
             const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
             const badgeEscuro = document.getElementById('alleyDarknessBadge');
