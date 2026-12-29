@@ -7,9 +7,9 @@ import {
     useState,
     type ReactNode,
 } from 'react';
-import { useNavigate, type NavigateOptions, type To } from 'react-router-dom';
+import { useLocation, useNavigate, type NavigateOptions, type To } from 'react-router-dom';
 
-type FaseTransicao = 'ocioso' | 'escurecendo' | 'clareando';
+type FaseTransicao = 'ocioso' | 'escurecendo' | 'aguardando_rota' | 'clareando';
 
 interface TransicaoContextValue {
     navegar: (to: To, options?: NavigateOptions) => void;
@@ -22,13 +22,18 @@ const TransicaoTelaContext = createContext<TransicaoContextValue | null>(null);
  * Curva cinematográfica de transição entre telas do HIDEFALL:
  * - Ao clicar, escurece imediatamente com curva fast-out / slow-finish
  *   (vai rápido de 100% para ~40% de visibilidade e pousa suavemente no preto total);
- * - Troca a rota no pico do preto e revela a nova tela com abertura suave.
+ * - Troca a rota no pico do preto e AGUARDA a nova rota realmente montar e pintar
+ *   (useLocation + 2 frames) antes de abrir a cortina — nunca volta um flash da tela anterior!
  */
 export function TransicaoTelaProvider({ children }: { children: ReactNode }) {
     const navigate = useNavigate();
+    const location = useLocation();
     const [fase, setFase] = useState<FaseTransicao>('ocioso');
     const bloqueadoRef = useRef(false);
+    const chaveRotaAnteriorRef = useRef('');
     const timersRef = useRef<number[]>([]);
+
+    const chaveRotaAtual = `${location.pathname}${location.search}`;
 
     const limparTimers = useCallback(() => {
         for (const id of timersRef.current) window.clearTimeout(id);
@@ -37,31 +42,50 @@ export function TransicaoTelaProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => limparTimers, [limparTimers]);
 
+    const abrirCortina = useCallback(() => {
+        limparTimers();
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                setFase('clareando');
+                const tFim = window.setTimeout(() => {
+                    setFase('ocioso');
+                    bloqueadoRef.current = false;
+                }, 380);
+                timersRef.current.push(tFim);
+            });
+        });
+    }, [limparTimers]);
+
+    // Assim que a nova rota realmente montou, abre a cortina suavemente
+    useEffect(() => {
+        if (fase === 'aguardando_rota' && chaveRotaAtual !== chaveRotaAnteriorRef.current) {
+            abrirCortina();
+        }
+    }, [fase, chaveRotaAtual, abrirCortina]);
+
     const navegar = useCallback(
         (to: To, options?: NavigateOptions) => {
             if (bloqueadoRef.current) return;
             bloqueadoRef.current = true;
+            chaveRotaAnteriorRef.current = chaveRotaAtual;
             limparTimers();
             setFase('escurecendo');
 
             const tTroca = window.setTimeout(() => {
+                setFase('aguardando_rota');
                 navigate(to, options);
-                const tAbrir = window.setTimeout(() => {
-                    setFase('clareando');
-                    const tFim = window.setTimeout(() => {
-                        setFase('ocioso');
-                        bloqueadoRef.current = false;
-                    }, 380);
-                    timersRef.current.push(tFim);
-                }, 60);
-                timersRef.current.push(tAbrir);
+                // Fallback de segurança caso o destino seja a própria rota atual
+                const tSeguranca = window.setTimeout(() => {
+                    abrirCortina();
+                }, 900);
+                timersRef.current.push(tSeguranca);
             }, 310);
             timersRef.current.push(tTroca);
         },
-        [navigate, limparTimers]
+        [navigate, chaveRotaAtual, limparTimers, abrirCortina]
     );
 
-    const visivel = fase === 'escurecendo';
+    const cortinaFechada = fase === 'escurecendo' || fase === 'aguardando_rota';
     const estiloTransicao =
         fase === 'escurecendo'
             ? 'opacity 310ms cubic-bezier(0.16, 1, 0.3, 1)'
@@ -78,7 +102,7 @@ export function TransicaoTelaProvider({ children }: { children: ReactNode }) {
                     fase === 'ocioso' ? 'pointer-events-none' : 'pointer-events-auto'
                 }`}
                 style={{
-                    opacity: visivel ? 1 : 0,
+                    opacity: cortinaFechada ? 1 : 0,
                     transition: estiloTransicao,
                     willChange: 'opacity',
                 }}

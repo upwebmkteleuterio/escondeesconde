@@ -8,6 +8,7 @@ import { TransicaoTelaProvider } from '@/components/TransicaoTela';
 import HomeScreen from '@/screens/HomeScreen';
 import ServersScreen from '@/screens/ServersScreen';
 import LobbyScreen from '@/screens/LobbyScreen';
+import Playground from '@/screens/Playground';
 import ResultScreen from '@/screens/ResultScreen';
 import { inicializarPwa } from '@/hooks/usePwaInstall';
 import { useUiStore } from '@/store/useUiStore';
@@ -90,7 +91,6 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { erro: boolea
 }
 
 const Personagem = lazySeguro(() => import('@/screens/Personagem'));
-const Playground = lazySeguro(() => import('@/screens/Playground'));
 const RulesBlueprintScreen = lazySeguro(() => import('@/screens/RulesBlueprintScreen'));
 
 const queryClient = new QueryClient({
