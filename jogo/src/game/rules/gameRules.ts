@@ -62,7 +62,7 @@ export const GAME_RULES = {
         protecaoRespawnSegundos: 3,
         regraRenascimento: 'Ao ser capturado, solta fumaça no local, entra em 10s de Limbo com câmera espectador elevada ("CAPTURADO · RENASCENDO EM Xs") e renasce como Fugitivo na ponta mais distante do Caçador com Torre ciana + 3s de proteção, SEM água (0/3) e SEM poderes (0/3).',
         regraPartidaContinua: 'A partida NÃO encerra por capturas: roda os 14 minutos completos (1 Dia + 1 Noite) somando todas as capturas para o Ranking.',
-        feedbackVisualVisto: 'Brilho/vinheta vermelha pulsando nas bordas da tela enquanto perde vida. Apenas o Caçador exibe o marcador luminoso vermelho-âmbar flutuando acima da cabeça.',
+        feedbackVisualVisto: 'Brilho/vinheta vermelha pulsando nas bordas da tela enquanto perde vida. Apenas na câmera dos Fugitivos aparece o marcador luminoso vermelho-âmbar acima da cabeça do Caçador (o próprio Caçador não vê marcador sobre si).',
         feedbackVisualRegenerando: 'Brilho suave verde/dourado quando completa 3s protegido e a vida volta a subir.',
     },
 
