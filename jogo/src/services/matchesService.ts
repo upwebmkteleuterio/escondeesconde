@@ -285,4 +285,54 @@ export const matchesService = {
         const alvo = sessionId || this.obterSessaoAtualId(serverId);
         return lerPartidas().filter(p => p.serverId === serverId && p.sessionId === alvo);
     },
+
+    /**
+     * Pré-preparado para Supabase (`match_events` INSERT + `match_results` UPSERT):
+     * grava imediatamente cada captura ocorrida durante a partida para nunca perder o placar.
+     */
+    registrarEventoCaptura(evento: {
+        matchId: string;
+        serverId: string;
+        hunterId: string;
+        hunterName: string;
+        fugitiveId: string;
+        fugitiveName: string;
+        porToque: boolean;
+        hunterCapturesTotal: number;
+        fugitiveDeathsTotal: number;
+        fugitiveSecondsSpotted: number;
+        recordedAt: string;
+    }): void {
+        try {
+            const chave = 'hidefall.match_events.v1';
+            const atual = JSON.parse(localStorage.getItem(chave) || '[]');
+            const lista = Array.isArray(atual) ? atual : [];
+            lista.push(evento);
+            localStorage.setItem(chave, JSON.stringify(lista.slice(-120)));
+        } catch {
+            // ignora quota
+        }
+    },
+
+    /**
+     * Pré-preparado para Supabase (`match_results` UPSERT a cada 60s):
+     * salva periodicamente o total acumulado de segundos vistos, sobrevivência e capturas.
+     */
+    salvarCheckpointPartida(checkpoint: {
+        matchId: string;
+        serverId: string;
+        minute: number;
+        updatedAt: string;
+        results: ResultadoJogadorPartida[];
+    }): void {
+        try {
+            const chave = 'hidefall.match_checkpoints.v1';
+            const mapa = JSON.parse(localStorage.getItem(chave) || '{}');
+            const obj = mapa && typeof mapa === 'object' ? mapa : {};
+            obj[checkpoint.matchId] = checkpoint;
+            localStorage.setItem(chave, JSON.stringify(obj));
+        } catch {
+            // ignora quota
+        }
+    },
 };

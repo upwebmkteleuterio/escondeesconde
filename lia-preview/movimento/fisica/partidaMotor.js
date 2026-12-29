@@ -310,7 +310,7 @@ export function criarMotorPartida({
         </div>
         <div id="hfMatchToast" aria-live="polite"></div>
         <div id="hfMatchCounterPill" aria-label="Placar pessoal de capturas">${
-            papelJogador === 'cacador' ? 'CAPTURAS: 0' : 'CAPTURADO: 0'
+            papelJogador === 'cacador' ? 'CAPTURAS: 0' : 'CAPTURADO: 0 · VISTO: 0s'
         }</div>
     `;
     document.body.appendChild(hudRoot);
@@ -408,6 +408,9 @@ export function criarMotorPartida({
         }, 3800);
     }
 
+    const matchIdPartida = `match-${iniciadaEmMs}`;
+    let ultimoMinutoCheckpoint = 0;
+
     function aplicarCaptura(fug, cacador, porToque) {
         fug.vida = 0;
         fug.capturado = true;
@@ -419,13 +422,34 @@ export function criarMotorPartida({
         if (!fug.ehLocal) {
             pushEventoTerceiro(fug.nome, 'FOI CAPTURADO', 'captura');
         }
+        // Persistência imediata por evento crítico (pronto para Supabase `match_events` + `match_results`)
+        try {
+            window.parent?.postMessage({
+                tipo: 'hidefall:evento_captura',
+                evento: {
+                    matchId: matchIdPartida,
+                    serverId: servidorId,
+                    hunterId: cacador?.id || 'cacador',
+                    hunterName: cacador?.nome || 'CAÇADOR',
+                    fugitiveId: fug.id,
+                    fugitiveName: fug.nome,
+                    porToque: Boolean(porToque),
+                    hunterCapturesTotal: cacador?.capturasFeitas ?? 1,
+                    fugitiveDeathsTotal: fug.capturasSofridas,
+                    fugitiveSecondsSpotted: Number(fug.secondsSpotted.toFixed(1)),
+                    recordedAt: new Date().toISOString(),
+                },
+            }, '*');
+        } catch {
+            // Modo standalone fora de iframe
+        }
         onJogadorCapturado?.(fug, cacador, porToque);
     }
 
     function montarPayloadResultado(endReason) {
         const lista = Array.from(participantes.values());
         return {
-            matchId: `match-${Date.now()}`,
+            matchId: matchIdPartida,
             serverId: servidorId,
             startedAt: new Date(iniciadaEmMs).toISOString(),
             endedAt: new Date().toISOString(),
@@ -443,6 +467,33 @@ export function criarMotorPartida({
                 isLocal: p.ehLocal,
             })),
         };
+    }
+
+    function emitirCheckpointMinuto(minutoAtual) {
+        const lista = Array.from(participantes.values());
+        try {
+            window.parent?.postMessage({
+                tipo: 'hidefall:checkpoint_partida',
+                checkpoint: {
+                    matchId: matchIdPartida,
+                    serverId: servidorId,
+                    minute: minutoAtual,
+                    updatedAt: new Date().toISOString(),
+                    results: lista.map(p => ({
+                        userId: p.id,
+                        displayName: p.nome,
+                        role: p.papel,
+                        capturesCount: p.papel === 'cacador' ? p.capturasFeitas : p.capturasSofridas,
+                        secondsSpotted: Number(p.secondsSpotted.toFixed(1)),
+                        survivalSeconds: Number(p.survivalSeconds.toFixed(1)),
+                        hunterSpottingSeconds: Number(p.hunterSpottingSeconds.toFixed(1)),
+                        completionStatus: p.completionStatus,
+                    })),
+                },
+            }, '*');
+        } catch {
+            // Modo standalone fora de iframe
+        }
     }
 
     function encerrar(endReason = 'host_ended') {
@@ -465,6 +516,13 @@ export function criarMotorPartida({
     function atualizar(dt) {
         if (encerrada || dt <= 0) return;
         tempoDecorrido += dt;
+
+        // Checkpoint periódico automático a cada 60 segundos (pré-preparado para Supabase `match_results` upsert)
+        const minutoAtual = Math.floor(tempoDecorrido / 60);
+        if (minutoAtual > ultimoMinutoCheckpoint) {
+            ultimoMinutoCheckpoint = minutoAtual;
+            emitirCheckpointMinuto(minutoAtual);
+        }
 
         const todos = Array.from(participantes.values());
         const cacador = todos.find(p => p.papel === 'cacador');
@@ -576,7 +634,7 @@ export function criarMotorPartida({
         const textoCounter =
             papelJogador === 'cacador'
                 ? `CAPTURAS: ${cacador.capturasFeitas}`
-                : `CAPTURADO: ${local?.vezesCapturado ?? 0}`;
+                : `CAPTURADO: ${local?.capturasSofridas ?? 0} · VISTO: ${Math.floor(local?.secondsSpotted ?? 0)}s`;
         if (textoCounter !== ultimoTextoCounter) {
             ultimoTextoCounter = textoCounter;
             counterEl.textContent = textoCounter;

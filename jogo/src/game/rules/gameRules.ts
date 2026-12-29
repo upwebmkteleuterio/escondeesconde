@@ -338,8 +338,8 @@ export const GAME_RULES = {
     },
 
     supabaseBlueprint: {
-        camadaTempoReal: 'Supabase Realtime (Presence + Broadcast) no canal privado servidor:<id>. Não grava posição no Postgres.',
-        camadaPersistencia: 'Camada /services desacoplada (hoje localStorage, na produção troca cirúrgica para @supabase/supabase-js).',
+        camadaTempoReal: 'Supabase Realtime (Presence + Broadcast) no canal privado servidor:<id> com Host Migration automática (se o anfitrião cair, o 2º jogador online assume como Juiz). Não grava posição por frame no Postgres.',
+        camadaPersistencia: 'Persistência Híbrida já pré-preparada em /services (matchesService.ts): 1) Gravação IMEDIATA a cada captura (`match_events` INSERT + `match_results` UPSERT); 2) Checkpoint periódico automático a cada 60s (e virada Dia→Noite) gravando os totais acumulados (`seconds_spotted`, `survival_seconds`, `hunter_spotting_seconds`); 3) Futuro Modo Offline no PWA comparando `updated_at` do cache local com o banco ao reconectar.',
         tabelas: [
             {
                 nome: 'profiles',
@@ -380,9 +380,9 @@ export const GAME_RULES = {
             {
                 nome: 'matches',
                 proposito: 'Registro histórico de cada partida jogada em um servidor (dia, horário e quem foi Caçador).',
-                rls: 'Membros aprovados do server_id leem; Host/Juiz registra ao finalizar partida.',
+                rls: 'Membros aprovados do server_id leem; Host/Juiz (ou Host migrado) registra ao iniciar/finalizar partida.',
                 colunas: [
-                    { nome: 'id', tipo: 'uuid (PK)', descricao: 'Identificador da partida' },
+                    { nome: 'id', tipo: 'uuid (PK)', descricao: 'Identificador da partida (fixado no início para vincular eventos e checkpoints)' },
                     { nome: 'server_id', tipo: 'uuid (FK)', descricao: 'Servidor onde ocorreu a partida' },
                     { nome: 'session_id', tipo: 'uuid (INDEX)', descricao: 'Identificador explícito da Sequência de Rodadas (mantido em Nova Rodada; trocado em Nova Sequência sem apagar histórico)' },
                     { nome: 'map_id', tipo: 'text', descricao: 'Fase jogada (ex.: cidade)' },
@@ -395,8 +395,23 @@ export const GAME_RULES = {
                 ],
             },
             {
+                nome: 'match_events',
+                proposito: 'Log em tempo real de eventos críticos (cada captura) gravado no instante em que acontece, evitando perda de placar se o Host cair.',
+                rls: 'Membros aprovados do server_id leem; Host/Juiz atual insere a cada captura confirmada.',
+                colunas: [
+                    { nome: 'id', tipo: 'uuid (PK)', descricao: 'Identificador do evento' },
+                    { nome: 'match_id', tipo: 'uuid (FK)', descricao: 'Partida em andamento' },
+                    { nome: 'server_id', tipo: 'uuid (FK)', descricao: 'Servidor da partida' },
+                    { nome: 'event_type', tipo: "text ('capture')", descricao: 'Tipo do evento crítico' },
+                    { nome: 'hunter_id', tipo: 'uuid (FK)', descricao: 'Quem realizou a captura' },
+                    { nome: 'fugitive_id', tipo: 'uuid (FK)', descricao: 'Quem foi capturado' },
+                    { nome: 'by_touch', tipo: 'boolean', descricao: 'True se captura por toque direto; false se por visão' },
+                    { nome: 'recorded_at', tipo: 'timestamptz', descricao: 'Timestamp oficial do evento' },
+                ],
+            },
+            {
                 nome: 'match_results',
-                proposito: 'Estatísticas individuais de cada jogador em cada partida (base do Ranking da sessão).',
+                proposito: 'Estatísticas individuais de cada jogador em cada partida — atualizadas por UPSERT a cada captura, a cada checkpoint de 60s e no encerramento (base do Ranking e futura reconciliação offline via updated_at).',
                 rls: 'Membros aprovados do server_id leem para montar o Ranking da sessão.',
                 colunas: [
                     { nome: 'id', tipo: 'uuid (PK)', descricao: 'Identificador do resultado' },
@@ -407,12 +422,13 @@ export const GAME_RULES = {
                     { nome: 'captures_count', tipo: 'int', descricao: 'Quantos jogadores capturou como Caçador' },
                     { nome: 'deaths_count', tipo: 'int', descricao: 'Quantas vezes foi capturado' },
                     { nome: 'survived_undefeated', tipo: 'boolean', descricao: 'True se saiu Invicto (0 Capturas)' },
-                    { nome: 'seconds_spotted', tipo: 'numeric', descricao: 'Total de segundos no campo de visão do Caçador' },
+                    { nome: 'seconds_spotted', tipo: 'numeric', descricao: 'Total de segundos no campo de visão do Caçador (salvo nos checkpoints de 60s)' },
                     { nome: 'hunter_spotting_seconds', tipo: 'numeric', descricao: 'Tempo que o Caçador manteve fugitivos sob visualização (desempate de Caçadores)' },
                     { nome: 'survival_seconds', tipo: 'numeric', descricao: 'Tempo de sobrevivência do Fugitivo na partida (desempate se todos forem capturados)' },
                     { nome: 'completion_status', tipo: "text ('completed'|'disconnected')", descricao: 'Impede jogador desconectado de receber Invicto' },
                     { nome: 'powers_used_count', tipo: 'int', descricao: 'Quantidade de usos de poderes na partida' },
-                    { nome: 'created_at', tipo: 'timestamptz', descricao: 'Data e hora do registro' },
+                    { nome: 'updated_at', tipo: 'timestamptz', descricao: 'Horário do último checkpoint/evento (base para futura reconciliação de cache offline do PWA)' },
+                    { nome: 'created_at', tipo: 'timestamptz', descricao: 'Data e hora do registro inicial' },
                 ],
             },
         ] as TabelaBlueprint[],

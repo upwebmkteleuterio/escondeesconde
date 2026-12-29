@@ -111,6 +111,10 @@ export default function Playground({ modo = 'playground' }: PlaygroundProps) {
                 }
             } else if (msg.tipo === 'hidefall:contexto_perdido') {
                 setReconstruirId(id => id + 1);
+            } else if (msg.tipo === 'hidefall:evento_captura' && msg.evento) {
+                matchesService.registrarEventoCaptura(msg.evento);
+            } else if (msg.tipo === 'hidefall:checkpoint_partida' && msg.checkpoint) {
+                matchesService.salvarCheckpointPartida(msg.checkpoint);
             } else if (msg.tipo === 'hidefall:fim_partida' && msg.resultado) {
                 // Encerra o motor 3D de verdade desmontando a rota da Cidade e abrindo a Tela Dedicada #/resultado!
                 const atual = msg.resultado as RegistroPartida;
