@@ -125,9 +125,13 @@ export const sessionLeaderService = {
         return lider.leaderUserId === userId ? lider.perkLevel : 0;
     },
 
-    obterCargasSupervelocidade(serverId: string, userId = 'voce'): number {
+    obterCargasPoder(serverId: string, poderId: string, userId = 'voce'): number {
         const nivel = this.obterNivelLiderDoJogador(serverId, userId);
-        return calcularCargasPoder('supervelocidade', nivel);
+        return calcularCargasPoder(poderId, nivel);
+    },
+
+    obterCargasSupervelocidade(serverId: string, userId = 'voce'): number {
+        return this.obterCargasPoder(serverId, 'supervelocidade', userId);
     },
 
     obterHistoricoIndividual(serverId: string, userId = 'voce'): HistoricoSessaoIndividual {

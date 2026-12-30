@@ -109,7 +109,7 @@ export const REGRAS_JUIZ_PADRAO: RegrasJuizOnisciente = {
         tetoStreakConsecutivo: 2,
         aguaInicialMaxima: true,
         duracaoCoroaInicioSeg: 6.0,
-        poderesAvancadosIds: ['supervelocidade'],
+        poderesAvancadosIds: ['supervelocidade', 'clones'],
     },
     medalhas: {
         furtividadeAtivaSeg: 45,

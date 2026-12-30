@@ -81,24 +81,20 @@ export default function HidefallModal({
                 )}
 
                 {/* Cabeçalho */}
-                {(titulo || mostrarBotaoFechar) && (
+                {titulo ? (
                     <div
-                        className={`relative shrink-0 flex items-center justify-center px-5 ${
+                        className={`relative shrink-0 flex items-center justify-center border-b border-[#f5c451]/18 px-5 ${
                             mostrarMarcaTopo ? 'pt-4 pb-2 sm:pt-5 sm:pb-2.5' : 'pt-3.5 pb-2 sm:pt-4 sm:pb-2.5'
-                        } ${titulo ? 'border-b border-[#f5c451]/18' : ''}`}
+                        }`}
                     >
-                        {titulo && (
-                            <div className="text-center">
-                                <h2
-                                    className="bg-gradient-to-b from-[#fff2c2] via-[#f5c451] to-[#c9871d] bg-clip-text text-base font-black uppercase tracking-[0.12em] text-transparent sm:text-xl"
-                                >
-                                    {titulo}
-                                </h2>
-                                {subtitulo && (
-                                    <p className="mt-0.5 text-[11px] text-slate-300">{subtitulo}</p>
-                                )}
-                            </div>
-                        )}
+                        <div className="text-center">
+                            <h2 className="bg-gradient-to-b from-[#fff2c2] via-[#f5c451] to-[#c9871d] bg-clip-text text-base font-black uppercase tracking-[0.12em] text-transparent sm:text-xl">
+                                {titulo}
+                            </h2>
+                            {subtitulo && (
+                                <p className="mt-0.5 text-[11px] text-slate-300">{subtitulo}</p>
+                            )}
+                        </div>
                         {mostrarBotaoFechar && (
                             <button
                                 type="button"
@@ -110,10 +106,21 @@ export default function HidefallModal({
                             </button>
                         )}
                     </div>
+                ) : (
+                    mostrarBotaoFechar && (
+                        <button
+                            type="button"
+                            aria-label="Fechar"
+                            onClick={fecharComSom}
+                            className="absolute right-2.5 top-2.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border border-[#f5c451]/45 bg-[#121d3a]/92 text-xs font-bold text-[#ffe58f] transition hover:border-[#ffe58f] hover:bg-[#1c2b52] active:scale-95"
+                        >
+                            ✕
+                        </button>
+                    )
                 )}
 
                 {/* Conteúdo rolável para caber sempre no celular na horizontal */}
-                <div className="relative overflow-y-auto px-5 py-3.5 sm:px-6 sm:py-4">
+                <div className={`relative overflow-y-auto px-4 ${titulo ? 'py-3.5 sm:px-6 sm:py-4' : 'pt-4 pb-3.5 sm:px-5 sm:pt-4.5 sm:pb-4'}`}>
                     {children}
                 </div>
 

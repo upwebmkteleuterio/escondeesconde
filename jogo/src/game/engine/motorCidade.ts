@@ -557,7 +557,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     (window as any).__hidefallEstamina = sistemaEstamina;
 
     const nivelLiderLocal = sessionLeaderService.obterNivelLiderDoJogador(servidorParam, 'voce');
-    const cargasSupervelLocal = sessionLeaderService.obterCargasSupervelocidade(servidorParam, 'voce');
+    const cargasSupervelLocal = sessionLeaderService.obterCargasPoder(servidorParam, 'supervelocidade', 'voce');
+    const cargasClonesLocal = sessionLeaderService.obterCargasPoder(servidorParam, 'clones', 'voce');
     if (nivelLiderLocal >= 1) {
         sistemaEstamina.adicionarAgua?.(3);
     }
@@ -572,6 +573,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   malhasPredios: cameraObstacleMeshes,
                   cargasPorPoder: {
                       supervelocidade: cargasSupervelLocal,
+                      clones: cargasClonesLocal,
                   },
                   onColetarAgua: () => {
                       sistemaEstamina.adicionarAgua(1);

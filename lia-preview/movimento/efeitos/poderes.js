@@ -50,7 +50,7 @@ export const CATALOGO_PODERES = {
         cor: '#10b981',
         brilho: 'rgba(16, 185, 129, 0.72)',
         duracaoSegundos: 15,
-        cargasMaximas: 3,
+        cargasMaximas: 1,
     },
     supervelocidade: {
         id: 'supervelocidade',

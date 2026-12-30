@@ -402,7 +402,7 @@ export default function RulesBlueprintScreen() {
                                 </div>
                                 <ul className="space-y-1.5 text-xs text-slate-200">
                                     <li>
-                                        • <strong className="text-white">Parar o Tempo (Supervelocidade):</strong>{' '}
+                                        • <strong className="text-white">Parar o Tempo &amp; Clones (Poderes Avançados):</strong>{' '}
                                         <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.cargasPoderAvancadoNormal} carga</span>{' '}
                                         padrão → <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.cargasPoderAvancadoLider1x} cargas</span>{' '}
                                         (Líder 1x) → <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.cargasPoderAvancadoLider2xMax} cargas</span>{' '}
