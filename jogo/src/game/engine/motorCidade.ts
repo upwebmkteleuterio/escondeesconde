@@ -998,6 +998,20 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     // ============================================================================
     const springRayBadge = document.getElementById('springRayBadge');
     const motionBlurBadge = document.getElementById('motionBlurBadge');
+    const camLensSliderEl = document.getElementById('camLensSlider') as HTMLInputElement | null;
+    const alleyDarknessBadgeEl = document.getElementById('alleyDarknessBadge');
+    const idealPivotTmp = new BABYLON.Vector3();
+    const offsetDirTmp = new BABYLON.Vector3();
+    const ouvintePosTmp = { x: 0, y: 0, z: 0 };
+    const velocidadesPadraoTmp = {
+        walkSpeed: 0,
+        runSpeed: 0,
+        exhaustedSpeed: 0,
+        fatorCansaco: 0.80,
+        adrenalinaMult: 1.4,
+        supervelocidadeMult: 1.18,
+        supervelocidadeEscalaMundo: 0.20,
+    };
 
     scene.onBeforeRenderObservable.add(() => {
         const dt = Math.min(engine.getDeltaTime() * 0.001, 0.05);
@@ -1312,15 +1326,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             });
         }
 
-        const velocidadesPadrao = {
-            walkSpeed: playerState.walkSpeed,
-            runSpeed: playerState.runSpeed,
-            exhaustedSpeed: playerState.walkSpeed * 0.65,
-            fatorCansaco: 0.80,
-            adrenalinaMult: 1.4,
-            supervelocidadeMult: 1.18,
-            supervelocidadeEscalaMundo: 0.20,
-        };
+        velocidadesPadraoTmp.walkSpeed = playerState.walkSpeed;
+        velocidadesPadraoTmp.runSpeed = playerState.runSpeed;
+        velocidadesPadraoTmp.exhaustedSpeed = playerState.walkSpeed * 0.65;
         const superVelAtiva = Boolean(sistemaPoderes?.estado.supervelocidadeAtiva);
         multiplayerTeste.atualizar(
             dtMundo,
@@ -1333,7 +1341,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 dtReal: dt,
                 clonesAtivos: sistemaClones?.obterClonesAtivos?.() || [],
                 supervelocidadeAtiva: superVelAtiva,
-                velocidadesPadrao,
+                velocidadesPadrao: velocidadesPadraoTmp,
                 onBotAtivarClones: (botOrigem: any, duracaoSeg: number) => {
                     if (sistemaClones && !sistemaClones.ativo && botOrigem?.root?.position) {
                         sistemaClones.ativar(botOrigem.root.position, botOrigem.heading || 0, duracaoSeg, {
@@ -1344,17 +1352,20 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     }
                 },
                 onPassoBot: (posBot: { x: number; y: number; z: number }, correndoBot: boolean) => {
+                    const dxB = posBot.x - playerRoot.position.x;
+                    const dzB = posBot.z - playerRoot.position.z;
+                    if (dxB * dxB + dzB * dzB >= 23.04) return; // >= 4.8m: ignora sem consultar surfaceType!
                     const supBot = floorHeight.surfaceType?.(posBot.x, posBot.z) === 'grama' ? 'grama' : 'concreto';
                     audioEngine.tocarPasso3D(posBot, correndoBot, supBot);
                 },
             }
         );
-        sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite, velocidadesPadrao);
+        sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite, velocidadesPadraoTmp);
 
         // Efeito visual "Flash" (Supervelocidade): distorção radial forte no shader + abertura cinematográfica do FOV!
         const alvoFlash = superVelAtiva ? 0.55 + Math.min(0.45, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.45) : 0;
         (camConfig as any).superSpeedFactor = BABYLON.Scalar.Lerp((camConfig as any).superSpeedFactor || 0, alvoFlash, Math.min(1, dt * 8));
-        const lenteBaseMm = Number((document.getElementById('camLensSlider') as HTMLInputElement | null)?.value || enquadramentoPadrao.lenteMm);
+        const lenteBaseMm = Number(camLensSliderEl?.value || enquadramentoPadrao.lenteMm);
         const fovAlvoFlash = calcularFov(lenteBaseMm) + ((camConfig as any).superSpeedFactor || 0) * 0.25;
         if (superVelAtiva || Math.abs(camera.fov - fovAlvoFlash) > 0.002) {
             camera.fov = BABYLON.Scalar.Lerp(camera.fov, fovAlvoFlash, Math.min(1, dt * 8));
@@ -1369,19 +1380,16 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
 
         sombras.atualizar(playerRoot.position, ehNoite);
         if (modoCena === 'cidade') {
-            audioEngine.atualizarOuvinte3D(
-                { x: playerRoot.position.x, y: playerRoot.position.y + 1.5, z: playerRoot.position.z },
-                camForwardLoco
-            );
+            ouvintePosTmp.x = playerRoot.position.x;
+            ouvintePosTmp.y = playerRoot.position.y + 1.5;
+            ouvintePosTmp.z = playerRoot.position.z;
+            audioEngine.atualizarOuvinte3D(ouvintePosTmp, camForwardLoco);
             audioEngine.atualizarPortal3D(
                 torreSalve.estaAtiva(),
                 torreSalve.estaAtiva() ? torreSalve.root.position : null
             );
 
-            const supLocal: 'concreto' | 'grama' =
-                floorHeight.surfaceType?.(playerRoot.position.x, playerRoot.position.z) === 'grama'
-                    ? 'grama'
-                    : 'concreto';
+            const supLocal: 'concreto' | 'grama' = tipoPisoJogador === 'grama' ? 'grama' : 'concreto';
 
             // Som cinematográfico de Pulo (1º / 2º pulo) e Aterrissagem
             const pulosAgora = Number(salto.numeroPulos || 0);
@@ -1424,10 +1432,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         }
         if (atualizarEscuridaoLia) {
             const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);
-            const badgeEscuro = document.getElementById('alleyDarknessBadge');
-            if (badgeEscuro) {
+            if (alleyDarknessBadgeEl) {
                 const pct = `${Math.round(nivelEscuro * 100)}%`;
-                if (badgeEscuro.textContent !== pct) badgeEscuro.textContent = pct;
+                if (alleyDarknessBadgeEl.textContent !== pct) alleyDarknessBadgeEl.textContent = pct;
             }
         }
 
@@ -1498,21 +1505,20 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         camConfig.lookAheadOffset.x = BABYLON.Scalar.Lerp(camConfig.lookAheadOffset.x, desiredLookAheadX, Math.min(1.0, dt * 4.5));
         camConfig.lookAheadOffset.z = BABYLON.Scalar.Lerp(camConfig.lookAheadOffset.z, desiredLookAheadZ, Math.min(1.0, dt * 4.5));
 
-        const idealPivot = new BABYLON.Vector3(
+        idealPivotTmp.set(
             playerRoot.position.x + camConfig.lookAheadOffset.x,
             playerRoot.position.y + 1.55,
             playerRoot.position.z + camConfig.lookAheadOffset.z
         );
         const followFactor = Math.min(1.0, dt * camConfig.followSmoothSpeed);
-        BABYLON.Vector3.LerpToRef(camConfig.smoothTarget, idealPivot, followFactor, camConfig.smoothTarget);
+        BABYLON.Vector3.LerpToRef(camConfig.smoothTarget, idealPivotTmp, followFactor, camConfig.smoothTarget);
 
         const cosPitch = Math.cos(camConfig.pitch);
         const sinPitch = Math.sin(camConfig.pitch);
-        const offsetDir = new BABYLON.Vector3(
-            -Math.sin(camConfig.yaw) * cosPitch,
-            sinPitch,
-            -Math.cos(camConfig.yaw) * cosPitch
-        ).normalize();
+        offsetDirTmp
+            .set(-Math.sin(camConfig.yaw) * cosPitch, sinPitch, -Math.cos(camConfig.yaw) * cosPitch)
+            .normalize();
+        const offsetDir = offsetDirTmp;
 
         let allowedDist = camConfig.desiredDistance;
         let collidingBuilding = false;

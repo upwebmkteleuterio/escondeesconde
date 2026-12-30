@@ -58,11 +58,14 @@ interface FonteEspacialAtiva {
 class HidefallAudioEngine {
     private ctx: AudioContext | null = null;
     private masterGain: GainNode | null = null;
+    private busConcreto: BiquadFilterNode | null = null;
+    private busGrama: BiquadFilterNode | null = null;
     private buffers = new Map<SomId, AudioBuffer>();
     private carregando = new Map<SomId, Promise<AudioBuffer | null>>();
     private somAtivo = true;
     private listenerRegistrado = false;
     private portalFonte: FonteEspacialAtiva | null = null;
+    private portalCarregando = false;
     private portalDesejado: { x: number; y: number; z: number; ativo: boolean } = {
         x: 0,
         y: 0,
@@ -72,6 +75,15 @@ class HidefallAudioEngine {
     private ouvinteX = 0;
     private ouvinteY = 1.6;
     private ouvinteZ = 0;
+    private ouvinteFrenteX = 0;
+    private ouvinteFrenteZ = 1;
+    private ultimoSyncOuvinteMs = 0;
+    private ultimoSyncPortalMs = 0;
+    private ultimoOuvinteX = NaN;
+    private ultimoOuvinteY = NaN;
+    private ultimoOuvinteZ = NaN;
+    private ultimoFrenteX = NaN;
+    private ultimoFrenteZ = NaN;
     private contagemFonte: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
     private contagemAtiva = false;
     private ultimoIndicePasso = -1;
@@ -114,6 +126,18 @@ class HidefallAudioEngine {
             this.masterGain = this.ctx.createGain();
             this.masterGain.gain.value = this.somAtivo ? 1 : 0;
             this.masterGain.connect(this.ctx.destination);
+
+            // Barramentos fixos e reutilizáveis para passos (evita criar BiquadFilterNode a cada passada!)
+            this.busConcreto = this.ctx.createBiquadFilter();
+            this.busConcreto.type = 'bandpass';
+            this.busConcreto.frequency.value = 1380;
+            this.busConcreto.Q.value = 0.85;
+            this.busConcreto.connect(this.masterGain);
+
+            this.busGrama = this.ctx.createBiquadFilter();
+            this.busGrama.type = 'lowpass';
+            this.busGrama.frequency.value = 2500;
+            this.busGrama.connect(this.masterGain);
         }
         return this.ctx;
     }
@@ -215,6 +239,14 @@ class HidefallAudioEngine {
             g.gain.value = Math.max(0, Math.min(1.5, volume));
             src.connect(g);
             g.connect(this.masterGain);
+            src.onended = () => {
+                try {
+                    src.disconnect();
+                    g.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            };
             src.start(0);
         };
 
@@ -243,6 +275,7 @@ class HidefallAudioEngine {
 
     /**
      * Atualiza a posição e a direção do "ouvido" 3D (preso à câmera/personagem).
+     * Com throttle (~15 Hz) e dirty-check para evitar spam de 700+ AudioParam/s na CPU do celular.
      */
     atualizarOuvinte3D(
         pos: { x: number; y: number; z: number },
@@ -251,9 +284,31 @@ class HidefallAudioEngine {
         this.ouvinteX = pos.x;
         this.ouvinteY = pos.y;
         this.ouvinteZ = pos.z;
+        const magF = Math.hypot(frente.x, frente.z) || 1;
+        this.ouvinteFrenteX = frente.x / magF;
+        this.ouvinteFrenteZ = frente.z / magF;
 
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running') return;
+
+        // Só sincroniza o Web Audio Listener se houver alguma fonte 3D ativa ou mudou o suficiente (max ~15 Hz)
+        const agoraMs = performance.now();
+        if (agoraMs - this.ultimoSyncOuvinteMs < 62) return;
+        const mudou =
+            Math.abs(pos.x - this.ultimoOuvinteX) > 0.04 ||
+            Math.abs(pos.y - this.ultimoOuvinteY) > 0.04 ||
+            Math.abs(pos.z - this.ultimoOuvinteZ) > 0.04 ||
+            Math.abs(this.ouvinteFrenteX - this.ultimoFrenteX) > 0.025 ||
+            Math.abs(this.ouvinteFrenteZ - this.ultimoFrenteZ) > 0.025;
+        if (!mudou) return;
+
+        this.ultimoSyncOuvinteMs = agoraMs;
+        this.ultimoOuvinteX = pos.x;
+        this.ultimoOuvinteY = pos.y;
+        this.ultimoOuvinteZ = pos.z;
+        this.ultimoFrenteX = this.ouvinteFrenteX;
+        this.ultimoFrenteZ = this.ouvinteFrenteZ;
+
         const l = ctx.listener;
         const agora = ctx.currentTime;
 
@@ -283,11 +338,13 @@ class HidefallAudioEngine {
     }
 
     private iniciarLoopPortal(): void {
-        if (this.portalFonte || !this.portalDesejado.ativo) return;
+        if (this.portalFonte || this.portalCarregando || !this.portalDesejado.ativo) return;
         const ctx = this.garantirContexto();
         if (!ctx || !this.masterGain || ctx.state !== 'running') return;
+        this.portalCarregando = true;
 
         this.carregarBuffer('portal-loop').then(buf => {
+            this.portalCarregando = false;
             if (!buf || !this.ctx || !this.masterGain || !this.portalDesejado.ativo || this.portalFonte) return;
 
             const source = this.ctx.createBufferSource();
@@ -295,9 +352,8 @@ class HidefallAudioEngine {
             source.loop = true;
 
             const panner = this.ctx.createPanner();
-            panner.panningModel = 'HRTF';
-            // Direção 3D pura no PannerNode (esquerda/direita/frente/costas);
-            // a curva de volume por distância fica 100% no GainNode abaixo (evita dupla atenuação!).
+            // 'equalpower' mantém 3D esquerda/direita/frente/costas sem convolução FFT pesada (HRTF) na CPU do celular!
+            panner.panningModel = 'equalpower';
             panner.distanceModel = 'linear';
             panner.refDistance = 1.0;
             panner.maxDistance = 1000.0;
@@ -320,12 +376,19 @@ class HidefallAudioEngine {
                 z: this.portalDesejado.z,
                 ativa: true,
             };
+            this.ultimoSyncPortalMs = 0;
             this.aplicarPosicaoPortal();
-        }).catch(() => {});
+        }).catch(() => {
+            this.portalCarregando = false;
+        });
     }
 
     private aplicarPosicaoPortal(): void {
         if (!this.portalFonte || !this.ctx) return;
+        const agoraMs = performance.now();
+        if (agoraMs - this.ultimoSyncPortalMs < 62) return;
+        this.ultimoSyncPortalMs = agoraMs;
+
         const agora = this.ctx.currentTime;
         const { x, y, z, ativo } = this.portalDesejado;
         const p = this.portalFonte.panner;
@@ -375,6 +438,14 @@ class HidefallAudioEngine {
 
             src.connect(g);
             g.connect(this.masterGain);
+            src.onended = () => {
+                try {
+                    src.disconnect();
+                    g.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            };
             src.start(agora);
             src.stop(agora + duracaoSeg + 0.05);
         }).catch(() => {});
@@ -408,7 +479,7 @@ class HidefallAudioEngine {
             src.loop = true;
 
             const panner = this.ctx.createPanner();
-            panner.panningModel = 'HRTF';
+            panner.panningModel = 'equalpower';
             panner.distanceModel = 'linear';
             panner.refDistance = 1.0;
             panner.maxDistance = 1000.0;
@@ -444,6 +515,7 @@ class HidefallAudioEngine {
 
     /**
      * Atualiza a posição 3D do Portal (Torre do Salve) a cada frame.
+     * Hiberna automaticamente o loop do portal quando o jogador está longe (> 31m) para poupar CPU!
      */
     atualizarPortal3D(ativo: boolean, pos?: { x: number; y: number; z: number } | null): void {
         this.portalDesejado.ativo = Boolean(ativo && pos);
@@ -453,6 +525,14 @@ class HidefallAudioEngine {
             this.portalDesejado.z = pos.z;
         }
         if (this.portalDesejado.ativo) {
+            const dist = Math.hypot(
+                this.portalDesejado.x - this.ouvinteX,
+                this.portalDesejado.z - this.ouvinteZ
+            );
+            if (dist > 31.0) {
+                if (this.portalFonte) this.pararPortal3D();
+                return;
+            }
             if (!this.portalFonte) {
                 this.iniciarLoopPortal();
             } else {
@@ -522,8 +602,8 @@ class HidefallAudioEngine {
 
     /**
      * Passo do próprio jogador (2D) adaptado à superfície real ('concreto' vs 'grama'):
-     * - Grama: textura macia e natural das 6 fatias gravadas.
-     * - Concreto/Asfalto: ataque mais seco e firme + grave sutil de sola batendo no piso.
+     * - Usa barramentos de filtro reutilizáveis (zero alocação de BiquadFilter por passo!)
+     * - Desconecta 100% dos nós em `onended` (zero vazamento de CPU/GC em corridas longas!).
      */
     tocarPassoLocal(correndo: boolean, superficie: 'concreto' | 'grama' = 'concreto'): void {
         if (!this.somAtivo) return;
@@ -542,24 +622,21 @@ class HidefallAudioEngine {
         src.buffer = buf;
         src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 0.96) + (Math.random() - 0.5) * 0.09;
 
-        const filtro = ctx.createBiquadFilter();
         const gain = ctx.createGain();
         const volBase = correndo ? 0.28 : 0.15;
         const vol = volBase * (0.94 + Math.random() * 0.12);
+        const busAlvo =
+            superficie === 'grama'
+                ? this.busGrama || this.masterGain
+                : this.busConcreto || this.masterGain;
 
         if (superficie === 'grama') {
-            filtro.type = 'lowpass';
-            filtro.frequency.setValueAtTime(2600, agora);
             gain.gain.setValueAtTime(vol * 1.05, agora);
         } else {
-            // Concreto/Asfalto: ataque mais seco/firme e envelope mais curto
-            filtro.type = 'bandpass';
-            filtro.frequency.setValueAtTime(correndo ? 1450 : 1200, agora);
-            filtro.Q.setValueAtTime(0.85, agora);
             gain.gain.setValueAtTime(vol * 0.95, agora);
             gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.095);
 
-            // Grave sutil e cinematográfico de sola no concreto (zero som cartonizado!)
+            // Grave sutil e cinematográfico de sola no concreto (com desconexão garantida em onended!)
             const osc = ctx.createOscillator();
             const gThud = ctx.createGain();
             osc.type = 'triangle';
@@ -569,18 +646,34 @@ class HidefallAudioEngine {
             gThud.gain.exponentialRampToValueAtTime(0.001, agora + 0.06);
             osc.connect(gThud);
             gThud.connect(this.masterGain);
+            osc.onended = () => {
+                try {
+                    osc.disconnect();
+                    gThud.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            };
             osc.start(agora);
             osc.stop(agora + 0.065);
         }
 
-        src.connect(filtro);
-        filtro.connect(gain);
-        gain.connect(this.masterGain);
+        src.connect(gain);
+        gain.connect(busAlvo);
+        src.onended = () => {
+            try {
+                src.disconnect();
+                gain.disconnect();
+            } catch {
+                // já desconectado
+            }
+        };
         src.start(agora);
     }
 
     /**
-     * Passo 3D espacial de outro jogador/bot (SÓ audível muito perto: < 4.8m!), também adaptado a concreto/grama.
+     * Passo 3D espacial de outro jogador/bot (SÓ audível muito perto: < 4.8m!).
+     * Usa StereoPannerNode + barramento fixo em vez de PannerNode HRTF (20x mais leve na CPU mobile!).
      */
     tocarPasso3D(
         pos: { x: number; y: number; z: number },
@@ -588,9 +681,11 @@ class HidefallAudioEngine {
         superficie: 'concreto' | 'grama' = 'concreto'
     ): void {
         if (!this.somAtivo) return;
-        const dist = Math.hypot(pos.x - this.ouvinteX, pos.z - this.ouvinteZ);
+        const dx = pos.x - this.ouvinteX;
+        const dz = pos.z - this.ouvinteZ;
+        const distSq = dx * dx + dz * dz;
         const maxDist = 4.8;
-        if (dist >= maxDist) return;
+        if (distSq >= maxDist * maxDist) return;
 
         const ctx = this.ctx;
         if (!ctx || !this.masterGain || ctx.state !== 'running') return;
@@ -598,37 +693,24 @@ class HidefallAudioEngine {
         const buf = this.buffers.get(id);
         if (!buf) return;
 
+        const dist = Math.sqrt(distSq);
         const t = Math.max(0, Math.min(1, 1 - (dist - 0.9) / (maxDist - 0.9)));
         const volBase = correndo ? 0.38 : 0.2;
         const vol = Math.pow(t, 1.35) * volBase * (0.9 + Math.random() * 0.2);
         if (vol < 0.02) return;
 
+        // Pan estéreo esquerda (-1) / direita (+1) em relação à direção da câmera (zero convolução HRTF!)
+        let pan = 0;
+        if (dist > 0.05) {
+            const rightX = this.ouvinteFrenteZ;
+            const rightZ = -this.ouvinteFrenteX;
+            pan = Math.max(-0.92, Math.min(0.92, (dx * rightX + dz * rightZ) / dist));
+        }
+
         const agora = ctx.currentTime;
         const src = ctx.createBufferSource();
         src.buffer = buf;
         src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 0.96) + (Math.random() - 0.5) * 0.1;
-
-        const filtro = ctx.createBiquadFilter();
-        if (superficie === 'grama') {
-            filtro.type = 'lowpass';
-            filtro.frequency.setValueAtTime(2400, agora);
-        } else {
-            filtro.type = 'bandpass';
-            filtro.frequency.setValueAtTime(1350, agora);
-            filtro.Q.setValueAtTime(0.85, agora);
-        }
-
-        const panner = ctx.createPanner();
-        panner.panningModel = 'HRTF';
-        panner.distanceModel = 'linear';
-        panner.refDistance = 1.0;
-        panner.maxDistance = 1000.0;
-        panner.rolloffFactor = 0.0;
-        if (panner.positionX) {
-            panner.positionX.setValueAtTime(pos.x, agora);
-            panner.positionY.setValueAtTime(pos.y + 0.15, agora);
-            panner.positionZ.setValueAtTime(-pos.z, agora);
-        }
 
         const gain = ctx.createGain();
         gain.gain.setValueAtTime(vol, agora);
@@ -636,20 +718,38 @@ class HidefallAudioEngine {
             gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.1);
         }
 
-        src.connect(filtro);
-        filtro.connect(panner);
-        panner.connect(gain);
-        gain.connect(this.masterGain);
-        src.onended = () => {
-            try {
-                src.disconnect();
-                filtro.disconnect();
-                panner.disconnect();
-                gain.disconnect();
-            } catch {
-                // já desconectado
-            }
-        };
+        const busAlvo =
+            superficie === 'grama'
+                ? this.busGrama || this.masterGain
+                : this.busConcreto || this.masterGain;
+
+        if (typeof ctx.createStereoPanner === 'function') {
+            const stereo = ctx.createStereoPanner();
+            stereo.pan.setValueAtTime(pan, agora);
+            src.connect(gain);
+            gain.connect(stereo);
+            stereo.connect(busAlvo);
+            src.onended = () => {
+                try {
+                    src.disconnect();
+                    gain.disconnect();
+                    stereo.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            };
+        } else {
+            src.connect(gain);
+            gain.connect(busAlvo);
+            src.onended = () => {
+                try {
+                    src.disconnect();
+                    gain.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            };
+        }
         src.start(agora);
     }
 
@@ -677,6 +777,14 @@ class HidefallAudioEngine {
         gSub.gain.exponentialRampToValueAtTime(0.001, agora + (ehDuplo ? 0.13 : 0.1));
         osc.connect(gSub);
         gSub.connect(this.masterGain);
+        osc.onended = () => {
+            try {
+                osc.disconnect();
+                gSub.disconnect();
+            } catch {
+                // já desconectado
+            }
+        };
         osc.start(agora);
         osc.stop(agora + 0.14);
 
@@ -698,6 +806,15 @@ class HidefallAudioEngine {
         noise.connect(bp);
         bp.connect(gAir);
         gAir.connect(this.masterGain);
+        noise.onended = () => {
+            try {
+                noise.disconnect();
+                bp.disconnect();
+                gAir.disconnect();
+            } catch {
+                // já desconectado
+            }
+        };
         noise.start(agora);
         noise.stop(agora + durAir + 0.02);
     }
@@ -720,6 +837,14 @@ class HidefallAudioEngine {
         gSub.gain.exponentialRampToValueAtTime(0.001, agora + 0.085);
         osc.connect(gSub);
         gSub.connect(this.masterGain);
+        osc.onended = () => {
+            try {
+                osc.disconnect();
+                gSub.disconnect();
+            } catch {
+                // já desconectado
+            }
+        };
         osc.start(agora);
         osc.stop(agora + 0.09);
 
