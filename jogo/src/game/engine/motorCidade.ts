@@ -634,6 +634,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       efeitosJuiz3D?.fecharPortalVermelho();
                   },
                   onMedalhaConquistada: (ev) => {
+                      if (ev.ehLocal) {
+                          audioEngine.tocarSfx('medalha-conquista', 0.56);
+                      }
                       hudJuiz?.mostrarMedalha(ev);
                   },
               })
