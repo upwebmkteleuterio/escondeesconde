@@ -578,6 +578,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onColetarAgua: () => {
                       sistemaEstamina.adicionarAgua(1);
                       audioEngine.tocarSfx('agua-coleta', 0.85);
+                      juizOnisciente?.registrarEventoEnergia('coleta');
                   },
                   podeColetarAgua: () =>
                       sistemaEstamina.estado.aguaGotas < 3 ||
@@ -592,6 +593,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   },
                   onSomColetaPoder: () => {
                       audioEngine.tocarSfx('poder-coleta', 0.34);
+                      juizOnisciente?.registrarEventoEnergia('coleta');
                   },
                   onSomAbsorverPoder: () => {
                       audioEngine.tocarSfx('poder-absorver', 0.45);
@@ -599,6 +601,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onSomAtivarPoder: (poderId?: string) => {
                       // Som do botão de poder em patamar discreto (abaixo do portal/travessia/coleta)
                       audioEngine.tocarSfx('poder-ativar', 0.45);
+                      juizOnisciente?.registrarEventoEnergia('poder');
                       if (poderId === 'supervelocidade') {
                           // Entra 0,5s após o clique para sincronizar a camada temporal com os 10s do poder
                           audioEngine.tocarEfeitoPoder('poder-supervelocidade', 500, 0.22);
@@ -639,6 +642,13 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       }
                       hudJuiz?.mostrarMedalha(ev);
                   },
+                  onIniciarChuvaPoderes: (ev) => {
+                      sistemaPoderes?.ativarChuvaPoderes?.();
+                      hudJuiz?.mostrarAvisoChuvaPoderes(ev.duracaoSeg);
+                  },
+                  onEncerrarChuvaPoderes: () => {
+                      sistemaPoderes?.encerrarChuvaPoderes?.();
+                  },
               })
             : null;
     if (juizOnisciente) (window as any).__hidefallJuiz = juizOnisciente;
@@ -654,6 +664,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   encerrarNoFimDaNoite: emPartida,
                   onTrocarPeriodo: (periodo: string) => {
                       clima.setModo(periodo);
+                      juizOnisciente?.definirPeriodo(periodo === 'noite' ? 'noite' : 'dia');
                       painelCtrlRef?.atualizarUIClima();
                   },
               })
@@ -759,6 +770,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         const msg = (ev as MessageEvent).data;
         if (!msg || typeof msg !== 'object') return;
         if (msg.tipo === 'hidefall:evento_captura' && msg.evento) {
+            juizOnisciente?.registrarEventoEnergia('captura');
             if (hudJuiz && juizOnisciente && motorPartida) {
                 hudJuiz.mostrarRankingVivo(
                     juizOnisciente.obterRankingFugitivosOrdenado(motorPartida.obterTodos())

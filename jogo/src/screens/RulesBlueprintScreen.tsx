@@ -371,9 +371,11 @@ export default function RulesBlueprintScreen() {
                                         e dispara o som sombrio (<span className="font-mono text-rose-200">portal-vermelho-braam</span>) <strong>exclusivamente no celular do fugitivo alvo</strong>.
                                     </li>
                                     <li>
-                                        • <strong className="text-white">Cooldown Global:</strong> Intervalo mínimo de{' '}
-                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.cooldownGlobalSeg}s (1m30s)</span>{' '}
-                                        entre portais para nunca virar spam em salas de 4 a 10+ jogadores.
+                                        • <strong className="text-white">Cooldown Global:</strong>{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.cooldownGlobalSeg}s (Dia)</span>{' '}
+                                        → cai para{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.cooldownGlobalNoiteSeg}s (Noite)</span>{' '}
+                                        para aumentar a pressão na reta final.
                                     </li>
                                     <li>
                                         • <strong className="text-white">Anti-Perseguição:</strong> O mesmo alvo ganha{' '}
@@ -425,20 +427,53 @@ export default function RulesBlueprintScreen() {
                             </article>
                         </div>
 
+                        {/* Barra de Energia Invisível da Sala & Chuva de Poderes */}
+                        <div className="rounded-3xl border border-amber-400/25 bg-white/5 p-5">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-base font-extrabold text-amber-200">
+                                    ⚡ Barra de Energia Invisível (0–100) &amp; Chuva de Poderes no Dia
+                                </h3>
+                                <span className="rounded-full border border-amber-300/35 bg-amber-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+                                    Limiar &lt; {REGRAS_JUIZ_PADRAO.energiaEChuva.limiarDisparoChuva}% · {REGRAS_JUIZ_PADRAO.energiaEChuva.duracaoChuvaSeg}s · Máx {REGRAS_JUIZ_PADRAO.energiaEChuva.maxChuvasNoDia}×/Dia
+                                </span>
+                            </div>
+                            <div className="grid gap-2.5 text-xs sm:grid-cols-2">
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="font-bold text-amber-200">Termômetro Global (0 a 100)</p>
+                                    <p className="mt-1 text-slate-300">
+                                        Decai <span className="font-mono text-white">-{REGRAS_JUIZ_PADRAO.energiaEChuva.decaimentoPorSeg}/s</span> e recarrega a cada ação real:
+                                        Captura <span className="font-mono text-emerald-300">+{REGRAS_JUIZ_PADRAO.energiaEChuva.ganhoCaptura}</span>,
+                                        Fuga <span className="font-mono text-emerald-300">+{REGRAS_JUIZ_PADRAO.energiaEChuva.ganhoFuga}</span>,
+                                        Poder <span className="font-mono text-emerald-300">+{REGRAS_JUIZ_PADRAO.energiaEChuva.ganhoUsoPoder}</span>,
+                                        Coleta <span className="font-mono text-emerald-300">+{REGRAS_JUIZ_PADRAO.energiaEChuva.ganhoColetaItem}</span>.
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="font-bold text-sky-200">Chuva de Poderes na Avenida Central</p>
+                                    <p className="mt-1 text-slate-300">
+                                        Se a Energia cair abaixo de <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.energiaEChuva.limiarDisparoChuva}%</span> (ou seca global de{' '}
+                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.energiaEChuva.secaCapturaSeg}s</span> sem captura +{' '}
+                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.energiaEChuva.secaVisaoCacadorSeg}s</span> sem visão), libera cards e águas na pista central por{' '}
+                                        <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.energiaEChuva.duracaoChuvaSeg}s</span> com aviso na tela.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
                         {/* Medalhas de Mérito & Ranking Vivo */}
                         <div className="rounded-3xl border border-emerald-400/20 bg-white/5 p-5">
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                 <h3 className="text-base font-extrabold text-emerald-300">
-                                    🏅 Medalhas de Mérito (com Pesos), Ranking Vivo &amp; Desempate Ativo
+                                    🏅 Medalhas de Mérito (com Pesos), Fila de Pop-ups &amp; Ranking Vivo
                                 </h3>
                                 <span className="rounded-full border border-emerald-300/30 bg-emerald-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-200">
-                                    Ranking Vivo: {(REGRAS_JUIZ_PADRAO.rankingVivo.atrasoAposCapturaMs / 1000).toFixed(1)}s após captura · {(REGRAS_JUIZ_PADRAO.rankingVivo.duracaoExibicaoMs / 1000).toFixed(1)}s
+                                    Pop-up: 3s (1ª vez) · 2s (repetida) · 1s (fila)
                                 </span>
                             </div>
-                            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
                                     <p className="font-bold text-emerald-200">
-                                        Furtividade Ativa · Peso +{REGRAS_JUIZ_PADRAO.medalhas.pesos.furtividade_ativa} pt
+                                        Furtividade Ativa · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.furtividade_ativa} pt
                                     </p>
                                     <p className="mt-1 text-slate-300">
                                         Permanecer em movimento sem ser visto por{' '}
@@ -448,17 +483,27 @@ export default function RulesBlueprintScreen() {
                                 </div>
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
                                     <p className="font-bold text-sky-200">
-                                        Fuga Limpa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_restauracao} pts) / No Limite (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_no_limite} pts)
+                                        Fuga Limpa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_restauracao}) / Limite (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_no_limite})
                                     </p>
                                     <p className="mt-1 text-slate-300">
                                         Ser visto (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>{' '}
                                         ou &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaNoLimiteVidaAbaixoDe}%</span>) e{' '}
-                                        <strong className="text-white">escapar + regenerar sem morrer</strong>. Desempata acima de medalhas repetidas de menor peso!
+                                        <strong className="text-white">escapar + regenerar sem morrer</strong> (1 por fuga).
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="font-bold text-violet-200">
+                                        Coletor Ousado · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.coletor_ousado} pts
+                                    </p>
+                                    <p className="mt-1 text-slate-300">
+                                        Coletar Água ou Poder na rua com o Caçador a até{' '}
+                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.coletorOusadoDistMaxMetros}m</span>{' '}
+                                        sem ser visto (por trás / flanco).
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
                                     <p className="font-bold text-amber-200">
-                                        Rastreador (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.rastreador} pts) / Predador Alfa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.predador_alfa} pts)
+                                        Rastreador (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.rastreador}) / Alfa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.predador_alfa})
                                     </p>
                                     <p className="mt-1 text-slate-300">
                                         Medalhas do Caçador ao atingir{' '}
@@ -469,7 +514,7 @@ export default function RulesBlueprintScreen() {
                                 </div>
                             </div>
                             <p className="mt-3 text-[11px] text-slate-400">
-                                💡 <strong className="text-slate-200">Roadmap Fase 2/3:</strong> Modo especial <em>Pique-Bandeira</em> (relíquia de resgate no mapa) e <em>Perigos Temáticos</em> entram como módulos adicionais lidos pela mesma Constituição do Juiz.
+                                💡 <strong className="text-slate-200">Roadmap Etapa 4 (Noite Temática):</strong> <em>Luzes no Céu</em> (postes piscando → apagão → abdução OVNI) e <em>Pique-Bandeira</em> entram como módulos adicionais lidos pela mesma Constituição do Juiz.
                             </p>
                         </div>
                     </section>

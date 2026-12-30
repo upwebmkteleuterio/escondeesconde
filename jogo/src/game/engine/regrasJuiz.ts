@@ -19,8 +19,10 @@ export interface RegrasPortalVermelho {
     raioEstagnacaoMetros: number;
     /** Quanto tempo o Portal Vermelho permanece aberto para o Caçador decidir entrar. */
     duracaoPortalSeg: number;
-    /** Intervalo mínimo global entre aberturas de Portais Vermelhos (evita spam!). */
+    /** Intervalo mínimo global entre aberturas de Portais Vermelhos durante o DIA. */
     cooldownGlobalSeg: number;
+    /** Intervalo mínimo global entre aberturas de Portais Vermelhos durante a NOITE (pressão dobrada). */
+    cooldownGlobalNoiteSeg: number;
     /** Imunidade do fugitivo alvo após um portal abrir mirando ele (anti-perseguição). */
     imunidadeAlvoSeg: number;
     /** Distância mínima e máxima da saída do Caçador na parede oposta do prédio. */
@@ -35,9 +37,9 @@ export interface RegrasPortalVermelho {
 }
 
 export interface RegrasLider {
-    /** Cargas padrão de poderes simples (Adrenalina, Invisibilidade, Raio-X, Clones). */
+    /** Cargas padrão de poderes simples (Adrenalina, Invisibilidade, Raio-X). */
     cargasPoderSimples: number;
-    /** Cargas padrão de poderes avançados (ex.: Supervelocidade / Parar o Tempo). */
+    /** Cargas padrão de poderes avançados (Supervelocidade / Clones). */
     cargasPoderAvancadoNormal: number;
     /** Cargas de poderes avançados para o Líder de 1ª vitória consecutiva. */
     cargasPoderAvancadoLider1x: number;
@@ -57,6 +59,7 @@ export interface PesosMedalhas {
     furtividade_ativa: number;
     fuga_restauracao: number;
     fuga_no_limite: number;
+    coletor_ousado: number;
     rastreador: number;
     predador_alfa: number;
 }
@@ -64,16 +67,44 @@ export interface PesosMedalhas {
 export interface RegrasMedalhas {
     /** Tempo em movimento sem ser visto para desbloquear Furtividade Ativa. */
     furtividadeAtivaSeg: number;
-    /** Vida máxima atingida durante perseguição para validar Fuga com Restauração (< 75%). */
+    /** Vida máxima atingida durante perseguição para validar Fuga Limpa (< 75%). */
     fugaRestauracaoVidaAbaixoDe: number;
     /** Vida crítica atingida para validar Fuga no Limite (< 30%) após restaurar sem morrer. */
     fugaNoLimiteVidaAbaixoDe: number;
+    /** Distância máxima do Caçador (sem ser visto) ao coletar item para ganhar Coletor Ousado. */
+    coletorOusadoDistMaxMetros: number;
     /** Capturas necessárias para a medalha Rastreador (Caçador). */
     cacadorRastreadorCapturas: number;
     /** Capturas necessárias para a medalha Predador Alfa (Caçador). */
     cacadorPredadorAlfaCapturas: number;
-    /** Pesos de mérito por medalha para desempate (ex.: 1x Furtividade + 1x Fuga no Limite = 4 pts > 2x Furtividade = 2 pts). */
+    /** Pesos de mérito por medalha para desempate. */
     pesos: PesosMedalhas;
+}
+
+export interface RegrasEnergiaEChuva {
+    /** Energia inicial da sala (0 a 100). */
+    energiaInicial: number;
+    /** Decaimento passivo de energia da sala por segundo. */
+    decaimentoPorSeg: number;
+    /** Limiar abaixo do qual o Juiz considera a sala "fria" e dispara a Chuva de Poderes. */
+    limiarDisparoChuva: number;
+    /** Recargas de energia por evento real da partida. */
+    ganhoCaptura: number;
+    ganhoFuga: number;
+    ganhoUsoPoder: number;
+    ganhoColetaItem: number;
+    /** Gatilho auxiliar: segundos sem captura global + Caçador sem avistar ninguém. */
+    secaCapturaSeg: number;
+    secaVisaoCacadorSeg: number;
+    /** Duração da Chuva de Poderes na avenida central (segundos). */
+    duracaoChuvaSeg: number;
+    /** Máximo de Chuvas de Poderes durante o período do Dia. */
+    maxChuvasNoDia: number;
+    /** Cooldown mínimo entre duas Chuvas de Poderes. */
+    cooldownEntreChuvasSeg: number;
+    /** Quantidade de cards de poder e garrafinhas extras liberados na pista central. */
+    qtdPoderesExtras: number;
+    qtdAguasExtras: number;
 }
 
 export interface RegrasJuizOnisciente {
@@ -81,6 +112,7 @@ export interface RegrasJuizOnisciente {
     portalVermelho: RegrasPortalVermelho;
     lider: RegrasLider;
     medalhas: RegrasMedalhas;
+    energiaEChuva: RegrasEnergiaEChuva;
     rankingVivo: {
         atrasoAposCapturaMs: number;
         duracaoExibicaoMs: number;
@@ -88,12 +120,13 @@ export interface RegrasJuizOnisciente {
 }
 
 export const REGRAS_JUIZ_PADRAO: RegrasJuizOnisciente = {
-    versao: 1,
+    versao: 2,
     portalVermelho: {
         tempoEstagnacaoSeg: 40,
         raioEstagnacaoMetros: 6.5,
         duracaoPortalSeg: 15,
-        cooldownGlobalSeg: 90, // 1 minuto e meio entre aberturas de Portais Vermelhos
+        cooldownGlobalSeg: 90, // 1m30s durante o Dia
+        cooldownGlobalNoiteSeg: 45, // 45s durante a Noite
         imunidadeAlvoSeg: 45,
         distSaidaMinMetros: 12,
         distSaidaMaxMetros: 18,
@@ -115,15 +148,33 @@ export const REGRAS_JUIZ_PADRAO: RegrasJuizOnisciente = {
         furtividadeAtivaSeg: 45,
         fugaRestauracaoVidaAbaixoDe: 75,
         fugaNoLimiteVidaAbaixoDe: 30,
+        coletorOusadoDistMaxMetros: 18,
         cacadorRastreadorCapturas: 3,
         cacadorPredadorAlfaCapturas: 6,
         pesos: {
             furtividade_ativa: 1,
             fuga_restauracao: 2,
             fuga_no_limite: 3,
+            coletor_ousado: 2,
             rastreador: 2,
             predador_alfa: 4,
         },
+    },
+    energiaEChuva: {
+        energiaInicial: 72,
+        decaimentoPorSeg: 1.2,
+        limiarDisparoChuva: 30,
+        ganhoCaptura: 35,
+        ganhoFuga: 20,
+        ganhoUsoPoder: 12,
+        ganhoColetaItem: 8,
+        secaCapturaSeg: 90,
+        secaVisaoCacadorSeg: 30,
+        duracaoChuvaSeg: 30,
+        maxChuvasNoDia: 2,
+        cooldownEntreChuvasSeg: 105,
+        qtdPoderesExtras: 4,
+        qtdAguasExtras: 2,
     },
     rankingVivo: {
         atrasoAposCapturaMs: 1400,

@@ -74,6 +74,12 @@ export interface EstadoJuizParticipante {
     pontosMerito: number;
 }
 
+export interface EventoChuvaPoderes {
+    duracaoSeg: number;
+    motivo: 'energia_baixa' | 'seca_global';
+    numeroNoDia: number;
+}
+
 export interface OpcoesJuizOnisciente {
     regras?: Partial<RegrasJuizOnisciente>;
     encontrarPontoNaRua: (x: number, z: number) => { x: number; y: number; z: number };
@@ -81,6 +87,8 @@ export interface OpcoesJuizOnisciente {
     onAbrirPortalVermelho?: (ev: EventoPortalVermelho) => void;
     onFecharPortalVermelho?: () => void;
     onMedalhaConquistada?: (ev: EventoMedalhaJuiz) => void;
+    onIniciarChuvaPoderes?: (ev: EventoChuvaPoderes) => void;
+    onEncerrarChuvaPoderes?: () => void;
 }
 
 const TITULOS_MEDALHA: Record<MedalhaId, { titulo: string; subtitulo: string }> = {
@@ -122,6 +130,10 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
             ...REGRAS_JUIZ_PADRAO.medalhas,
             ...(opcoes.regras?.medalhas || {}),
         },
+        energiaEChuva: {
+            ...REGRAS_JUIZ_PADRAO.energiaEChuva,
+            ...(opcoes.regras?.energiaEChuva || {}),
+        },
         rankingVivo: {
             ...REGRAS_JUIZ_PADRAO.rankingVivo,
             ...(opcoes.regras?.rankingVivo || {}),
@@ -130,8 +142,14 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
 
     const mapaEstados = new Map<string, EstadoJuizParticipante>();
     let acumTick = 0;
+    let periodoAtual: 'dia' | 'noite' = 'dia';
     let cooldownGlobalPortal = 25; // pequeno respiro inicial no começo da partida
     let tempoCacadorSemAvistar = 0;
+    let tempoSemCapturaGlobal = 0;
+    let energiaSala = regras.energiaEChuva.energiaInicial;
+    let chuvasDisparadasNoDia = 0;
+    let cooldownChuva = 35; // respiro inicial antes de qualquer Chuva de Poderes
+    let chuvaTempoRestante = 0;
     let portalAtivo: (EventoPortalVermelho & { tempoRestante: number }) | null = null;
 
     function obterOuCriarEstado(p: ParticipanteSnapshotJuiz): EstadoJuizParticipante {
@@ -297,8 +315,10 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 st.aguardandoFimRegeneracao = p.vida < 99.5;
                 if (menorVida <= regras.medalhas.fugaNoLimiteVidaAbaixoDe) {
                     concederMedalha(p, st, 'fuga_no_limite');
+                    registrarEventoEnergia('fuga');
                 } else if (menorVida <= regras.medalhas.fugaRestauracaoVidaAbaixoDe) {
                     concederMedalha(p, st, 'fuga_restauracao');
+                    registrarEventoEnergia('fuga');
                 }
             } else if (st.aguardandoFimRegeneracao && p.vida >= 99.5) {
                 st.aguardandoFimRegeneracao = false;
@@ -327,7 +347,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
         if (algumVisto) tempoCacadorSemAvistar = 0;
         else tempoCacadorSemAvistar += passo;
 
-        // === PORTAL VERMELHO DO CAÇADOR (escalável para 4 a 10+ jogadores, cooldown global de 90s!) ===
+        // === PORTAL VERMELHO DO CAÇADOR (Dia: 90s | Noite: 45s!) ===
         if (
             cacador &&
             !portalAtivo &&
@@ -359,7 +379,10 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 const stAlvo = mapaEstados.get(alvo.id)!;
                 stAlvo.imunidadePortalRestanteSeg = regras.portalVermelho.imunidadeAlvoSeg;
                 stAlvo.tempoEstagnadoSeg = 0;
-                cooldownGlobalPortal = regras.portalVermelho.cooldownGlobalSeg;
+                cooldownGlobalPortal =
+                    periodoAtual === 'noite'
+                        ? regras.portalVermelho.cooldownGlobalNoiteSeg
+                        : regras.portalVermelho.cooldownGlobalSeg;
 
                 // Abre o Portal Vermelho próximo ao Caçador (4–6m à frente) e define saída na parede oposta do alvo!
                 const origem = opcoes.encontrarPontoNaRua(cacador.x + 4.5, cacador.z + 4.5);
@@ -374,6 +397,72 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 };
                 portalAtivo = { ...evento, tempoRestante: regras.portalVermelho.duracaoPortalSeg };
                 opcoes.onAbrirPortalVermelho?.(evento);
+            }
+        }
+
+        // === BARRA DE ENERGIA INVISÍVEL DA SALA (0–100) + CHUVA DE PODERES (30s, MÁX 2× NO DIA) ===
+        tempoSemCapturaGlobal += passo;
+        energiaSala = Math.max(0, energiaSala - regras.energiaEChuva.decaimentoPorSeg * passo);
+
+        if (chuvaTempoRestante > 0) {
+            chuvaTempoRestante = Math.max(0, chuvaTempoRestante - passo);
+            if (chuvaTempoRestante <= 0) {
+                opcoes.onEncerrarChuvaPoderes?.();
+            }
+        } else if (cooldownChuva > 0) {
+            cooldownChuva = Math.max(0, cooldownChuva - passo);
+        }
+
+        if (
+            periodoAtual === 'dia' &&
+            chuvaTempoRestante <= 0 &&
+            cooldownChuva <= 0 &&
+            chuvasDisparadasNoDia < regras.energiaEChuva.maxChuvasNoDia
+        ) {
+            const energiaBaixa = energiaSala < regras.energiaEChuva.limiarDisparoChuva;
+            const secaGlobal =
+                tempoSemCapturaGlobal >= regras.energiaEChuva.secaCapturaSeg &&
+                tempoCacadorSemAvistar >= regras.energiaEChuva.secaVisaoCacadorSeg;
+
+            if (energiaBaixa || secaGlobal) {
+                chuvasDisparadasNoDia += 1;
+                chuvaTempoRestante = regras.energiaEChuva.duracaoChuvaSeg;
+                cooldownChuva = regras.energiaEChuva.cooldownEntreChuvasSeg;
+                // Reequilibra a energia para evitar re-disparo imediato após a chuva
+                energiaSala = Math.min(100, energiaSala + 42);
+                opcoes.onIniciarChuvaPoderes?.({
+                    duracaoSeg: regras.energiaEChuva.duracaoChuvaSeg,
+                    motivo: energiaBaixa ? 'energia_baixa' : 'seca_global',
+                    numeroNoDia: chuvasDisparadasNoDia,
+                });
+            }
+        }
+    }
+
+    function registrarEventoEnergia(tipo: 'captura' | 'fuga' | 'poder' | 'coleta'): void {
+        if (tipo === 'captura') {
+            tempoSemCapturaGlobal = 0;
+            energiaSala = Math.min(100, energiaSala + regras.energiaEChuva.ganhoCaptura);
+        } else if (tipo === 'fuga') {
+            energiaSala = Math.min(100, energiaSala + regras.energiaEChuva.ganhoFuga);
+        } else if (tipo === 'poder') {
+            energiaSala = Math.min(100, energiaSala + regras.energiaEChuva.ganhoUsoPoder);
+        } else if (tipo === 'coleta') {
+            energiaSala = Math.min(100, energiaSala + regras.energiaEChuva.ganhoColetaItem);
+        }
+    }
+
+    function definirPeriodo(periodo: 'dia' | 'noite'): void {
+        periodoAtual = periodo;
+        if (periodo === 'noite') {
+            // Na noite, já ajusta qualquer cooldown remanescente para no máximo 45s
+            cooldownGlobalPortal = Math.min(
+                cooldownGlobalPortal,
+                regras.portalVermelho.cooldownGlobalNoiteSeg
+            );
+            if (chuvaTempoRestante > 0) {
+                chuvaTempoRestante = 0;
+                opcoes.onEncerrarChuvaPoderes?.();
             }
         }
     }
@@ -416,6 +505,9 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
     return {
         regras,
         atualizar,
+        registrarEventoEnergia,
+        definirPeriodo,
+        obterEnergiaSala: () => Math.round(energiaSala),
         consumirPortalVermelho,
         obterPortalAtivo: () => portalAtivo,
         obterResumoMedalhas,

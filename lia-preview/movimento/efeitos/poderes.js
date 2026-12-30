@@ -1793,6 +1793,76 @@ export function criarSistemaPoderes(scene, {
         return null;
     }
 
+    function ativarChuvaPoderes() {
+        const pontosAvenidaCards = [
+            [-2.4, -20],
+            [2.4, -7],
+            [-2.4, 7],
+            [2.4, 20],
+        ];
+        cardsMapa.forEach((item, idx) => {
+            if (!item.origPos) {
+                item.origPos = { x: item.root.position.x, z: item.root.position.z, groundY: item.groundY };
+            }
+            const [ax, az] = pontosAvenidaCards[idx % pontosAvenidaCards.length];
+            const p = encontrarPontoNaRua(ax, az);
+            item.groundY = p.y;
+            item.baseY = p.y + 1.08;
+            item.root.position.set(p.x, item.baseY, p.z);
+            item.halo.position.set(p.x, p.y + 0.04, p.z);
+            item.feixe.position.set(p.x, p.y + 0.65, p.z);
+            item.cooldown = 0;
+            item.respawnEmMs = 0;
+            item.root.setEnabled(true);
+            item.halo.setEnabled(true);
+            item.feixe.setEnabled(true);
+        });
+
+        const pontosAvenidaAguas = [
+            [0.0, -14],
+            [0.0, 14],
+            [2.6, 0],
+        ];
+        aguasMapa.forEach((item, idx) => {
+            if (!item.origPos) {
+                item.origPos = { x: item.root.position.x, z: item.root.position.z, groundY: item.groundY };
+            }
+            const [ax, az] = pontosAvenidaAguas[idx % pontosAvenidaAguas.length];
+            const p = encontrarPontoNaRua(ax, az);
+            item.groundY = p.y;
+            item.baseY = p.y + 0.88;
+            item.root.position.set(p.x, item.baseY, p.z);
+            item.halo.position.set(p.x, p.y + 0.04, p.z);
+            item.feixe.position.set(p.x, p.y + 0.62, p.z);
+            item.cooldown = 0;
+            item.respawnEmMs = 0;
+            item.root.setEnabled(true);
+            item.halo.setEnabled(true);
+            item.feixe.setEnabled(true);
+        });
+    }
+
+    function encerrarChuvaPoderes() {
+        cardsMapa.forEach(item => {
+            if (!item.origPos) return;
+            const { x, z, groundY } = item.origPos;
+            item.groundY = groundY;
+            item.baseY = groundY + 1.08;
+            item.root.position.set(x, item.baseY, z);
+            item.halo.position.set(x, groundY + 0.04, z);
+            item.feixe.position.set(x, groundY + 0.65, z);
+        });
+        aguasMapa.forEach(item => {
+            if (!item.origPos) return;
+            const { x, z, groundY } = item.origPos;
+            item.groundY = groundY;
+            item.baseY = groundY + 0.88;
+            item.root.position.set(x, item.baseY, z);
+            item.halo.position.set(x, groundY + 0.04, z);
+            item.feixe.position.set(x, groundY + 0.62, z);
+        });
+    }
+
     return {
         estado,
         atualizar,
@@ -1802,5 +1872,7 @@ export function criarSistemaPoderes(scene, {
         resetarParaRespawn,
         listarColetaveisAtivos,
         coletarItemPorBot,
+        ativarChuvaPoderes,
+        encerrarChuvaPoderes,
     };
 }

@@ -25,6 +25,7 @@ export interface HudJuizInstancia {
     mostrarRankingVivo: (ordenados: ParticipanteSnapshotJuiz[]) => void;
     mostrarMedalha: (ev: EventoMedalhaJuiz) => void;
     mostrarAvisoPortalVermelho: (texto: string) => void;
+    mostrarAvisoChuvaPoderes: (duracaoSeg: number) => void;
     destruir: () => void;
 }
 
@@ -386,10 +387,13 @@ export function criarHudJuiz(
         }, REGRAS_JUIZ_PADRAO.rankingVivo.atrasoAposCapturaMs);
     }
 
-    function mostrarMedalha(ev: EventoMedalhaJuiz): void {
-        if (!ev.ehLocal) return;
-        if (timerMedalHide) window.clearTimeout(timerMedalHide);
-        if (timerFly) window.clearTimeout(timerFly);
+    const filaMedalhas: EventoMedalhaJuiz[] = [];
+    let exibindoMedalha = false;
+
+    function processarFilaMedalhas(): void {
+        if (exibindoMedalha || filaMedalhas.length === 0) return;
+        const ev = filaMedalhas.shift()!;
+        exibindoMedalha = true;
 
         const imgSrc = ICONES_MEDALHA[ev.medalhaId] || ICONES_MEDALHA.furtividade_ativa;
         const qtyBadge = ev.quantidade > 1 ? `<span class="hf-medal-qty">×${ev.quantidade}</span>` : '';
@@ -416,17 +420,29 @@ export function criarHudJuiz(
         `;
         medalEl.classList.add('visivel');
 
-        // Após exibir a conquista por 2.1s, suga a medalha para a bandeja abaixo da água!
+        // Regras oficiais de leitura:
+        // - 1ª vez da medalha: 3.0s | Repetida: 2.0s | Com fila pendente (2+ seguidas): 1.0s!
+        const temProximaNaFila = filaMedalhas.length > 0;
+        const duracaoExibicaoMs = temProximaNaFila ? 1000 : ev.quantidade === 1 ? 3000 : 2000;
+
         timerFly = window.setTimeout(() => {
             medalEl.classList.remove('visivel');
             animarSuccaoMedalha(ev.medalhaId, imgSrc);
-        }, 2100);
-        timerMedalHide = window.setTimeout(() => {
-            medalEl.classList.remove('visivel');
-        }, 2700);
+            timerMedalHide = window.setTimeout(() => {
+                exibindoMedalha = false;
+                processarFilaMedalhas();
+            }, 340);
+        }, duracaoExibicaoMs);
+    }
+
+    function mostrarMedalha(ev: EventoMedalhaJuiz): void {
+        if (!ev.ehLocal) return;
+        filaMedalhas.push(ev);
+        processarFilaMedalhas();
     }
 
     function mostrarAvisoPortalVermelho(texto: string): void {
+        if (exibindoMedalha) return;
         if (timerMedalHide) window.clearTimeout(timerMedalHide);
         medalEl.style.setProperty('--hf-medal-line', 'rgba(244, 63, 94, 0.88)');
         medalEl.innerHTML = `
@@ -441,11 +457,28 @@ export function criarHudJuiz(
         }, 3200);
     }
 
+    function mostrarAvisoChuvaPoderes(duracaoSeg: number): void {
+        if (exibindoMedalha) return;
+        if (timerMedalHide) window.clearTimeout(timerMedalHide);
+        medalEl.style.setProperty('--hf-medal-line', 'rgba(250, 204, 21, 0.92)');
+        medalEl.innerHTML = `
+            <div class="hf-medal-text" style="align-items:center;">
+                <span class="hf-medal-title" style="color:#fef08a;">CHUVA DE PODERES</span>
+                <span class="hf-medal-sub">AVENIDA CENTRAL LIBERADA POR ${Math.round(duracaoSeg)}S</span>
+            </div>
+        `;
+        medalEl.classList.add('visivel');
+        timerMedalHide = window.setTimeout(() => {
+            medalEl.classList.remove('visivel');
+        }, 3600);
+    }
+
     function destruir(): void {
         if (timerRankDelay) window.clearTimeout(timerRankDelay);
         if (timerRankHide) window.clearTimeout(timerRankHide);
         if (timerMedalHide) window.clearTimeout(timerMedalHide);
         if (timerFly) window.clearTimeout(timerFly);
+        filaMedalhas.length = 0;
         root.remove();
     }
 
@@ -459,6 +492,7 @@ export function criarHudJuiz(
         mostrarRankingVivo,
         mostrarMedalha,
         mostrarAvisoPortalVermelho,
+        mostrarAvisoChuvaPoderes,
         destruir,
     };
 }
