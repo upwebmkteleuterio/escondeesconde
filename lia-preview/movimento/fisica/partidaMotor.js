@@ -156,7 +156,7 @@ export function criarMotorPartida({
             /* Feed discreto de terceiros no canto superior direito (ex.: LEO FOI CAPTURADO / MAYA RENASCEU) */
             #hfThirdPartyFeed {
                 position: fixed;
-                top: max(54px, calc(env(safe-area-inset-top) + 46px));
+                top: max(68px, calc(env(safe-area-inset-top) + 64px));
                 right: max(14px, env(safe-area-inset-right));
                 z-index: 32;
                 pointer-events: none;
@@ -253,20 +253,21 @@ export function criarMotorPartida({
             }
             #hfMatchToast {
                 position: fixed;
-                top: max(84px, calc(env(safe-area-inset-top) + 76px));
+                top: max(26dvh, calc(env(safe-area-inset-top) + 98px));
                 left: 50%;
-                transform: translateX(-50%) translateY(-6px);
+                transform: translateX(-50%) translateY(-8px);
                 z-index: 46;
                 pointer-events: none;
                 opacity: 0;
-                padding: 5px 16px;
+                padding: 11px 30px;
                 border-radius: 9999px;
-                background: rgba(10, 15, 30, 0.88);
-                border: 1px solid rgba(251, 191, 36, 0.55);
+                background: rgba(10, 15, 30, 0.90);
+                border: 1.5px solid rgba(251, 191, 36, 0.65);
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
                 color: #f8fafc;
                 font-family: 'Inter', system-ui, sans-serif;
-                font-size: 11px;
-                font-weight: 800;
+                font-size: clamp(18px, 3.2vw, 22px);
+                font-weight: 900;
                 letter-spacing: 0.1em;
                 text-transform: uppercase;
                 transition: opacity 220ms ease, transform 220ms ease;

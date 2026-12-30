@@ -461,27 +461,27 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             banner.setAttribute('role', 'status');
             banner.style.cssText = [
                 'position:fixed',
-                'top:max(84px, calc(env(safe-area-inset-top) + 76px))',
+                'top:max(26dvh, calc(env(safe-area-inset-top) + 98px))',
                 'left:50%',
-                'transform:translateX(-50%) translateY(-6px)',
+                'transform:translateX(-50%) translateY(-8px)',
                 'pointer-events:none',
                 'z-index:50',
                 'opacity:0',
                 'transition:opacity 0.35s ease, transform 0.35s ease',
-                'max-width:92vw',
-                'padding:7px 26px',
-                'background:linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.86) 18%, rgba(10,16,32,0.86) 82%, rgba(10,16,32,0) 100%)',
-                `border-top:1.5px solid ${linhaCor}`,
-                `border-bottom:1.5px solid ${linhaCor}`,
+                'max-width:94vw',
+                'padding:14px 44px',
+                'background:linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.88) 18%, rgba(10,16,32,0.88) 82%, rgba(10,16,32,0) 100%)',
+                `border-top:2px solid ${linhaCor}`,
+                `border-bottom:2px solid ${linhaCor}`,
                 'font-family:Inter,system-ui,sans-serif',
                 'text-align:center',
                 'white-space:nowrap',
             ].join(';');
             banner.innerHTML = `
-                <span style="font-size:clamp(12px,2.2vw,16px);font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${corDestaque};">
+                <span style="font-size:clamp(22px,4.2vw,30px);font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${corDestaque};">
                     ${ehCacador ? 'CAÇADOR' : 'FUGITIVO'}
                 </span>
-                <span style="font-size:clamp(11px,2vw,15px);font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#f8fafc;">
+                <span style="font-size:clamp(18px,3.4vw,26px);font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#f8fafc;">
                     &nbsp;—&nbsp;${ehCacador ? 'ENCONTRE OS FUGITIVOS' : 'ESCONDA-SE DO CAÇADOR'}
                 </span>
             `;
@@ -583,8 +583,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       // Som do botão de poder em patamar discreto (abaixo do portal/travessia/coleta)
                       audioEngine.tocarSfx('poder-ativar', 0.45);
                       if (poderId === 'supervelocidade') {
-                          // Entra 1,0s após o clique para encaixar a "destravada" no encerramento dos 15s
-                          audioEngine.tocarEfeitoPoder('poder-supervelocidade', 1000, 0.22);
+                          // Entra 0,5s após o clique para sincronizar a camada temporal com os 10s do poder
+                          audioEngine.tocarEfeitoPoder('poder-supervelocidade', 500, 0.22);
                       } else if (poderId === 'invisibilidade') {
                           // Entra 0,5s após o clique como camada atmosférica suave de translúcido
                           audioEngine.tocarEfeitoPoder('poder-invisibilidade', 500, 0.28);
