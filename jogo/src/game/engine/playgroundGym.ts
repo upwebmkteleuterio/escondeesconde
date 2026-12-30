@@ -133,6 +133,32 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
             #hfQaToggleBtn:active {
                 transform: scale(0.96);
             }
+            #hfQaQuickRow {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            #hfQaQuickVfxBtn {
+                pointer-events: auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 7px 11px;
+                border-radius: 9999px;
+                background: linear-gradient(135deg, rgba(180, 83, 9, 0.92), rgba(217, 119, 6, 0.92));
+                border: 1px solid rgba(253, 230, 138, 0.85);
+                color: #fffbeb;
+                font-size: 11px;
+                font-weight: 900;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                cursor: pointer;
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+                transition: transform 120ms ease;
+            }
+            #hfQaQuickVfxBtn:active {
+                transform: scale(0.94);
+            }
             #hfQaDrawer {
                 pointer-events: auto;
                 width: min(310px, calc(100vw - 24px));
@@ -214,7 +240,10 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
                 grid-column: 1 / -1;
             }
         </style>
-        <button id="hfQaToggleBtn" type="button">QA GYM ▾</button>
+        <div id="hfQaQuickRow">
+            <button id="hfQaQuickVfxBtn" type="button" title="Disparar absorção correndo">✨ VFX</button>
+            <button id="hfQaToggleBtn" type="button">QA GYM ▾</button>
+        </div>
         <div id="hfQaDrawer">
             <div class="hf-qa-sec">
                 <div class="hf-qa-title">Coroa 3D do Líder</div>
@@ -293,7 +322,21 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
     document.body.appendChild(root);
 
     const toggleBtn = root.querySelector('#hfQaToggleBtn') as HTMLButtonElement;
+    const quickVfxBtn = root.querySelector('#hfQaQuickVfxBtn') as HTMLButtonElement;
     const drawer = root.querySelector('#hfQaDrawer') as HTMLDivElement;
+
+    const fecharDrawer = () => {
+        drawer.classList.remove('aberto');
+        toggleBtn.textContent = 'QA GYM ▾';
+    };
+
+    const poderesCiclo = ['adrenalina', 'invisibilidade', 'raio_x', 'clones', 'supervelocidade'];
+    let vfxCicloIdx = 0;
+    const dispararVfxCiclo = () => {
+        const poderId = poderesCiclo[vfxCicloIdx % poderesCiclo.length];
+        vfxCicloIdx++;
+        deps.dispararVfxAbsorcaoNovo(poderId);
+    };
 
     const contagemQa: Partial<Record<MedalhaId, number>> = {};
 
@@ -316,6 +359,10 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
     const onToggle = () => {
         const aberto = drawer.classList.toggle('aberto');
         toggleBtn.textContent = aberto ? 'QA GYM ▴' : 'QA GYM ▾';
+    };
+
+    const onQuickVfx = () => {
+        dispararVfxCiclo();
     };
 
     const onClickDrawer = (ev: Event) => {
@@ -347,25 +394,26 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
                 deps.sistemaPoderes?.coletarPoderMisterioso?.(pos, sub);
             }
         } else if (acao === 'spawn-card') {
-            deps.sistemaPoderes?.trazerColetavelParaFrente?.('card', deps.obterPosFrente(3.6));
+            deps.sistemaPoderes?.trazerColetavelParaFrente?.('card', deps.obterPosFrente(4.2));
+            fecharDrawer();
         } else if (acao === 'spawn-agua') {
-            deps.sistemaPoderes?.trazerColetavelParaFrente?.('agua', deps.obterPosFrente(3.6));
+            deps.sistemaPoderes?.trazerColetavelParaFrente?.('agua', deps.obterPosFrente(4.2));
+            fecharDrawer();
         } else if (acao === 'dar-agua') {
             deps.sistemaEstamina?.adicionarAgua?.(1);
             deps.audioEngine.tocarSfx('agua-coleta', 0.85);
         } else if (acao === 'chuva-on') {
             deps.sistemaPoderes?.ativarChuvaPoderes?.();
             deps.hudJuiz?.mostrarAvisoChuvaPoderes(30);
+            fecharDrawer();
         } else if (acao === 'vfx-toggle') {
             const novo = !deps.obterUsarVfxNovo();
             deps.definirUsarVfxNovo(novo);
             btn.textContent = novo ? 'VFX Coleta: Novo 5 Camadas (ON)' : 'VFX Coleta: Clássico (Original)';
             btn.classList.toggle('gold', novo);
         } else if (acao === 'vfx-disparar') {
-            const poderesCiclo = ['adrenalina', 'invisibilidade', 'raio_x', 'clones', 'supervelocidade'];
-            const idx = Number(btn.dataset.vfxIdx || '0') % poderesCiclo.length;
-            btn.dataset.vfxIdx = String(idx + 1);
-            deps.dispararVfxAbsorcaoNovo(poderesCiclo[idx]);
+            fecharDrawer();
+            dispararVfxCiclo();
         } else if (acao === 'banner-cacador') {
             deps.hudJuiz?.mostrarBannerCentral({
                 titulo: 'VOCÊ É O CAÇADOR',
@@ -475,11 +523,13 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
     };
 
     toggleBtn.addEventListener('click', onToggle);
+    quickVfxBtn.addEventListener('click', onQuickVfx);
     drawer.addEventListener('click', onClickDrawer);
 
     return {
         destruir: () => {
             toggleBtn.removeEventListener('click', onToggle);
+            quickVfxBtn.removeEventListener('click', onQuickVfx);
             drawer.removeEventListener('click', onClickDrawer);
             root.remove();
         },

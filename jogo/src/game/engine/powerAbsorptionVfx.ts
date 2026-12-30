@@ -1,16 +1,15 @@
 /**
- * Motor Modular VFX de Absorção de Poderes em 5 Camadas (Babylon.js) — HIDEFALL.
+ * Motor Modular VFX de Absorção de Poderes (Babylon.js) — HIDEFALL.
  *
- * Portado de forma limpa e otimizada para mobile (sem GlowLayer extra, sem AudioContext duplicado,
- * sem conflito de FOV e com limpeza completa no dispose):
- *
- * 1. Camada 1 (`absorbGround` GLSL): Anel de choque + fumaça radial estilizada + anel rúnico no chão.
- * 2. Camada 2 (`suctionStreaks`): 16 feixes luminosos em curva Bézier do Card até o peito em movimento.
- * 3. Camada 3 (`absorbVortex` GLSL): 2 cilindros espirais contra-rotativos (UV scroll + dissolve) no jogador.
- * 4. Camada 4 (`absorbedOrbs` + micro-faíscas): 18 bolinhas com halo aveludado que saem do Card,
- *    perseguem o jogador em movimento (rastro elástico) e ESPIRALAM PARA DENTRO do centro do corpo
- *    até serem totalmente absorvidas (zero "efeito mosca").
- * 5. Camada 5 (`absorbShell` GLSL + PointLight): Pulso Fresnel varrendo o corpo + luz momentânea no chão.
+ * Refinado a partir do teste no Playground:
+ * 1. Anel de Choque + Fumaça Radial no Chão (`hfAbsorbGround` GLSL) onde o Card foi coletado.
+ * 2. Vórtice Espiral Ascendente (`hfAbsorbVortex` GLSL) — o giro luminoso em volta do personagem.
+ * 3. Partículas / Bolinhas Mágicas que SE SOLTAM no lugar do Card:
+ *    - Estouram e flutuam brevemente na posição onde o Card estava;
+ *    - Em seguida voam em curva perseguindo o jogador em movimento (mesmo correndo para longe!)
+ *      até mergulharem e serem absorvidas no centro do peito (`y + 1.05`).
+ *    - Halo 100% circular suave em `ALPHA_ADD` com `emissiveTexture` (ZERO quadrado, ZERO borda).
+ * 4. Luz dinâmica momentânea no asfalto acompanhando a absorção (SEM cápsula de remédio no corpo!).
  */
 
 export type PoderVfxId = 'adrenalina' | 'invisibilidade' | 'raio_x' | 'clones' | 'supervelocidade';
@@ -170,72 +169,26 @@ function registrarShadersAbsorcao(BABYLON: any): void {
             }
         `;
     }
-
-    if (!BABYLON.Effect.ShadersStore['hfAbsorbShellVertexShader']) {
-        BABYLON.Effect.ShadersStore['hfAbsorbShellVertexShader'] = `
-            precision highp float;
-            attribute vec3 position;
-            attribute vec3 normal;
-            uniform mat4 world;
-            uniform mat4 worldViewProjection;
-            uniform float inflate;
-            varying vec3 vWorldPos;
-            varying vec3 vWorldNormal;
-            varying float vLocalY;
-            void main(void) {
-                vec3 displaced = position + normal * inflate;
-                vec4 wp = world * vec4(displaced, 1.0);
-                vWorldPos = wp.xyz;
-                vWorldNormal = normalize(mat3(world) * normal);
-                vLocalY = position.y;
-                gl_Position = worldViewProjection * vec4(displaced, 1.0);
-            }
-        `;
-        BABYLON.Effect.ShadersStore['hfAbsorbShellFragmentShader'] = `
-            precision highp float;
-            varying vec3 vWorldPos;
-            varying vec3 vWorldNormal;
-            varying float vLocalY;
-            uniform vec3 cameraPos;
-            uniform vec3 coreColor;
-            uniform vec3 midColor;
-            uniform float scanY;
-            uniform float intensity;
-
-            void main(void) {
-                if (intensity <= 0.01) discard;
-                vec3 N = normalize(vWorldNormal);
-                vec3 V = normalize(cameraPos - vWorldPos);
-                float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.1);
-
-                float band = exp(-pow((vLocalY - scanY) * 5.2, 2.0));
-                float alpha = (fresnel * 0.72 + band * 0.85) * intensity;
-                if (alpha < 0.02) discard;
-
-                vec3 col = mix(midColor * 1.5, coreColor * 2.1, clamp(band * 0.85 + fresnel * 0.35, 0.0, 1.0));
-                gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
-            }
-        `;
-    }
 }
 
 export function criarPowerAbsorptionVfx(
     BABYLON: any,
     scene: any,
-    targetRootNode: any,
-    camera?: any
+    targetRootNode: any
 ): PowerAbsorptionVfxInstancia {
     registrarShadersAbsorcao(BABYLON);
 
+    // Textura radial 100% circular com borda preta/transparente (em ALPHA_ADD preto = 100% invisível, zero quadrado!)
     const glowDotTex = new BABYLON.DynamicTexture('hfAbsorbGlowDotTex', { width: 64, height: 64 }, scene, true);
     glowDotTex.hasAlpha = true;
     {
         const ctx = glowDotTex.getContext();
-        const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+        ctx.clearRect(0, 0, 64, 64);
+        const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
         g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-        g.addColorStop(0.35, 'rgba(255,255,255,0.78)');
-        g.addColorStop(0.7, 'rgba(255,255,255,0.24)');
-        g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        g.addColorStop(0.32, 'rgba(255,255,255,0.72)');
+        g.addColorStop(0.65, 'rgba(255,255,255,0.18)');
+        g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(32, 32, 30, 0, Math.PI * 2);
@@ -244,103 +197,52 @@ export function criarPowerAbsorptionVfx(
     }
 
     const groundWaves: Array<{ mesh: any; mat: any; age: number; duration: number }> = [];
-    const suctionStreaks: Array<{
-        mesh: any;
-        mat: any;
-        isMatOwner: boolean;
-        startPos: any;
-        apexOffset: any;
-        delay: number;
-        age: number;
-        duration: number;
-    }> = [];
     const vortexes: Array<{ mesh: any; mat: any; heightOff: number; rotSpd: number; age: number; duration: number }> = [];
-    const absorbedOrbs: Array<{
+
+    // Bolinhas luminosas que se soltam na posição do Card, flutuam brevemente e depois voam
+    // perseguindo o centro do corpo do jogador até serem absorvidas!
+    const cardMotes: Array<{
         mesh: any;
         mat: any;
         haloMat: any;
         isMatOwner: boolean;
-        angle: number;
-        angularSpeed: number;
-        initialRadius: number;
-        initialHeight: number;
-        delay: number;
+        cardOrigin: any;
+        floatOffset: any;
+        curveOffset: any;
+        hoverDuration: number;
+        flyDuration: number;
         age: number;
-        duration: number;
-        followRate: number;
+        bobPhase: number;
     }> = [];
 
     let buffTimeLeft = 0;
-    let bodyPulseTimer = 0;
-    const BODY_PULSE_DUR = 1.25;
 
     // Luz dinâmica momentânea que ilumina o chão sob o personagem durante a absorção
     const absorbLight = new BABYLON.PointLight('hfAbsorbDynLight', new BABYLON.Vector3(0, 1.3, 0), scene);
     absorbLight.range = 9.5;
     absorbLight.intensity = 0;
 
-    // Camada 5: Casca Fresnel no corpo do jogador
-    const shellMat = new BABYLON.ShaderMaterial(
-        'hfAbsorbBodyShellMat',
-        scene,
-        { vertex: 'hfAbsorbShell', fragment: 'hfAbsorbShell' },
-        {
-            attributes: ['position', 'normal'],
-            uniforms: ['world', 'worldViewProjection', 'cameraPos', 'coreColor', 'midColor', 'inflate', 'scanY', 'intensity'],
-            needAlphaBlending: true,
-        }
-    );
-    shellMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
-    shellMat.backFaceCulling = true;
-    shellMat.disableDepthWrite = true;
-    shellMat.setFloat('inflate', 0.045);
-    shellMat.setFloat('intensity', 0);
-
-    const shellMesh = BABYLON.MeshBuilder.CreateCapsule(
-        'hfAbsorbBodyShell',
-        { radius: 0.36, height: 1.72, tessellation: 14, subdivisions: 6 },
-        scene
-    );
-    shellMesh.position.set(0, 1.02, 0);
-    shellMesh.parent = targetRootNode;
-    shellMesh.material = shellMat;
-    shellMesh.isVisible = false;
-    shellMesh.isPickable = false;
-
-    // Camada 4B: Rastro leve de micro-faíscas durante a absorção
-    const trailPs = new BABYLON.ParticleSystem('hfAbsorbTrailPs', 110, scene);
+    // Micro-faíscas sutis que acompanham o momento da absorção
+    const trailPs = new BABYLON.ParticleSystem('hfAbsorbTrailPs', 90, scene);
     trailPs.particleTexture = glowDotTex;
     trailPs.emitter = targetRootNode;
-    trailPs.minEmitBox = new BABYLON.Vector3(-0.32, 0.45, -0.32);
-    trailPs.maxEmitBox = new BABYLON.Vector3(0.32, 1.35, 0.32);
+    trailPs.minEmitBox = new BABYLON.Vector3(-0.3, 0.5, -0.3);
+    trailPs.maxEmitBox = new BABYLON.Vector3(0.3, 1.35, 0.3);
     trailPs.blendMode = BABYLON.ParticleSystem.BLENDMODE_ADD;
-    trailPs.minSize = 0.06;
-    trailPs.maxSize = 0.16;
-    trailPs.minLifeTime = 0.32;
-    trailPs.maxLifeTime = 0.72;
-    trailPs.direction1 = new BABYLON.Vector3(-0.28, 0.25, -0.28);
-    trailPs.direction2 = new BABYLON.Vector3(0.28, 0.85, 0.28);
-    trailPs.minEmitPower = 0.25;
-    trailPs.maxEmitPower = 0.75;
+    trailPs.minSize = 0.05;
+    trailPs.maxSize = 0.14;
+    trailPs.minLifeTime = 0.28;
+    trailPs.maxLifeTime = 0.65;
+    trailPs.direction1 = new BABYLON.Vector3(-0.25, 0.25, -0.25);
+    trailPs.direction2 = new BABYLON.Vector3(0.25, 0.85, 0.25);
+    trailPs.minEmitPower = 0.2;
+    trailPs.maxEmitPower = 0.65;
     trailPs.emitRate = 0;
     trailPs.start();
 
     const chestTmp = new BABYLON.Vector3();
-    const prevTmp = new BABYLON.Vector3();
-    const lookTmp = new BABYLON.Vector3();
+    const p0Tmp = new BABYLON.Vector3();
     const p1Tmp = new BABYLON.Vector3();
-
-    function limparOrbs(): void {
-        for (let i = 0; i < absorbedOrbs.length; i++) {
-            const o = absorbedOrbs[i];
-            o.mesh.dispose();
-            if (o.isMatOwner) {
-                o.mat.dispose();
-                o.haloMat.dispose();
-            }
-        }
-        absorbedOrbs.length = 0;
-    }
 
     function disparar(origem: { x: number; y: number; z: number }, poderId?: string): void {
         const chave = (poderId && poderId in PALETAS_PODER ? poderId : 'adrenalina') as PoderVfxId;
@@ -351,9 +253,9 @@ export function criarPowerAbsorptionVfx(
         const cSmoke = new BABYLON.Color3(...pal.smoke);
         const uid = `${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
-        buffTimeLeft = 1.9;
+        buffTimeLeft = 1.65;
 
-        // ---- CAMADA 1: Onda de Choque + Fumaça Radial no Chão ----
+        // ---- 1. ANEL DE CHOQUE + FUMAÇA RADIAL NO CHÃO DO CARD ----
         const gMat = new BABYLON.ShaderMaterial(
             `hfGW_${uid}`,
             scene,
@@ -372,43 +274,13 @@ export function criarPowerAbsorptionVfx(
         gMat.disableDepthWrite = true;
         gMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
 
-        const disc = BABYLON.MeshBuilder.CreateGround(`hfGWDisc_${uid}`, { width: 6.8, height: 6.8 }, scene);
+        const disc = BABYLON.MeshBuilder.CreateGround(`hfGWDisc_${uid}`, { width: 6.4, height: 6.4 }, scene);
         disc.position.set(origem.x, (origem.y || 0) + 0.055, origem.z);
         disc.material = gMat;
         disc.isPickable = false;
-        groundWaves.push({ mesh: disc, mat: gMat, age: 0, duration: 1.05 });
+        groundWaves.push({ mesh: disc, mat: gMat, age: 0, duration: 1.0 });
 
-        // ---- CAMADA 2: 16 Feixes de Sucção do Card -> Peito em Movimento ----
-        const streakMat = new BABYLON.StandardMaterial(`hfStrMat_${uid}`, scene);
-        streakMat.emissiveColor = cCore.scale(0.6).add(cMid.scale(0.9));
-        streakMat.disableLighting = true;
-        streakMat.alpha = 0.95;
-
-        const streakCount = 16;
-        for (let i = 0; i < streakCount; i++) {
-            const ang = (i / streakCount) * Math.PI * 2 + Math.random() * 0.4;
-            const spreadR = 1.15 + Math.random() * 1.3;
-            const spreadY = 0.45 + Math.random() * 1.5;
-
-            const mesh = BABYLON.MeshBuilder.CreateSphere(`hfStr_${uid}_${i}`, { diameter: 0.13, segments: 6 }, scene);
-            mesh.scaling.set(0.65, 0.65, 2.2);
-            mesh.position.set(origem.x, (origem.y || 0) + 1.05, origem.z);
-            mesh.material = streakMat;
-            mesh.isPickable = false;
-
-            suctionStreaks.push({
-                mesh,
-                mat: streakMat,
-                isMatOwner: i === 0,
-                startPos: new BABYLON.Vector3(origem.x, (origem.y || 0) + 1.05, origem.z),
-                apexOffset: new BABYLON.Vector3(Math.cos(ang) * spreadR, spreadY, Math.sin(ang) * spreadR),
-                delay: Math.random() * 0.14,
-                age: 0,
-                duration: 0.52 + Math.random() * 0.22,
-            });
-        }
-
-        // ---- CAMADA 3: Vórtice Espiral Ascendente (Acompanha o Jogador) ----
+        // ---- 2. VÓRTICE ESPIRAL (O GIRO LUMINOSO EM VOLTA DO PERSONAGEM) ----
         [
             { rBot: 0.68, rTop: 1.22, h: 2.3, rotSpd: 3.8, dur: 1.05 },
             { rBot: 0.46, rTop: 0.84, h: 2.0, rotSpd: -5.2, dur: 0.9 },
@@ -447,56 +319,74 @@ export function criarPowerAbsorptionVfx(
             vortexes.push({ mesh: cyl, mat: vMat, heightOff: vDef.h * 0.46, rotSpd: vDef.rotSpd, age: 0, duration: vDef.dur });
         });
 
-        // ---- CAMADA 4: 18 Bolinhas Mágicas que SEGUEM e são SUGADAS para o CENTRO DO CORPO! ----
-        limparOrbs();
-        const orbMat = new BABYLON.StandardMaterial(`hfOrbMat_${uid}`, scene);
-        orbMat.emissiveColor = cCore.scale(0.6).add(cMid.scale(0.95));
+        // ---- 3. BOLINHAS MÁGICAS QUE SE SOLTAM DO CARD E VOAM PARA DENTRO DO CENTRO DO JOGADOR ----
+        const orbMat = new BABYLON.StandardMaterial(`hfMoteCore_${uid}`, scene);
+        orbMat.diffuseColor = new BABYLON.Color3(0, 0, 0);
+        orbMat.emissiveColor = cCore.scale(0.65).add(cMid.scale(0.85));
         orbMat.disableLighting = true;
 
-        const haloMat = new BABYLON.StandardMaterial(`hfOrbHalo_${uid}`, scene);
-        haloMat.diffuseTexture = glowDotTex;
+        // Halo 100% circular usando emissiveTexture + diffuseColor preto + ALPHA_ADD (ZERO quadrado!)
+        const haloMat = new BABYLON.StandardMaterial(`hfMoteHalo_${uid}`, scene);
+        haloMat.diffuseColor = new BABYLON.Color3(0, 0, 0);
+        haloMat.specularColor = new BABYLON.Color3(0, 0, 0);
+        haloMat.emissiveTexture = glowDotTex;
         haloMat.emissiveColor = cMid;
-        haloMat.useAlphaFromDiffuseTexture = true;
+        haloMat.opacityTexture = glowDotTex;
+        haloMat.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
         haloMat.disableLighting = true;
         haloMat.disableDepthWrite = true;
         haloMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
         haloMat.backFaceCulling = false;
 
-        const totalOrbs = 18;
-        for (let i = 0; i < totalOrbs; i++) {
-            const size = 0.08 + (i % 4) * 0.026;
-            const orb = BABYLON.MeshBuilder.CreateSphere(`hfOrb_${uid}_${i}`, { diameter: size, segments: 8 }, scene);
+        const totalMotes = 20;
+        const cardOrigin = new BABYLON.Vector3(origem.x, (origem.y || 0) + 1.05, origem.z);
+
+        for (let i = 0; i < totalMotes; i++) {
+            const size = 0.065 + (i % 4) * 0.022;
+            const orb = BABYLON.MeshBuilder.CreateSphere(`hfMote_${uid}_${i}`, { diameter: size, segments: 8 }, scene);
             orb.material = orbMat;
             orb.isPickable = false;
 
-            const halo = BABYLON.MeshBuilder.CreatePlane(`hfOrbH_${uid}_${i}`, { size: size * 3.8 }, scene);
+            const halo = BABYLON.MeshBuilder.CreatePlane(`hfMoteH_${uid}_${i}`, { size: size * 3.6 }, scene);
             halo.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
             halo.material = haloMat;
             halo.parent = orb;
             halo.isPickable = false;
 
-            // Saem da carta no instante da coleta e espiralam sendo sugadas até o peito do jogador!
-            const startAng = (i / totalOrbs) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-            orb.position.set(
-                origem.x + Math.cos(startAng) * 0.35,
-                (origem.y || 0) + 0.85 + (Math.random() - 0.5) * 0.55,
-                origem.z + Math.sin(startAng) * 0.35
+            // Espalhamento natural em volta do lugar onde o Card estava
+            const ang = (i / totalMotes) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+            const rSpread = 0.65 + Math.random() * 1.15;
+            const ySpread = -0.35 + Math.random() * 1.15;
+
+            const floatOffset = new BABYLON.Vector3(
+                Math.cos(ang) * rSpread,
+                ySpread,
+                Math.sin(ang) * rSpread
             );
 
-            absorbedOrbs.push({
+            // Ponto de curva lateral para cada bolinha fazer um arco mágico bonito até o peito do jogador
+            const curveAng = ang + (i % 2 === 0 ? 0.75 : -0.75);
+            const curveOffset = new BABYLON.Vector3(
+                Math.cos(curveAng) * (0.9 + Math.random() * 0.9),
+                0.35 + Math.random() * 0.85,
+                Math.sin(curveAng) * (0.9 + Math.random() * 0.9)
+            );
+
+            orb.position.copyFrom(cardOrigin);
+
+            cardMotes.push({
                 mesh: orb,
                 mat: orbMat,
                 haloMat,
                 isMatOwner: i === 0,
-                angle: startAng,
-                angularSpeed: (3.2 + (i % 5) * 0.65) * (i % 2 === 0 ? 1 : -1),
-                initialRadius: 1.15 + (i % 4) * 0.32,
-                initialHeight: 0.35 + (i / totalOrbs) * 1.55,
-                // Escalonamento suave para parecer um fluxo contínuo de energia entrando no corpo
-                delay: (i / totalOrbs) * 0.32,
+                cardOrigin: cardOrigin.clone(),
+                floatOffset,
+                curveOffset,
+                // Ficam flutuando brevemente onde o card estava (0.18s -> 0.58s escalonado) e depois voam p/ o jogador!
+                hoverDuration: 0.18 + (i / totalMotes) * 0.42,
+                flyDuration: 0.55 + (i % 5) * 0.11,
                 age: 0,
-                duration: 1.15 + (i % 4) * 0.16,
-                followRate: 5.5 + (i % 5) * 1.1,
+                bobPhase: Math.random() * Math.PI * 2,
             });
         }
 
@@ -504,20 +394,16 @@ export function criarPowerAbsorptionVfx(
         trailPs.color2 = new BABYLON.Color4(cMid.r, cMid.g, cMid.b, 0.78);
         trailPs.colorDead = new BABYLON.Color4(cEdge.r, cEdge.g, cEdge.b, 0.0);
 
-        // ---- CAMADA 5: Pulso Fresnel no Corpo + Luz no Asfalto ----
-        bodyPulseTimer = BODY_PULSE_DUR;
+        // ---- 4. LUZ MOMENTÂNEA NO ASFALTO ----
         absorbLight.diffuse = cMid;
-        absorbLight.intensity = 3.8;
-        shellMat.setColor3('coreColor', cCore);
-        shellMat.setColor3('midColor', cMid);
-        shellMesh.isVisible = true;
+        absorbLight.intensity = 3.4;
     }
 
     function atualizar(dt: number, nowSec: number, velocidadeNorm: number): void {
         const targetPos = targetRootNode.position;
-        chestTmp.set(targetPos.x, targetPos.y + 1.08, targetPos.z);
+        chestTmp.set(targetPos.x, targetPos.y + 1.06, targetPos.z);
 
-        // 1) Ondas de Choque + Fumaça no Chão
+        // 1) Ondas de Choque + Fumaça no Chão do Card
         for (let i = groundWaves.length - 1; i >= 0; i--) {
             const gw = groundWaves[i];
             gw.age += dt;
@@ -531,42 +417,7 @@ export function criarPowerAbsorptionVfx(
             }
         }
 
-        // 2) Feixes de Sucção em curva Bézier até o peito em movimento
-        for (let i = suctionStreaks.length - 1; i >= 0; i--) {
-            const st = suctionStreaks[i];
-            if (st.delay > 0) {
-                st.delay -= dt;
-                st.mesh.isVisible = false;
-                continue;
-            }
-            st.mesh.isVisible = true;
-            st.age += dt;
-            const t = Math.min(1, st.age / st.duration);
-
-            const p0 = st.startPos;
-            p1Tmp.set(p0.x + st.apexOffset.x, p0.y + st.apexOffset.y, p0.z + st.apexOffset.z);
-            const inv = 1 - t;
-            const nx = inv * inv * p0.x + 2 * inv * t * p1Tmp.x + t * t * chestTmp.x;
-            const ny = inv * inv * p0.y + 2 * inv * t * p1Tmp.y + t * t * chestTmp.y;
-            const nz = inv * inv * p0.z + 2 * inv * t * p1Tmp.z + t * t * chestTmp.z;
-
-            prevTmp.copyFrom(st.mesh.position);
-            st.mesh.position.set(nx, ny, nz);
-            if (BABYLON.Vector3.DistanceSquared(prevTmp, st.mesh.position) > 0.00001) {
-                lookTmp.set(nx + (nx - prevTmp.x), ny + (ny - prevTmp.y), nz + (nz - prevTmp.z));
-                st.mesh.lookAt(lookTmp);
-            }
-            const sc = Math.sin(t * Math.PI) * 1.15;
-            st.mesh.scaling.set(0.65 * sc, 0.65 * sc, 2.5 * sc);
-
-            if (t >= 1) {
-                st.mesh.dispose();
-                if (st.isMatOwner) st.mat.dispose();
-                suctionStreaks.splice(i, 1);
-            }
-        }
-
-        // 3) Vórtice Espiral grudado no jogador
+        // 2) Vórtice Espiral acompanhando o jogador
         for (let i = vortexes.length - 1; i >= 0; i--) {
             const vx = vortexes[i];
             vx.age += dt;
@@ -584,88 +435,74 @@ export function criarPowerAbsorptionVfx(
             }
         }
 
-        // 4) Bolinhas Mágicas: abrem da carta, perseguem o jogador e são SUGADAS em espiral para o centro do corpo!
-        for (let i = absorbedOrbs.length - 1; i >= 0; i--) {
-            const orb = absorbedOrbs[i];
-            if (orb.delay > 0) {
-                orb.delay -= dt;
-                orb.mesh.isVisible = false;
-                continue;
-            }
-            orb.mesh.isVisible = true;
-            orb.age += dt;
-            const t = Math.min(1, orb.age / orb.duration); // 0 -> 1 (absorvido!)
+        // 3) Bolinhas que se soltaram no Card -> flutuam lá -> voam perseguindo o centro do corpo!
+        for (let i = cardMotes.length - 1; i >= 0; i--) {
+            const m = cardMotes[i];
+            m.age += dt;
 
-            // Fase 1 (0 -> 0.28): abre em arco ao redor do jogador; Fase 2 (0.28 -> 1.0): suga acelerando até raio 0 no peito!
-            let radiusNow: number;
-            let heightTarget: number;
-            if (t < 0.28) {
-                const k = t / 0.28;
-                const easeOut = 1 - (1 - k) * (1 - k);
-                radiusNow = 0.35 + (orb.initialRadius - 0.35) * easeOut;
-                heightTarget = targetPos.y + orb.initialHeight;
+            if (m.age <= m.hoverDuration) {
+                // Fase 1: Solta do Card e flutua levemente na posição onde o Card estava
+                const tH = Math.min(1, m.age / m.hoverDuration);
+                const burst = 1 - Math.pow(1 - tH, 2.5);
+                const bobY = Math.sin(nowSec * 5.2 + m.bobPhase) * 0.08;
+                m.mesh.position.set(
+                    m.cardOrigin.x + m.floatOffset.x * burst,
+                    m.cardOrigin.y + m.floatOffset.y * burst + bobY,
+                    m.cardOrigin.z + m.floatOffset.z * burst
+                );
+                const popIn = Math.min(1, m.age / 0.12);
+                m.mesh.scaling.setAll(popIn);
             } else {
-                const k = (t - 0.28) / 0.72; // 0 -> 1
-                const pullEase = k * k; // acelera conforme entra no corpo!
-                radiusNow = orb.initialRadius * (1 - pullEase);
-                heightTarget = targetPos.y + orb.initialHeight * (1 - pullEase) + 1.08 * pullEase;
-            }
+                // Fase 2: Voa em curva Bézier da posição onde estava perto do Card até o peito VIVO do jogador!
+                const tFlyRaw = Math.min(1, (m.age - m.hoverDuration) / m.flyDuration);
+                // Ease-in suave: acelera conforme é sugada para dentro do corpo!
+                const t = tFlyRaw * tFlyRaw * (2.2 - 1.2 * tFlyRaw);
+                const inv = 1 - t;
 
-            // Gira cada vez mais rápido conforme é puxada para dentro (efeito redemoinho de absorção!)
-            orb.angle += orb.angularSpeed * (1 + t * 2.2 + velocidadeNorm * 0.5) * dt;
-            const goalX = targetPos.x + Math.cos(orb.angle) * radiusNow;
-            const goalZ = targetPos.z + Math.sin(orb.angle) * radiusNow;
+                p0Tmp.set(
+                    m.cardOrigin.x + m.floatOffset.x,
+                    m.cardOrigin.y + m.floatOffset.y,
+                    m.cardOrigin.z + m.floatOffset.z
+                );
+                // Ponto de controle no meio do caminho (acompanha o movimento do jogador!)
+                p1Tmp.set(
+                    (p0Tmp.x + chestTmp.x) * 0.5 + m.curveOffset.x * 0.65,
+                    (p0Tmp.y + chestTmp.y) * 0.5 + m.curveOffset.y * 0.65,
+                    (p0Tmp.z + chestTmp.z) * 0.5 + m.curveOffset.z * 0.65
+                );
 
-            // Elasticidade maior no início (rastro ao correr) e puxão firme no final para entrar no peito mesmo correndo!
-            const pullRate = orb.followRate + t * t * 14.0;
-            const alpha = 1 - Math.exp(-pullRate * dt);
-            orb.mesh.position.x += (goalX - orb.mesh.position.x) * alpha;
-            orb.mesh.position.y += (heightTarget - orb.mesh.position.y) * alpha;
-            orb.mesh.position.z += (goalZ - orb.mesh.position.z) * alpha;
+                const nx = inv * inv * p0Tmp.x + 2 * inv * t * p1Tmp.x + t * t * chestTmp.x;
+                const ny = inv * inv * p0Tmp.y + 2 * inv * t * p1Tmp.y + t * t * chestTmp.y;
+                const nz = inv * inv * p0Tmp.z + 2 * inv * t * p1Tmp.z + t * t * chestTmp.z;
+                m.mesh.position.set(nx, ny, nz);
 
-            // Cresce ao nascer e encolhe nos últimos 18% ao mergulhar dentro do peito
-            const fadeIn = Math.min(1, t / 0.14);
-            const sinkScale = t > 0.82 ? Math.max(0.05, 1 - (t - 0.82) / 0.18) : 1.0;
-            orb.mesh.scaling.setAll(fadeIn * sinkScale);
+                // Encolhe nos últimos 20% ao entrar dentro do corpo
+                const sinkScale = tFlyRaw > 0.8 ? Math.max(0.05, 1 - (tFlyRaw - 0.8) / 0.2) : 1.0;
+                m.mesh.scaling.setAll(sinkScale);
 
-            if (t >= 1) {
-                orb.mesh.dispose();
-                if (orb.isMatOwner) {
-                    orb.mat.dispose();
-                    orb.haloMat.dispose();
+                if (tFlyRaw >= 1) {
+                    m.mesh.dispose();
+                    if (m.isMatOwner) {
+                        m.mat.dispose();
+                        m.haloMat.dispose();
+                    }
+                    cardMotes.splice(i, 1);
                 }
-                absorbedOrbs.splice(i, 1);
             }
         }
 
-        // Micro-faíscas ativas enquanto a magia está sendo absorvida
+        // Micro-faíscas sutis durante a absorção
         if (buffTimeLeft > 0) {
             buffTimeLeft = Math.max(0, buffTimeLeft - dt);
-            trailPs.emitRate = Math.round(16 + velocidadeNorm * 34);
+            trailPs.emitRate = Math.round(12 + velocidadeNorm * 28);
         } else {
             trailPs.emitRate = 0;
         }
 
-        // 5) Pulso Fresnel no Corpo + Luz no Asfalto
+        // Luz momentânea acompanhando o jogador
         absorbLight.position.set(targetPos.x, targetPos.y + 1.3, targetPos.z);
-        const alvoLuz = buffTimeLeft > 0 ? 1.25 : 0;
+        const alvoLuz = buffTimeLeft > 0 ? 1.1 : 0;
         absorbLight.intensity = BABYLON.Scalar.Lerp(absorbLight.intensity, alvoLuz, Math.min(1, dt * 4.5));
-
-        if (bodyPulseTimer > 0) {
-            bodyPulseTimer = Math.max(0, bodyPulseTimer - dt);
-            const p = 1 - bodyPulseTimer / BODY_PULSE_DUR;
-            const scanY = -0.85 + p * 1.95;
-            const env = Math.sin(p * Math.PI);
-            const camAtiva = camera || scene.activeCamera;
-            if (camAtiva?.position) {
-                shellMat.setVector3('cameraPos', camAtiva.position);
-            }
-            shellMat.setFloat('scanY', scanY);
-            shellMat.setFloat('intensity', env * 0.92);
-            shellMesh.isVisible = true;
-        } else {
-            shellMesh.isVisible = false;
-        }
     }
 
     function destruir(): void {
@@ -674,21 +511,21 @@ export function criarPowerAbsorptionVfx(
             gw.mat.dispose();
         }
         groundWaves.length = 0;
-        for (const st of suctionStreaks) {
-            st.mesh.dispose();
-            if (st.isMatOwner) st.mat.dispose();
-        }
-        suctionStreaks.length = 0;
         for (const vx of vortexes) {
             vx.mesh.dispose();
             vx.mat.dispose();
         }
         vortexes.length = 0;
-        limparOrbs();
+        for (const m of cardMotes) {
+            m.mesh.dispose();
+            if (m.isMatOwner) {
+                m.mat.dispose();
+                m.haloMat.dispose();
+            }
+        }
+        cardMotes.length = 0;
         trailPs.stop();
         trailPs.dispose();
-        shellMesh.dispose();
-        shellMat.dispose();
         absorbLight.dispose();
         glowDotTex.dispose();
     }
