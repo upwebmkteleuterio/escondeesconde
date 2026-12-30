@@ -611,7 +611,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             : null;
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
 
-    const hudJuiz = modoCena === 'cidade' ? criarHudJuiz(papelParam) : null;
+    const hudJuiz = modoCena === 'cidade' ? criarHudJuiz(papelParam, emPartida) : null;
     const efeitosJuiz3D = modoCena === 'cidade' ? criarEfeitosJuiz3D(BABYLON, scene) : null;
     if (nivelLiderLocal >= 1 && efeitosJuiz3D) {
         efeitosJuiz3D.ativarCoroaLider(playerRoot);
@@ -1866,6 +1866,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 cronometroCiclo?.sincronizarInicioPartida(startedAtMs);
             }
             if (emPartida && !entradaDisparada) {
+                hudJuiz?.mostrarBandeja();
                 iniciarSequenciaEntradaPartida();
             }
         },

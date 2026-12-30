@@ -21,13 +21,17 @@ export const ICONES_MEDALHA: Record<MedalhaId, string> = {
 };
 
 export interface HudJuizInstancia {
+    mostrarBandeja: () => void;
     mostrarRankingVivo: (ordenados: ParticipanteSnapshotJuiz[]) => void;
     mostrarMedalha: (ev: EventoMedalhaJuiz) => void;
     mostrarAvisoPortalVermelho: (texto: string) => void;
     destruir: () => void;
 }
 
-export function criarHudJuiz(papelJogador: 'cacador' | 'fugitivo' = 'fugitivo'): HudJuizInstancia {
+export function criarHudJuiz(
+    papelJogador: 'cacador' | 'fugitivo' = 'fugitivo',
+    iniciarOculto = false
+): HudJuizInstancia {
     document.getElementById('hfJuizHudRoot')?.remove();
 
     const medalhasDoPapel: MedalhaId[] =
@@ -43,7 +47,7 @@ export function criarHudJuiz(papelJogador: 'cacador' | 'fugitivo' = 'fugitivo'):
                 position: fixed;
                 inset: 0;
                 pointer-events: none;
-                z-index: 47;
+                z-index: 25;
                 font-family: 'Inter', system-ui, sans-serif;
             }
             /* Bandeja de Medalhas Conquistadas no topo esquerdo (abaixo de Vida -> Estamina -> Água) */
@@ -55,6 +59,11 @@ export function criarHudJuiz(papelJogador: 'cacador' | 'fugitivo' = 'fugitivo'):
                 align-items: center;
                 gap: 6px;
                 z-index: 25;
+                opacity: ${iniciarOculto ? '0' : '1'};
+                transition: opacity 280ms ease;
+            }
+            #hfMedalTray.visivel {
+                opacity: 1;
             }
             .hf-tray-medal {
                 position: relative;
@@ -440,7 +449,13 @@ export function criarHudJuiz(papelJogador: 'cacador' | 'fugitivo' = 'fugitivo'):
         root.remove();
     }
 
+    function mostrarBandeja(): void {
+        trayEl.classList.add('visivel');
+        trayEl.style.opacity = '1';
+    }
+
     return {
+        mostrarBandeja,
         mostrarRankingVivo,
         mostrarMedalha,
         mostrarAvisoPortalVermelho,
