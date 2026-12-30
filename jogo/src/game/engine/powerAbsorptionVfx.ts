@@ -199,12 +199,11 @@ export function criarPowerAbsorptionVfx(
     const groundWaves: Array<{ mesh: any; mat: any; age: number; duration: number }> = [];
     const vortexes: Array<{ mesh: any; mat: any; heightOff: number; rotSpd: number; age: number; duration: number }> = [];
 
-    // Bolinhas luminosas que se soltam na posição do Card, flutuam brevemente e depois voam
-    // perseguindo o centro do corpo do jogador até serem absorvidas!
+    // Bolinhas luminosas 3D puras (sem plano/quadrado de halo!) que se soltam no lugar do Card,
+    // flutuam brevemente e depois voam perseguindo o centro do corpo do jogador até serem absorvidas!
     const cardMotes: Array<{
         mesh: any;
         mat: any;
-        haloMat: any;
         isMatOwner: boolean;
         cardOrigin: any;
         floatOffset: any;
@@ -319,39 +318,21 @@ export function criarPowerAbsorptionVfx(
             vortexes.push({ mesh: cyl, mat: vMat, heightOff: vDef.h * 0.46, rotSpd: vDef.rotSpd, age: 0, duration: vDef.dur });
         });
 
-        // ---- 3. BOLINHAS MÁGICAS QUE SE SOLTAM DO CARD E VOAM PARA DENTRO DO CENTRO DO JOGADOR ----
+        // ---- 3. BOLINHAS MÁGICAS 3D PURAS (SEM PLANO/QUADRADO!) QUE SE SOLTAM DO CARD E VOAM PARA O CENTRO DO JOGADOR ----
         const orbMat = new BABYLON.StandardMaterial(`hfMoteCore_${uid}`, scene);
         orbMat.diffuseColor = new BABYLON.Color3(0, 0, 0);
-        orbMat.emissiveColor = cCore.scale(0.65).add(cMid.scale(0.85));
+        orbMat.specularColor = new BABYLON.Color3(0, 0, 0);
+        orbMat.emissiveColor = cCore.scale(0.55).add(cMid.scale(0.95));
         orbMat.disableLighting = true;
 
-        // Halo 100% circular usando emissiveTexture + diffuseColor preto + ALPHA_ADD (ZERO quadrado!)
-        const haloMat = new BABYLON.StandardMaterial(`hfMoteHalo_${uid}`, scene);
-        haloMat.diffuseColor = new BABYLON.Color3(0, 0, 0);
-        haloMat.specularColor = new BABYLON.Color3(0, 0, 0);
-        haloMat.emissiveTexture = glowDotTex;
-        haloMat.emissiveColor = cMid;
-        haloMat.opacityTexture = glowDotTex;
-        haloMat.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
-        haloMat.disableLighting = true;
-        haloMat.disableDepthWrite = true;
-        haloMat.alphaMode = BABYLON.Engine.ALPHA_ADD;
-        haloMat.backFaceCulling = false;
-
-        const totalMotes = 20;
+        const totalMotes = 22;
         const cardOrigin = new BABYLON.Vector3(origem.x, (origem.y || 0) + 1.05, origem.z);
 
         for (let i = 0; i < totalMotes; i++) {
-            const size = 0.065 + (i % 4) * 0.022;
-            const orb = BABYLON.MeshBuilder.CreateSphere(`hfMote_${uid}_${i}`, { diameter: size, segments: 8 }, scene);
+            const size = 0.085 + (i % 4) * 0.028;
+            const orb = BABYLON.MeshBuilder.CreateSphere(`hfMote_${uid}_${i}`, { diameter: size, segments: 10 }, scene);
             orb.material = orbMat;
             orb.isPickable = false;
-
-            const halo = BABYLON.MeshBuilder.CreatePlane(`hfMoteH_${uid}_${i}`, { size: size * 3.6 }, scene);
-            halo.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-            halo.material = haloMat;
-            halo.parent = orb;
-            halo.isPickable = false;
 
             // Espalhamento natural em volta do lugar onde o Card estava
             const ang = (i / totalMotes) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
@@ -377,7 +358,6 @@ export function criarPowerAbsorptionVfx(
             cardMotes.push({
                 mesh: orb,
                 mat: orbMat,
-                haloMat,
                 isMatOwner: i === 0,
                 cardOrigin: cardOrigin.clone(),
                 floatOffset,
@@ -484,7 +464,6 @@ export function criarPowerAbsorptionVfx(
                     m.mesh.dispose();
                     if (m.isMatOwner) {
                         m.mat.dispose();
-                        m.haloMat.dispose();
                     }
                     cardMotes.splice(i, 1);
                 }
@@ -520,7 +499,6 @@ export function criarPowerAbsorptionVfx(
             m.mesh.dispose();
             if (m.isMatOwner) {
                 m.mat.dispose();
-                m.haloMat.dispose();
             }
         }
         cardMotes.length = 0;
