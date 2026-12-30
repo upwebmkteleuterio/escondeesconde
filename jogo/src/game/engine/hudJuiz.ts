@@ -14,7 +14,7 @@ import type { EventoMedalhaJuiz, MedalhaId, ParticipanteSnapshotJuiz } from '@/g
 
 export const ICONES_MEDALHA: Record<MedalhaId, string> = {
     furtividade_ativa: '/app/img/medalhas/furtividade-ativa.webp',
-    fuga_restauracao: '/app/img/medalhas/fuga-no-limite.webp',
+    fuga_restauracao: '/app/img/medalhas/fuga-limpa.webp',
     fuga_no_limite: '/app/img/medalhas/fuga-no-limite.webp',
     rastreador: '/app/img/medalhas/rastreador.webp',
     predador_alfa: '/app/img/medalhas/predador-alfa.webp',
@@ -33,7 +33,7 @@ export function criarHudJuiz(papelJogador: 'cacador' | 'fugitivo' = 'fugitivo'):
     const medalhasDoPapel: MedalhaId[] =
         papelJogador === 'cacador'
             ? ['rastreador', 'predador_alfa']
-            : ['furtividade_ativa', 'fuga_no_limite'];
+            : ['furtividade_ativa', 'fuga_restauracao', 'fuga_no_limite'];
 
     const root = document.createElement('div');
     root.id = 'hfJuizHudRoot';
@@ -265,8 +265,7 @@ export function criarHudJuiz(papelJogador: 'cacador' | 'fugitivo' = 'fugitivo'):
     let timerFly = 0;
 
     function normalizarSlotMedalha(id: MedalhaId): MedalhaId {
-        // Fuga Limpa e Fuga no Limite compartilham o mesmo slot visual de fuga na bandeja compacta
-        return id === 'fuga_restauracao' ? 'fuga_no_limite' : id;
+        return id;
     }
 
     function atualizarBandeja(idDestaque?: MedalhaId): void {

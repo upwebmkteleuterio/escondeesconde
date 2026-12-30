@@ -58,6 +58,8 @@ export interface EventoMedalhaJuiz {
 export interface EstadoJuizParticipante {
     ancoraX: number;
     ancoraZ: number;
+    ultimoX: number;
+    ultimoZ: number;
     tempoEstagnadoSeg: number;
     tempoMovendoSemSerVistoSeg: number;
     imunidadePortalRestanteSeg: number;
@@ -137,6 +139,8 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
             st = {
                 ancoraX: p.x,
                 ancoraZ: p.z,
+                ultimoX: p.x,
+                ultimoZ: p.z,
                 tempoEstagnadoSeg: 0,
                 tempoMovendoSemSerVistoSeg: 0,
                 imunidadePortalRestanteSeg: 0,
@@ -255,8 +259,14 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 st.tempoMovendoSemSerVistoSeg = 0;
                 st.ancoraX = p.x;
                 st.ancoraZ = p.z;
+                st.ultimoX = p.x;
+                st.ultimoZ = p.z;
                 continue;
             }
+
+            const distPasso = Math.hypot(p.x - st.ultimoX, p.z - st.ultimoZ);
+            st.ultimoX = p.x;
+            st.ultimoZ = p.z;
 
             if (p.sendoVisto) {
                 algumVisto = true;
@@ -269,8 +279,14 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 continue;
             }
 
-            // Validou FUGA COM RESTAURAÇÃO / FUGA NO LIMITE: foi visto, perdeu vida e entrou em regeneração verde sem morrer!
-            if (st.emPerseguicaoAtiva && p.regenerando) {
+            // Captura dano de perseguição mesmo se o olhar do Caçador aconteceu entre dois ticks de 1s
+            if (p.vida < 99) {
+                st.emPerseguicaoAtiva = true;
+                st.menorVidaNaPerseguicao = Math.min(st.menorVidaNaPerseguicao, p.vida);
+            }
+
+            // Validou FUGA LIMPA / FUGA NO LIMITE: foi visto, perdeu vida e entrou em regeneração verde (ou já regenerou) sem morrer!
+            if (st.emPerseguicaoAtiva && (p.regenerando || p.vida >= 99.5)) {
                 const menorVida = st.menorVidaNaPerseguicao;
                 st.emPerseguicaoAtiva = false;
                 st.menorVidaNaPerseguicao = 100;
@@ -281,19 +297,23 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 }
             }
 
-            // Detecta se moveu para fora do raio de estagnação (6.5m)
+            // 1) Estagnação por raio (6.5m) para o Portal Vermelho do Caçador
             const distAncora = Math.hypot(p.x - st.ancoraX, p.z - st.ancoraZ);
             if (distAncora >= regras.portalVermelho.raioEstagnacaoMetros) {
                 st.ancoraX = p.x;
                 st.ancoraZ = p.z;
                 st.tempoEstagnadoSeg = 0;
+            } else {
+                st.tempoEstagnadoSeg += passo;
+            }
+
+            // 2) Furtividade Ativa: acumula segundos REAIS em movimento (>= 0.8m/s) fora do camping sem ser visto!
+            if (distPasso >= 0.8 && st.tempoEstagnadoSeg < 12) {
                 st.tempoMovendoSemSerVistoSeg += passo;
                 if (st.tempoMovendoSemSerVistoSeg >= regras.medalhas.furtividadeAtivaSeg) {
                     st.tempoMovendoSemSerVistoSeg = 0;
                     concederMedalha(p, st, 'furtividade_ativa');
                 }
-            } else {
-                st.tempoEstagnadoSeg += passo;
             }
         }
 

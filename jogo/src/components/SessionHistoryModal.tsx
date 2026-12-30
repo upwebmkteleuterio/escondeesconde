@@ -16,6 +16,7 @@ export interface SessionHistoryModalProps {
 
 const ORDEM_MEDALHAS: MedalhaId[] = [
     'furtividade_ativa',
+    'fuga_restauracao',
     'fuga_no_limite',
     'rastreador',
     'predador_alfa',
@@ -61,9 +62,6 @@ export default function SessionHistoryModal({
         (acc, [id, qtd]) => acc + (qtd || 0) * (REGRAS_JUIZ_PADRAO.medalhas.pesos[id] ?? 1),
         0
     );
-
-    const totalFugas =
-        (historico.totalMedals.fuga_no_limite || 0) + (historico.totalMedals.fuga_restauracao || 0);
 
     return (
         <HidefallModal
@@ -218,16 +216,12 @@ export default function SessionHistoryModal({
                                 Mérito: {pontosTotais} pts
                             </span>
                         </div>
-                        <div className="grid grid-cols-4 gap-2">
+                        <div className="grid grid-cols-5 gap-1.5">
                             {ORDEM_MEDALHAS.map(id => (
                                 <MedalhaBadge
                                     key={id}
                                     medalhaId={id}
-                                    quantidade={
-                                        id === 'fuga_no_limite'
-                                            ? totalFugas
-                                            : historico.totalMedals[id] || 0
-                                    }
+                                    quantidade={historico.totalMedals[id] || 0}
                                     compacto
                                 />
                             ))}
