@@ -753,19 +753,22 @@ export function criarCerebroBot({
 
         // ==================== CÉREBRO DO FUGITIVO (IA v3) ====================
         const cacador = participantes.find(p => p.papel === 'cacador');
+        const cacadorVisivel = Boolean(cacador && !cacador.invisivel);
         const raioXAtivoAgora = estado.poderAtivo === 'raio_x';
         let perigoVisivel = false;
         let vendoPorRaioX = false;
         let bloqueadoPorPredio = true;
         let distCacador = Infinity;
 
-        if (cacador) {
+        if (cacador && cacadorVisivel) {
             distCacador = Math.hypot(cacador.x - eu.x, cacador.z - eu.z);
             bloqueadoPorPredio = segmentoBloqueadoPorPredio(eu.x, eu.z, cacador.x, cacador.z, obstaculos);
-            // Zero Trapaça: SEM Raio-X, o Fugitivo NUNCA vê através de paredes!
-            // Só detecta se: (a) está sendo visto (aviso vermelho), (b) linha limpa e Caçador visível <= 38m,
-            // ou (c) Raio-X ativo dentro de 1 quadra (<= 22m).
-            if (eu.sendoVisto || (!bloqueadoPorPredio && !cacador.invisivel && distCacador <= 38)) {
+            // Zero Trapaça:
+            // - Se o Caçador estiver INVISÍVEL, o Fugitivo NUNCA lê a posição dele!
+            // - SEM Raio-X, o Fugitivo NUNCA vê através de paredes!
+            // - Só detecta se: (a) está sendo visto e Caçador visível, (b) linha limpa e Caçador visível <= 38m,
+            //   ou (c) Raio-X ativo dentro de 1 quadra (<= 22m) com Caçador visível.
+            if (eu.sendoVisto || (!bloqueadoPorPredio && distCacador <= 38)) {
                 perigoVisivel = true;
                 estado.ultimaPista = {
                     x: cacador.x,
@@ -775,7 +778,7 @@ export function criarCerebroBot({
                     tempoRestante: 10.0,
                     faseBusca: 0,
                 };
-            } else if (raioXAtivoAgora && !cacador.invisivel && distCacador <= 22.0) {
+            } else if (raioXAtivoAgora && distCacador <= 22.0) {
                 vendoPorRaioX = true;
                 estado.ultimaPista = {
                     x: cacador.x,
@@ -795,6 +798,27 @@ export function criarCerebroBot({
             em.confidence = Math.max(0.12, em.confidence - 0.035);
         } else if (perigoVisivel) {
             em.stress = Math.min(1, em.stress + 0.14);
+        }
+
+        // 0) ALERTA CEGO (Sendo visto por um Caçador INVISÍVEL):
+        // O Fugitivo sente o aviso vermelho de vida caindo, mas NÃO SABE onde o Caçador está!
+        // Corre às cegas para um prédio/esquina qualquer ou portal próximo sem ler cacador.x/z.
+        if (eu.sendoVisto && !cacadorVisivel) {
+            estado.tempoEscondido = 0;
+            estado.modo = 'fugir';
+            estado.parado = false;
+            estado.correndo = estado.estamina > 10;
+            if (!estado.poderAtivo && eu.vida < 65) {
+                if (estado.cargasInvisibilidade > 0) ativarPoderBot('invisibilidade');
+                else if (estado.cargasAdrenalina > 0) ativarPoderBot('adrenalina');
+            }
+            if (estado.caminho.length === 0 || estado.waypointIdx >= estado.caminho.length) {
+                const idxAleatorio = Math.floor(Math.random() * NOS_MAPA_CIDADE.length);
+                const noCego = NOS_MAPA_CIDADE[idxAleatorio];
+                estado.noDestinoId = idxAleatorio;
+                definirDestino(noCego.x, noCego.z, eu, navGrid, true);
+            }
+            return;
         }
 
         // Executa plano gravado pós-Raio-X assim que o Raio-X encerra (respeitando 1 poder por vez!)

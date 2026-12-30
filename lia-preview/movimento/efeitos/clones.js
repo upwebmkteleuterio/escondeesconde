@@ -308,6 +308,8 @@ export function criarSistemaClones(scene, {
         const velCorridaPadrao = velocidadesPadrao?.runSpeed ?? 4.1;
         const participantes = motorPartida?.obterTodos?.() || [];
         const cacadorReal = participantes.find(p => p.papel === 'cacador') || null;
+        // Zero Trapaça: se o Caçador estiver invisível, nenhum clone de fugitivo enxerga ou cerca ele!
+        const cacadorVisivel = cacadorReal && !cacadorReal.invisivel ? cacadorReal : null;
         const fugitivosAtivos = participantes.filter(p => p.papel === 'fugitivo' && !p.capturado);
 
         const emFaseEstrela = tempoDecorrido < DURACAO_ESTRELA_SEG;
@@ -326,17 +328,33 @@ export function criarSistemaClones(scene, {
                 // Fase 1: abertura rápida em estrela (5 pontas saindo do centro)
                 angAlvo = c.heading;
             } else if (papelAtivo === 'fugitivo') {
-                // CLONES DE FUGITIVO (INTANGÍVEIS): 2 iscas vão na direção do Caçador; 3 se dispersam fugindo!
-                if (c.ehIsca && cacadorReal) {
-                    const angCacador = Math.atan2(cacadorReal.x - px, cacadorReal.z - pz);
-                    const flanco = c.indice === 0 ? 0.32 : -0.32;
-                    angAlvo = angCacador + flanco;
+                // CLONES DE FUGITIVO (INTANGÍVEIS): 2 iscas orbitam/distraem o Caçador VISÍVEL mantendo distância limpa (~2.1m);
+                // 3 se dispersam fugindo (ou todos vagam por setor se o Caçador estiver invisível!).
+                if (c.ehIsca && cacadorVisivel) {
+                    const dxC = cacadorVisivel.x - px;
+                    const dzC = cacadorVisivel.z - pz;
+                    const distC = Math.hypot(dxC, dzC);
+                    const angParaCacador = Math.atan2(dxC, dzC);
+                    const ladoOrbita = c.indice === 0 ? 1 : -1;
+
+                    if (distC > 3.2) {
+                        // Aproxima em flanco até chegar na zona de distração
+                        angAlvo = angParaCacador + ladoOrbita * 0.32;
+                    } else if (distC >= 1.85) {
+                        // Órbita tangencial limpa ao redor do caçador (atrapalha a visão sem entrar dentro do corpo!)
+                        const t = (distC - 1.85) / (3.2 - 1.85); // 0 perto, 1 longe
+                        const desvioTangencial = (1.55 - t * 0.95) * ladoOrbita;
+                        angAlvo = angParaCacador + desvioTangencial;
+                    } else {
+                        // Se ficar perto demais (< 1.85m), abre suavemente pela tangente para fora sem empurrar nem atravessar parado
+                        angAlvo = angParaCacador + ladoOrbita * 2.15;
+                    }
                 } else {
                     c.timerAlvo -= dtMundo;
                     const distAlvo = Math.hypot(c.alvoX - px, c.alvoZ - pz);
                     if (c.timerAlvo <= 0 || distAlvo < 2.2) {
-                        const baseFuga = cacadorReal
-                            ? Math.atan2(px - cacadorReal.x, pz - cacadorReal.z)
+                        const baseFuga = cacadorVisivel
+                            ? Math.atan2(px - cacadorVisivel.x, pz - cacadorVisivel.z)
                             : c.heading;
                         escolherDestinoSetor(c, px, pz, baseFuga);
                     }
