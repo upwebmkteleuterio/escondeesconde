@@ -7,6 +7,8 @@
  * - Persiste por `serverId` e dia no localStorage (na integração final, troca cirúrgica para Supabase).
  */
 
+import type { MedalhaId } from '@/game/engine/juizOnisciente';
+
 export type EndReason = 'time_up' | 'all_captured' | 'host_ended';
 export type CompletionStatus = 'completed' | 'disconnected';
 export type PapelPartida = 'cacador' | 'fugitivo';
@@ -20,6 +22,8 @@ export interface ResultadoJogadorPartida {
     survivalSeconds: number;
     hunterSpottingSeconds: number;
     completionStatus: CompletionStatus;
+    medals?: Partial<Record<MedalhaId, number>>;
+    meritPoints?: number;
     isLocal?: boolean;
 }
 
@@ -44,6 +48,8 @@ export interface LinhaRankingFugitivo {
     survivalSeconds: number;
     completionStatus: CompletionStatus;
     sobreviveu: boolean;
+    medals?: Partial<Record<MedalhaId, number>>;
+    meritPoints: number;
     isLocal?: boolean;
 }
 
@@ -112,6 +118,9 @@ export function calcularRankingFugitivos(resultados: ResultadoJogadorPartida[]):
     const fugitivos = resultados.filter(r => r.role === 'fugitivo');
     const ordenados = [...fugitivos].sort((a, b) => {
         if (a.capturesCount !== b.capturesCount) return a.capturesCount - b.capturesCount;
+        const pa = a.meritPoints || 0;
+        const pb = b.meritPoints || 0;
+        if (pa !== pb) return pb - pa;
         if (Math.abs(a.secondsSpotted - b.secondsSpotted) > 0.05) return a.secondsSpotted - b.secondsSpotted;
         if (Math.abs(a.survivalSeconds - b.survivalSeconds) > 0.05) return b.survivalSeconds - a.survivalSeconds;
         return a.displayName.localeCompare(b.displayName);
@@ -124,6 +133,7 @@ export function calcularRankingFugitivos(resultados: ResultadoJogadorPartida[]):
         const empatouComAnterior = Boolean(
             ant &&
             atual.capturesCount === ant.capturesCount &&
+            (atual.meritPoints || 0) === (ant.meritPoints || 0) &&
             Math.abs(atual.secondsSpotted - ant.secondsSpotted) <= 0.05 &&
             Math.abs(atual.survivalSeconds - ant.survivalSeconds) <= 0.05
         );
@@ -141,6 +151,8 @@ export function calcularRankingFugitivos(resultados: ResultadoJogadorPartida[]):
             survivalSeconds: atual.survivalSeconds,
             completionStatus: atual.completionStatus,
             sobreviveu: atual.capturesCount === 0 && atual.completionStatus === 'completed',
+            medals: atual.medals,
+            meritPoints: atual.meritPoints || 0,
             isLocal: atual.isLocal,
         });
     }

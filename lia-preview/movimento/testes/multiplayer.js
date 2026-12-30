@@ -563,6 +563,7 @@ export function criarTesteMultiplayer(
                     velocidadesPadrao: extras?.velocidadesPadrao || null,
                     obstaculos,
                     torreSalvePos,
+                    portalVermelhoPos: extras?.portalVermelhoPos || null,
                     navGrid,
                     coletaveis: coletaveisAtivos,
                 });
@@ -604,18 +605,40 @@ export function criarTesteMultiplayer(
                 }
                 prox = resolverColisaoBot(prox.x, prox.z, obstaculos);
 
-                // Se por acaso ficar espremido por outro personagem > 0.65s, força replanejamento A* limpo (sem girar esquerda/direita!)
+                // Memória anti-travamento: se ficar preso (> 0.65s) entre árvore e prédio, registra a zona e sai da armadilha!
                 const deslocReal = Math.hypot(prox.x - xAntes, prox.z - zAntes);
                 if (acao.velocidade > 0.4 && deslocReal < acao.velocidade * dt * 0.22) {
                     bot.tempoTravado = (bot.tempoTravado || 0) + dt;
                     if (bot.tempoTravado > 0.65) {
                         bot.tempoTravado = 0;
-                        bot.cerebro.estado.caminho = [];
-                        bot.cerebro.estado.waypointIdx = 0;
-                        bot.cerebro.estado.tempoDesdeRecalculoRota = 99;
+                        if (typeof bot.cerebro.registrarTravamento === 'function') {
+                            bot.cerebro.registrarTravamento(prox.x, prox.z, eu, navGrid);
+                        } else {
+                            bot.cerebro.estado.caminho = [];
+                            bot.cerebro.estado.waypointIdx = 0;
+                            bot.cerebro.estado.tempoDesdeRecalculoRota = 99;
+                        }
                     }
                 } else {
                     bot.tempoTravado = 0;
+                }
+
+                // Se o bot Caçador entrar no Portal Vermelho do Juiz, teleporta para a parede oposta e ativa missão de varredura!
+                if (
+                    bot.papel === 'cacador' &&
+                    extras?.portalVermelhoPos &&
+                    typeof extras?.onBotEntrarPortalVermelho === 'function'
+                ) {
+                    const dxPv = prox.x - extras.portalVermelhoPos.x;
+                    const dzPv = prox.z - extras.portalVermelhoPos.z;
+                    if (dxPv * dxPv + dzPv * dzPv <= 1.75 * 1.75) {
+                        const destPortal = extras.onBotEntrarPortalVermelho(bot);
+                        if (destPortal) {
+                            prox.x = destPortal.x;
+                            prox.z = destPortal.z;
+                            bot.cerebro.notificarChegadaPortalVermelho?.(destPortal.x, destPortal.z, navGrid);
+                        }
+                    }
                 }
 
                 const y = chao.guide(prox.x, prox.z);

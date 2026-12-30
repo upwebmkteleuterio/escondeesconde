@@ -155,6 +155,11 @@ export function criarCerebroBot({
         clonesDesmascarados: new Map(), // idClone -> { tempoSemVer }
         tempoEscondido: 0,
         planoPosRaioX: null, // 'clones_emboscada' | 'fuga_oposta' | null
+        // Memória anti-travamento (evita ficar preso entre árvore e prédio!)
+        zonasTravadas: [], // [{ x, z, tempoRestante, vezes }]
+        fugaTrava: null, // { x, z, tempoRestante }
+        // Memória de missão pós-Portal Vermelho (sabe que acabou de sair do portal e busca ao redor)
+        memoriaPortal: null, // { centroX, centroZ, tempoRestante, pontosVarredura, idxPonto }
         acumPensamento: Math.random() * 0.25,
         tempoRelogio: 0,
     };
@@ -249,7 +254,99 @@ export function criarCerebroBot({
         return true;
     }
 
+    function registrarTravamento(x, z, eu, navGrid) {
+        let zona = estado.zonasTravadas.find(item => Math.hypot(item.x - x, item.z - z) < 3.6);
+        if (zona) {
+            zona.vezes += 1;
+            zona.tempoRestante = 25.0;
+        } else {
+            zona = { x, z, tempoRestante: 25.0, vezes: 1 };
+            estado.zonasTravadas.push(zona);
+            if (estado.zonasTravadas.length > 6) estado.zonasTravadas.shift();
+        }
+
+        // Calcula um ponto de saída largo na rua aberta (7-11m), fugindo do canto preso e de outras zonas travadas
+        const dirCentroX = -x;
+        const dirCentroZ = -z;
+        const normCentro = Math.hypot(dirCentroX, dirCentroZ) || 1;
+        const angBase = Math.atan2(dirCentroZ / normCentro, dirCentroX / normCentro);
+        let melhor = null;
+        let melhorScore = -Infinity;
+        for (let k = 0; k < 8; k++) {
+            const ang = angBase + (k * Math.PI) / 4 + (Math.random() - 0.5) * 0.25;
+            const dist = 8.0 + (k % 2) * 3.0;
+            const candX = Math.max(-44, Math.min(44, x + Math.cos(ang) * dist));
+            const candZ = Math.max(-41, Math.min(41, z + Math.sin(ang) * dist));
+            const livre = navGrid ? navGrid.pontoLivreMaisProximo(candX, candZ) : { x: candX, z: candZ };
+            const afastamento = Math.hypot(livre.x - x, livre.z - z);
+            let penalidadeZona = 0;
+            for (const zt of estado.zonasTravadas) {
+                if (Math.hypot(livre.x - zt.x, livre.z - zt.z) < 4.5) penalidadeZona += 40;
+            }
+            const score = afastamento * 2.5 - penalidadeZona;
+            if (score > melhorScore) {
+                melhorScore = score;
+                melhor = livre;
+            }
+        }
+        const destinoFuga = melhor || { x: 0, z: 0 };
+        estado.fugaTrava = {
+            x: destinoFuga.x,
+            z: destinoFuga.z,
+            tempoRestante: zona.vezes >= 2 ? 2.8 : 1.9,
+        };
+        estado.modo = 'desviar_trava';
+        estado.parado = false;
+        estado.correndo = estado.estamina > 20;
+        definirDestino(destinoFuga.x, destinoFuga.z, eu || { x, z }, navGrid, true);
+    }
+
+    function notificarChegadaPortalVermelho(x, z, navGrid) {
+        // Sabe que acabou de atravessar o Portal Vermelho: gera 3 pontos de varredura ao redor do prédio próximo!
+        const pontosVarredura = [];
+        const angInicial = Math.random() * Math.PI * 2;
+        for (let i = 0; i < 3; i++) {
+            const ang = angInicial + (i * Math.PI * 2) / 3;
+            const raio = 11.5 + (i % 2) * 4.5;
+            const cx = Math.max(-44, Math.min(44, x + Math.cos(ang) * raio));
+            const cz = Math.max(-41, Math.min(41, z + Math.sin(ang) * raio));
+            const livre = navGrid ? navGrid.pontoLivreMaisProximo(cx, cz) : { x: cx, z: cz };
+            pontosVarredura.push(livre);
+        }
+        estado.memoriaPortal = {
+            centroX: x,
+            centroZ: z,
+            tempoRestante: 14.0,
+            pontosVarredura,
+            idxPonto: 0,
+        };
+        estado.fugaTrava = null;
+        estado.caminho = [];
+        estado.waypointIdx = 0;
+        estado.tempoDesdeRecalculoRota = 99;
+    }
+
     function atualizarRecursos(dt, movendo) {
+        if (estado.zonasTravadas.length > 0) {
+            for (let i = estado.zonasTravadas.length - 1; i >= 0; i--) {
+                estado.zonasTravadas[i].tempoRestante -= dt;
+                if (estado.zonasTravadas[i].tempoRestante <= 0) {
+                    estado.zonasTravadas.splice(i, 1);
+                }
+            }
+        }
+        if (estado.fugaTrava) {
+            estado.fugaTrava.tempoRestante -= dt;
+            if (estado.fugaTrava.tempoRestante <= 0) {
+                estado.fugaTrava = null;
+            }
+        }
+        if (estado.memoriaPortal) {
+            estado.memoriaPortal.tempoRestante -= dt;
+            if (estado.memoriaPortal.tempoRestante <= 0) {
+                estado.memoriaPortal = null;
+            }
+        }
         if (estado.poderAtivo) {
             estado.tempoPoderRestante -= dt;
             if (estado.tempoPoderRestante <= 0) {
@@ -424,12 +521,36 @@ export function criarCerebroBot({
             supervelocidadeAtiva = false,
             obstaculos,
             torreSalvePos,
+            portalVermelhoPos,
             navGrid,
             coletaveis,
         } = ctx;
         const em = estado.emocao;
 
+        // 0. Manobra ativa de fuga de travamento (ex.: preso entre árvore e prédio na ponta da cidade):
+        //    conclui a saída para rua aberta antes de retomar a perseguição/patrulha (quebra o loop!)
+        if (estado.fugaTrava && estado.fugaTrava.tempoRestante > 0) {
+            const distFuga = Math.hypot(estado.fugaTrava.x - eu.x, estado.fugaTrava.z - eu.z);
+            if (distFuga > 1.8) {
+                estado.modo = 'desviar_trava';
+                estado.parado = false;
+                estado.correndo = estado.estamina > 20;
+                definirDestino(estado.fugaTrava.x, estado.fugaTrava.z, eu, navGrid);
+                return;
+            }
+            estado.fugaTrava = null;
+        }
+
         if (estado.papel === 'cacador') {
+            // 0.5. Portal Vermelho do Juiz aberto: Caçador SEMPRE entra no portal quando aparece!
+            if (portalVermelhoPos) {
+                estado.modo = 'portal_vermelho';
+                estado.parado = false;
+                estado.correndo = estado.estamina > 10;
+                definirDestino(portalVermelhoPos.x, portalVermelhoPos.z, eu, navGrid);
+                return;
+            }
+
             // 1. Percepção justa (Zero Trapaça): cone frontal + 44m (ou 22m Raio-X)
             //    Clones de Fugitivo entram no MESMO pool visual dos jogadores reais (o Caçador NÃO sabe quem é real!).
             const candidatosVisuais = [];
@@ -685,6 +806,29 @@ export function criarCerebroBot({
                 else if (estado.cargasRaioX > 0 && distPistaImediata <= 22.0 && bloqueadoPorParede) {
                     ativarPoderBot('raio_x');
                 }
+            }
+
+            // 1.5. Missão Pós-Portal Vermelho: sabe que acabou de sair do portal e há alguém por perto (atrás da parede)!
+            //      Varre os arredores (3 pontos ao redor do quarteirão); se ninguém aparecer em 14s, encerra a missão.
+            if (estado.memoriaPortal && estado.memoriaPortal.tempoRestante > 0) {
+                const mp = estado.memoriaPortal;
+                if (mp.idxPonto < mp.pontosVarredura.length) {
+                    const alvoVar = mp.pontosVarredura[mp.idxPonto];
+                    const dVar = Math.hypot(alvoVar.x - eu.x, alvoVar.z - eu.z);
+                    if (dVar <= 2.6) {
+                        mp.idxPonto += 1;
+                    }
+                    if (mp.idxPonto < mp.pontosVarredura.length) {
+                        const proxVar = mp.pontosVarredura[mp.idxPonto];
+                        estado.modo = 'varredura_portal';
+                        estado.parado = false;
+                        estado.correndo = estado.estamina > 18;
+                        definirDestino(proxVar.x, proxVar.z, eu, navGrid);
+                        return;
+                    }
+                }
+                // Concluiu a varredura local sem encontrar o fugitivo -> encerra missão e volta à rotina normal!
+                estado.memoriaPortal = null;
             }
 
             // 2. Memória Temporária de Fuga: (0) Última Posição -> (1) Direção de Fuga -> (2) Esquina Lateral Provável
@@ -1114,5 +1258,7 @@ export function criarCerebroBot({
         resetarInventario,
         precisaDeItem,
         receberColeta,
+        registrarTravamento,
+        notificarChegadaPortalVermelho,
     };
 }

@@ -1,11 +1,12 @@
 /**
  * HUD do Juiz Onisciente — HIDEFALL.
  *
- * Renderiza dois elementos leves de zero impacto em GPU/FPS:
- * 1. Ranking Vivo v2 (lateral direita, sem caixa externa, mesmo porte exato dos avisos da direita):
- *    - 3 linhas flutuantes com barra lateral dourada / prata / bronze, `1º`/`2º`/`3º` sem `#` nem troféu, e setas `▲`/`▼`.
- *    - Aparece após o atraso configurado em `REGRAS_JUIZ_PADRAO.rankingVivo` depois de uma captura.
- * 2. Pop-up de Medalha Conquistada (faixa com bordas em gradiente transparente + ícone WebP oficial + contador `×N`).
+ * Renderiza três elementos leves de zero impacto em GPU/FPS:
+ * 1. Bandeja de Medalhas Conquistadas (`#hfMedalTray`) no topo esquerdo, logo abaixo de Vida → Estamina → Água:
+ *    - Quando o jogador conquista uma medalha, o pop-up aparece e a medalha voa ("é sugada") até a bandeja com `×N`.
+ * 2. Ranking Vivo v2 (`#hfLiveRanking`) no topo direito, compartilhando exatamente o mesmo slot do aviso da direita:
+ *    - Aguarda os avisos de captura saírem para aparecer no mesmo lugar, nunca empilhando sobre os botões de poder!
+ * 3. Pop-up de Medalha / Alerta de Portal Vermelho com linhas superior e inferior em gradiente transparente.
  */
 
 import { REGRAS_JUIZ_PADRAO } from '@/game/engine/regrasJuiz';
@@ -40,11 +41,78 @@ export function criarHudJuiz(): HudJuizInstancia {
                 z-index: 47;
                 font-family: 'Inter', system-ui, sans-serif;
             }
-            /* Ranking Vivo v2: sem caixa externa, mesmo porte compacto dos avisos à direita (10px, padding 5px 12px) */
+            /* Bandeja de Medalhas Conquistadas no topo esquerdo (abaixo de Vida -> Estamina -> Água) */
+            #hfMedalTray {
+                position: fixed;
+                left: max(16px, env(safe-area-inset-left));
+                top: max(102px, calc(env(safe-area-inset-top) + 92px));
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                z-index: 25;
+            }
+            .hf-tray-medal {
+                position: relative;
+                width: 30px;
+                height: 30px;
+                border-radius: 9px;
+                background: rgba(10, 16, 32, 0.78);
+                border: 1px solid rgba(251, 191, 36, 0.42);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+                transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+            }
+            .hf-tray-medal.pulso {
+                transform: scale(1.22);
+                box-shadow: 0 0 18px rgba(251, 191, 36, 0.85);
+            }
+            .hf-tray-medal img {
+                width: 24px;
+                height: 24px;
+                object-fit: contain;
+                display: block;
+            }
+            .hf-tray-qty {
+                position: absolute;
+                right: -5px;
+                bottom: -4px;
+                padding: 1px 4px;
+                border-radius: 9999px;
+                background: #0d162c;
+                border: 1px solid rgba(251, 191, 36, 0.85);
+                color: #fde68a;
+                font-size: 8px;
+                font-weight: 900;
+                line-height: 1.1;
+            }
+            /* Medalha voando (efeito de sucção do centro até a bandeja no topo esquerdo) */
+            .hf-fly-medal {
+                position: fixed;
+                left: 50%;
+                top: 22dvh;
+                width: 42px;
+                height: 42px;
+                margin-left: -21px;
+                margin-top: -21px;
+                z-index: 60;
+                pointer-events: none;
+                will-change: transform, opacity;
+                transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms ease;
+            }
+            .hf-fly-medal img {
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.85));
+            }
+
+            /* Ranking Vivo v2: compartilha EXATAMENTE o mesmo slot do aviso da direita (68px do topo) — nunca encosta nos poderes! */
             #hfLiveRanking {
                 position: fixed;
-                top: max(124px, calc(env(safe-area-inset-top) + 116px));
-                right: max(12px, env(safe-area-inset-right));
+                top: max(68px, calc(env(safe-area-inset-top) + 64px));
+                right: max(14px, env(safe-area-inset-right));
                 display: flex;
                 flex-direction: column;
                 align-items: flex-end;
@@ -125,13 +193,13 @@ export function criarHudJuiz(): HudJuizInstancia {
             }
             .hf-medal-img-wrap {
                 position: relative;
-                width: 34px;
-                height: 34px;
+                width: 32px;
+                height: 32px;
                 flex-shrink: 0;
             }
             .hf-medal-img {
-                width: 34px;
-                height: 34px;
+                width: 32px;
+                height: 32px;
                 object-fit: contain;
                 display: block;
             }
@@ -168,63 +236,128 @@ export function criarHudJuiz(): HudJuizInstancia {
                 color: #cbd5e1;
             }
         </style>
+        <div id="hfMedalTray" aria-label="Medalhas conquistadas na rodada"></div>
         <div id="hfLiveRanking" aria-live="polite" aria-label="Ranking ao vivo da rodada"></div>
         <div id="hfMedalPopup" aria-live="polite"></div>
     `;
     document.body.appendChild(root);
 
+    const trayEl = root.querySelector('#hfMedalTray') as HTMLElement;
     const rankEl = root.querySelector('#hfLiveRanking') as HTMLElement;
     const medalEl = root.querySelector('#hfMedalPopup') as HTMLElement;
 
+    const medalhasNaBandeja = new Map<MedalhaId, number>();
     let ultimoMapaPos = new Map<string, number>();
     let timerRankDelay = 0;
     let timerRankHide = 0;
     let timerMedalHide = 0;
+    let timerFly = 0;
+
+    function atualizarBandeja(idDestaque?: MedalhaId): void {
+        const entradas = Array.from(medalhasNaBandeja.entries()).filter(([, qtd]) => qtd > 0);
+        trayEl.innerHTML = entradas
+            .map(([id, qtd]) => {
+                const src = ICONES_MEDALHA[id] || ICONES_MEDALHA.furtividade_ativa;
+                const clsPulso = id === idDestaque ? ' pulso' : '';
+                return `
+                    <div class="hf-tray-medal${clsPulso}" data-medal="${id}">
+                        <img src="${src}" alt="${id}" />
+                        <span class="hf-tray-qty">×${qtd}</span>
+                    </div>
+                `;
+            })
+            .join('');
+        if (idDestaque) {
+            window.setTimeout(() => {
+                trayEl.querySelector(`[data-medal="${idDestaque}"]`)?.classList.remove('pulso');
+            }, 340);
+        }
+    }
+
+    function animarSuccaoMedalha(medalhaId: MedalhaId, imgSrc: string): void {
+        const voadora = document.createElement('div');
+        voadora.className = 'hf-fly-medal';
+        voadora.innerHTML = `<img src="${imgSrc}" alt="" />`;
+        root.appendChild(voadora);
+
+        const rectTray = trayEl.getBoundingClientRect();
+        const destinoX = rectTray.left + Math.min(rectTray.width, 96) + 15;
+        const destinoY = rectTray.top + 15;
+        const origemX = window.innerWidth * 0.5;
+        const origemY = window.innerHeight * 0.22;
+        const dx = destinoX - origemX;
+        const dy = destinoY - origemY;
+
+        requestAnimationFrame(() => {
+            voadora.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(0.55)`;
+            voadora.style.opacity = '0.25';
+        });
+
+        window.setTimeout(() => {
+            voadora.remove();
+            atualizarBandeja(medalhaId);
+        }, 520);
+    }
+
+    function exibirRankingQuandoAvisosSairem(ordenados: ParticipanteSnapshotJuiz[], tentativasRestantes: number): void {
+        const feedEl = document.getElementById('hfThirdPartyFeed');
+        const temAvisoVisivel = Boolean(feedEl && feedEl.querySelector('.hf-feed-chip.visivel'));
+        if (temAvisoVisivel && tentativasRestantes > 0) {
+            timerRankDelay = window.setTimeout(() => {
+                exibirRankingQuandoAvisosSairem(ordenados, tentativasRestantes - 1);
+            }, 350);
+            return;
+        }
+
+        const top3 = ordenados.slice(0, 3);
+        const novoMapa = new Map<string, number>();
+        ordenados.forEach((p, idx) => novoMapa.set(p.id, idx + 1));
+
+        rankEl.innerHTML = top3
+            .map((p, idx) => {
+                const pos = idx + 1;
+                const prev = ultimoMapaPos.get(p.id);
+                let deltaHtml = '';
+                if (typeof prev === 'number' && prev !== pos) {
+                    deltaHtml =
+                        pos < prev
+                            ? '<span class="hf-rank-delta up">▲</span>'
+                            : '<span class="hf-rank-delta down">▼</span>';
+                }
+                const clsVoce = p.ehLocal ? ' eh-voce' : '';
+                return `
+                    <div class="hf-rank-row pos-${pos}${clsVoce}">
+                        <span class="hf-rank-bar" aria-hidden="true"></span>
+                        <span class="hf-rank-pos">${pos}º</span>
+                        <span class="hf-rank-name">${p.nome}</span>
+                        ${deltaHtml}
+                    </div>
+                `;
+            })
+            .join('');
+        ultimoMapaPos = novoMapa;
+        rankEl.classList.add('visivel');
+
+        timerRankHide = window.setTimeout(() => {
+            rankEl.classList.remove('visivel');
+        }, REGRAS_JUIZ_PADRAO.rankingVivo.duracaoExibicaoMs);
+    }
 
     function mostrarRankingVivo(ordenados: ParticipanteSnapshotJuiz[]): void {
         if (!ordenados.length) return;
         if (timerRankDelay) window.clearTimeout(timerRankDelay);
         if (timerRankHide) window.clearTimeout(timerRankHide);
 
-        const top3 = ordenados.slice(0, 3);
-        const novoMapa = new Map<string, number>();
-        ordenados.forEach((p, idx) => novoMapa.set(p.id, idx + 1));
-
         timerRankDelay = window.setTimeout(() => {
-            rankEl.innerHTML = top3
-                .map((p, idx) => {
-                    const pos = idx + 1;
-                    const prev = ultimoMapaPos.get(p.id);
-                    let deltaHtml = '';
-                    if (typeof prev === 'number' && prev !== pos) {
-                        deltaHtml =
-                            pos < prev
-                                ? '<span class="hf-rank-delta up">▲</span>'
-                                : '<span class="hf-rank-delta down">▼</span>';
-                    }
-                    const clsVoce = p.ehLocal ? ' eh-voce' : '';
-                    return `
-                        <div class="hf-rank-row pos-${pos}${clsVoce}">
-                            <span class="hf-rank-bar" aria-hidden="true"></span>
-                            <span class="hf-rank-pos">${pos}º</span>
-                            <span class="hf-rank-name">${p.nome}</span>
-                            ${deltaHtml}
-                        </div>
-                    `;
-                })
-                .join('');
-            ultimoMapaPos = novoMapa;
-            rankEl.classList.add('visivel');
-
-            timerRankHide = window.setTimeout(() => {
-                rankEl.classList.remove('visivel');
-            }, REGRAS_JUIZ_PADRAO.rankingVivo.duracaoExibicaoMs);
+            // Aguarda os avisos da direita saírem para ocupar o mesmo espaço sem nunca encostar nos poderes!
+            exibirRankingQuandoAvisosSairem(ordenados, 10);
         }, REGRAS_JUIZ_PADRAO.rankingVivo.atrasoAposCapturaMs);
     }
 
     function mostrarMedalha(ev: EventoMedalhaJuiz): void {
         if (!ev.ehLocal) return;
         if (timerMedalHide) window.clearTimeout(timerMedalHide);
+        if (timerFly) window.clearTimeout(timerFly);
 
         const imgSrc = ICONES_MEDALHA[ev.medalhaId] || ICONES_MEDALHA.furtividade_ativa;
         const qtyBadge = ev.quantidade > 1 ? `<span class="hf-medal-qty">×${ev.quantidade}</span>` : '';
@@ -234,6 +367,8 @@ export function criarHudJuiz(): HudJuizInstancia {
                 : ev.medalhaId === 'fuga_no_limite' || ev.medalhaId === 'fuga_restauracao'
                   ? 'rgba(52, 211, 153, 0.82)'
                   : 'rgba(251, 191, 36, 0.82)';
+
+        medalhasNaBandeja.set(ev.medalhaId, ev.quantidade);
 
         medalEl.style.setProperty('--hf-medal-line', corLinha);
         medalEl.innerHTML = `
@@ -247,9 +382,15 @@ export function criarHudJuiz(): HudJuizInstancia {
             </div>
         `;
         medalEl.classList.add('visivel');
+
+        // Após exibir a conquista por 2.1s, suga a medalha para a bandeja abaixo da água!
+        timerFly = window.setTimeout(() => {
+            medalEl.classList.remove('visivel');
+            animarSuccaoMedalha(ev.medalhaId, imgSrc);
+        }, 2100);
         timerMedalHide = window.setTimeout(() => {
             medalEl.classList.remove('visivel');
-        }, 3400);
+        }, 2700);
     }
 
     function mostrarAvisoPortalVermelho(texto: string): void {
@@ -258,7 +399,7 @@ export function criarHudJuiz(): HudJuizInstancia {
         medalEl.innerHTML = `
             <div class="hf-medal-text" style="align-items:center;">
                 <span class="hf-medal-title" style="color:#fda4af;">${texto}</span>
-                <span class="hf-medal-sub">UM PORTAL VERMELHO SE ABRIU NAS PROXIMIDADES</span>
+                <span class="hf-medal-sub">PERIGO NAS PROXIMIDADES — MOVA-SE</span>
             </div>
         `;
         medalEl.classList.add('visivel');
@@ -271,6 +412,7 @@ export function criarHudJuiz(): HudJuizInstancia {
         if (timerRankDelay) window.clearTimeout(timerRankDelay);
         if (timerRankHide) window.clearTimeout(timerRankHide);
         if (timerMedalHide) window.clearTimeout(timerMedalHide);
+        if (timerFly) window.clearTimeout(timerFly);
         root.remove();
     }
 

@@ -767,6 +767,15 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         } else if (msg.tipo === 'hidefall:fim_partida' && msg.resultado) {
             try {
                 const res = msg.resultado;
+                if (juizOnisciente && Array.isArray(res.results)) {
+                    for (const item of res.results) {
+                        const resumo = juizOnisciente.obterResumoMedalhas(item.userId);
+                        if (resumo) {
+                            item.medals = { ...resumo.medalhas };
+                            item.meritPoints = resumo.pontosMerito;
+                        }
+                    }
+                }
                 const fugitivosOrdenados = juizOnisciente
                     ? juizOnisciente.obterRankingFugitivosOrdenado(motorPartida?.obterTodos?.() || [])
                     : [];
@@ -1452,6 +1461,18 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 clonesAtivos: sistemaClones?.obterClonesAtivos?.() || [],
                 supervelocidadeAtiva: superVelAtiva,
                 velocidadesPadrao: velocidadesPadraoTmp,
+                portalVermelhoPos: efeitosJuiz3D?.obterPosicaoPortalVermelho() || null,
+                onBotEntrarPortalVermelho: () => {
+                    const evPortal = juizOnisciente?.consumirPortalVermelho();
+                    if (!evPortal) return null;
+                    const yDest = floorHeight(evPortal.destinoCacador.x, evPortal.destinoCacador.z);
+                    audioEngine.tocarPulsoPortal3D(
+                        { x: evPortal.destinoCacador.x, y: yDest, z: evPortal.destinoCacador.z },
+                        2.6,
+                        0.75
+                    );
+                    return evPortal.destinoCacador;
+                },
                 onBotAtivarClones: (botOrigem: any, duracaoSeg: number) => {
                     if (sistemaClones && !sistemaClones.ativo && botOrigem?.root?.position) {
                         sistemaClones.ativar(botOrigem.root.position, botOrigem.heading || 0, duracaoSeg, {

@@ -51,7 +51,7 @@ const ESTILOS_CIDADE_HUD = `
     .cidade-stage-root #rightTouchZone { display: none; }
 }
 @media (pointer: coarse) {
-    .cidade-stage-root #fpsBadge { bottom: 10.5rem; }
+    .cidade-stage-root #fpsBadge { top: max(42px, calc(env(safe-area-inset-top) + 34px)); left: calc(50% + 112px); bottom: auto; }
     .cidade-stage-root #previewLinks { left: 50%; transform: translateX(-50%); white-space: nowrap; }
 }
 .cidade-stage-root #settingsJson,
@@ -211,7 +211,12 @@ export default function CidadeHudOverlay({
                 </div>
             </div>
 
-            <span id="fpsBadge" className="fixed bottom-3 left-3 z-30 pointer-events-none rounded-lg bg-slate-950 text-sky-200 px-2 py-1 text-xs font-mono">— FPS</span>
+            <span
+                id="fpsBadge"
+                className="fixed top-[42px] left-[calc(50%+112px)] z-30 pointer-events-none rounded-full border border-white/15 bg-[#0a0f1e]/75 px-2 py-0.5 text-[9px] font-extrabold tracking-wider text-sky-200 font-mono"
+            >
+                — FPS
+            </span>
 
             {/* HUD Superior: Status da Câmera + Botões de Ajustes e Painéis Retráteis (inicia oculto!) */}
             <div id="topHudContainer" className="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none transition-opacity duration-200 hidden text-slate-100">

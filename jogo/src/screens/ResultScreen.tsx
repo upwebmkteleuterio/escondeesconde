@@ -4,6 +4,8 @@ import FeixesAnimados from '@/components/FeixesAnimados';
 import SessionHistoryModal from '@/components/SessionHistoryModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { audioEngine } from '@/game/audio/audioEngine';
+import { ICONES_MEDALHA } from '@/game/engine/hudJuiz';
+import type { MedalhaId } from '@/game/engine/juizOnisciente';
 import { sessionLeaderService } from '@/services/sessionLeaderService';
 import {
     calcularMelhorFugitivoSessao,
@@ -331,20 +333,47 @@ export default function ResultScreen() {
                                                         {item.capturesCount === 0
                                                             ? '0 capturas sofridas'
                                                             : `${item.capturesCount} captura${item.capturesCount === 1 ? '' : 's'} sofrida${item.capturesCount === 1 ? '' : 's'}`}{' '}
-                                                        · Visto {formatarTempoCompacto(item.secondsSpotted)} · {formatarTempoCompacto(item.survivalSeconds)}
+                                                        · Visto {formatarTempoCompacto(item.secondsSpotted)} ·{' '}
+                                                        <span className="font-bold text-amber-200">{item.meritPoints} pts</span>
                                                     </p>
                                                 </div>
                                             </div>
 
-                                            <span
-                                                className={`relative z-10 shrink-0 rounded-full border px-3.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] sm:px-4 sm:py-1.5 sm:text-xs ${
-                                                    item.sobreviveu
-                                                        ? 'border-[#fef08a]/90 bg-gradient-to-b from-[#ffe58f] via-[#f2be49] to-[#c9871d] text-[#1a1205] shadow-[0_0_18px_rgba(251,191,36,0.45),inset_0_1px_0_rgba(255,255,255,0.55)]'
-                                                        : 'border-[#dc2626]/90 bg-gradient-to-b from-[#7f1d1d]/85 to-[#450a0a]/90 text-[#fecaca] shadow-[0_0_14px_rgba(220,38,38,0.28)]'
-                                                }`}
-                                            >
-                                                {item.sobreviveu ? 'INVICTO' : 'CAPTURADO'}
-                                            </span>
+                                            <div className="relative z-10 flex shrink-0 items-center gap-2">
+                                                {/* Medalhas conquistadas na rodada (esclarece o desempate!) */}
+                                                {item.medals && (
+                                                    <div className="flex items-center gap-1">
+                                                        {(Object.entries(item.medals) as [MedalhaId, number][])
+                                                            .filter(([, qtd]) => qtd > 0)
+                                                            .map(([mid, qtd]) => (
+                                                                <div
+                                                                    key={mid}
+                                                                    className="relative flex h-6 w-6 items-center justify-center rounded-md border border-amber-300/35 bg-[#091124]/85 sm:h-7 sm:w-7"
+                                                                    title={`${mid.replace(/_/g, ' ')} (×${qtd})`}
+                                                                >
+                                                                    <img
+                                                                        src={ICONES_MEDALHA[mid]}
+                                                                        alt={mid}
+                                                                        className="h-5 w-5 object-contain sm:h-6 sm:w-6"
+                                                                    />
+                                                                    <span className="absolute -right-1 -bottom-1 rounded-full border border-amber-300/80 bg-[#0b1328] px-1 text-[8px] font-black leading-none text-amber-200">
+                                                                        ×{qtd}
+                                                                    </span>
+                                                                </div>
+                                                            ))}
+                                                    </div>
+                                                )}
+
+                                                <span
+                                                    className={`shrink-0 rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] sm:px-3.5 sm:py-1.5 sm:text-xs ${
+                                                        item.sobreviveu
+                                                            ? 'border-[#fef08a]/90 bg-gradient-to-b from-[#ffe58f] via-[#f2be49] to-[#c9871d] text-[#1a1205] shadow-[0_0_18px_rgba(251,191,36,0.45),inset_0_1px_0_rgba(255,255,255,0.55)]'
+                                                            : 'border-[#dc2626]/90 bg-gradient-to-b from-[#7f1d1d]/85 to-[#450a0a]/90 text-[#fecaca] shadow-[0_0_14px_rgba(220,38,38,0.28)]'
+                                                    }`}
+                                                >
+                                                    {item.sobreviveu ? 'INVICTO' : 'CAPTURADO'}
+                                                </span>
+                                            </div>
                                         </div>
                                     );
                                 })}
