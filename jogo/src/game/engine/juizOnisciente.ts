@@ -51,6 +51,8 @@ export interface EventoMedalhaJuiz {
     medalhaId: MedalhaId;
     titulo: string;
     subtitulo: string;
+    quantidade: number;
+    peso: number;
 }
 
 export interface EstadoJuizParticipante {
@@ -65,6 +67,8 @@ export interface EstadoJuizParticipante {
     // Medalhas conquistadas na rodada
     medalhas: Record<MedalhaId, number>;
     totalMedalhasMerito: number;
+    /** Pontuação ponderada pelo peso de cada medalha (ex.: Fuga no Limite = 3 pts > Furtividade Ativa = 1 pt). */
+    pontosMerito: number;
 }
 
 export interface OpcoesJuizOnisciente {
@@ -146,6 +150,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                     predador_alfa: 0,
                 },
                 totalMedalhasMerito: 0,
+                pontosMerito: 0,
             };
             mapaEstados.set(p.id, st);
         }
@@ -153,8 +158,10 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
     }
 
     function concederMedalha(p: ParticipanteSnapshotJuiz, st: EstadoJuizParticipante, id: MedalhaId) {
+        const peso = regras.medalhas.pesos[id] ?? 1;
         st.medalhas[id] = (st.medalhas[id] || 0) + 1;
         st.totalMedalhasMerito += 1;
+        st.pontosMerito += peso;
         const meta = TITULOS_MEDALHA[id];
         opcoes.onMedalhaConquistada?.({
             participanteId: p.id,
@@ -162,6 +169,8 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
             medalhaId: id,
             titulo: meta.titulo,
             subtitulo: meta.subtitulo,
+            quantidade: st.medalhas[id],
+            peso,
         });
     }
 
@@ -368,10 +377,10 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 if (a.capturasSofridas !== b.capturasSofridas) {
                     return a.capturasSofridas - b.capturasSofridas;
                 }
-                // 2º critério: mais medalhas de mérito (Furtividade Ativa + Fuga com Restauração / No Limite)
-                const ma = mapaEstados.get(a.id)?.totalMedalhasMerito || 0;
-                const mb = mapaEstados.get(b.id)?.totalMedalhasMerito || 0;
-                if (ma !== mb) return mb - ma;
+                // 2º critério: maior pontuação ponderada de mérito (ex.: Fuga no Limite=3 > Fuga Limpa=2 > Furtividade=1)
+                const pa = mapaEstados.get(a.id)?.pontosMerito || 0;
+                const pb = mapaEstados.get(b.id)?.pontosMerito || 0;
+                if (pa !== pb) return pb - pa;
                 // 3º critério: menor tempo visto
                 return a.secondsSpotted - b.secondsSpotted;
             });

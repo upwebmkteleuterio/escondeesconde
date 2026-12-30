@@ -109,18 +109,28 @@ export function criarCronometroCiclo({
                 z-index: 44;
                 pointer-events: none;
                 opacity: 0;
-                padding: 6px 22px;
+                padding: 5px 18px;
                 background: linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.88) 18%, rgba(10,16,32,0.88) 82%, rgba(10,16,32,0) 100%);
-                border-top: 1.5px solid rgba(167, 139, 250, 0.75);
-                border-bottom: 1.5px solid rgba(167, 139, 250, 0.75);
                 color: #fff;
-                font-size: 11px;
+                font-size: 10px;
                 font-weight: 900;
-                letter-spacing: 0.14em;
+                letter-spacing: 0.13em;
                 text-transform: uppercase;
                 white-space: nowrap;
                 transition: opacity 280ms ease, transform 280ms ease;
+                --hf-clock-line: rgba(167, 139, 250, 0.75);
             }
+            #hfClockBanner::before,
+            #hfClockBanner::after {
+                content: '';
+                position: absolute;
+                left: 0;
+                right: 0;
+                height: 1px;
+                background: linear-gradient(90deg, rgba(0,0,0,0) 0%, var(--hf-clock-line) 20%, var(--hf-clock-line) 80%, rgba(0,0,0,0) 100%);
+            }
+            #hfClockBanner::before { top: 0; }
+            #hfClockBanner::after { bottom: 0; }
             #hfClockBanner.visivel {
                 opacity: 1;
                 transform: translateX(-50%) translateY(0);
@@ -158,10 +168,10 @@ export function criarCronometroCiclo({
         if (timerBanner) clearTimeout(timerBanner);
         if (periodo === 'noite') {
             bannerEl.textContent = 'A NOITE CHEGOU · 07:00';
-            bannerEl.style.borderColor = 'rgba(167, 139, 250, 0.8)';
+            bannerEl.style.setProperty('--hf-clock-line', 'rgba(167, 139, 250, 0.8)');
         } else {
             bannerEl.textContent = 'O DIA AMANHECEU · 07:00';
-            bannerEl.style.borderColor = 'rgba(253, 224, 71, 0.8)';
+            bannerEl.style.setProperty('--hf-clock-line', 'rgba(253, 224, 71, 0.8)');
         }
         bannerEl.classList.add('visivel');
         timerBanner = setTimeout(() => bannerEl.classList.remove('visivel'), 3200);

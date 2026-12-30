@@ -20,6 +20,8 @@ import {
 } from '@/services/settingsService';
 import { audioEngine } from '@/game/audio/audioEngine';
 import { criarJuizOnisciente } from '@/game/engine/juizOnisciente';
+import { criarHudJuiz } from '@/game/engine/hudJuiz';
+import { criarEfeitosJuiz3D } from '@/game/engine/efeitosJuiz3D';
 import { sessionLeaderService } from '@/services/sessionLeaderService';
 
 function shortestAngleDiff(fromAngle: number, toAngle: number): number {
@@ -37,6 +39,7 @@ const IDS_DOM_DINAMICOS_JOGO = [
     'hfClockPill',
     'hfMatchHudRoot',
     'hfRoleEntryBanner',
+    'hfJuizHudRoot',
 ];
 
 function limparDomDinamicoJogo(): void {
@@ -463,29 +466,30 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             banner.setAttribute('role', 'status');
             banner.style.cssText = [
                 'position:fixed',
-                'top:max(26dvh, calc(env(safe-area-inset-top) + 98px))',
+                'top:max(24dvh, calc(env(safe-area-inset-top) + 92px))',
                 'left:50%',
-                'transform:translateX(-50%) translateY(-8px)',
+                'transform:translateX(-50%) translateY(-6px)',
                 'pointer-events:none',
                 'z-index:50',
                 'opacity:0',
                 'transition:opacity 0.35s ease, transform 0.35s ease',
-                'max-width:94vw',
-                'padding:14px 44px',
+                'max-width:92vw',
+                'padding:7px 22px',
                 'background:linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.88) 18%, rgba(10,16,32,0.88) 82%, rgba(10,16,32,0) 100%)',
-                `border-top:2px solid ${linhaCor}`,
-                `border-bottom:2px solid ${linhaCor}`,
                 'font-family:Inter,system-ui,sans-serif',
                 'text-align:center',
                 'white-space:nowrap',
             ].join(';');
+            const gradLinha = `linear-gradient(90deg, rgba(0,0,0,0) 0%, ${linhaCor} 20%, ${linhaCor} 80%, rgba(0,0,0,0) 100%)`;
             banner.innerHTML = `
-                <span style="font-size:clamp(22px,4.2vw,30px);font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${corDestaque};">
+                <div style="position:absolute;top:0;left:0;right:0;height:1px;background:${gradLinha};"></div>
+                <span style="font-size:clamp(11px,2.2vw,15px);font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${corDestaque};">
                     ${ehCacador ? 'CAÇADOR' : 'FUGITIVO'}
                 </span>
-                <span style="font-size:clamp(18px,3.4vw,26px);font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#f8fafc;">
+                <span style="font-size:clamp(10px,1.9vw,13px);font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#f8fafc;">
                     &nbsp;—&nbsp;${ehCacador ? 'ENCONTRE OS FUGITIVOS' : 'ESCONDA-SE DO CAÇADOR'}
                 </span>
+                <div style="position:absolute;bottom:0;left:0;right:0;height:1px;background:${gradLinha};"></div>
             `;
             document.body.appendChild(banner);
             requestAnimationFrame(() => {
@@ -605,10 +609,31 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             : null;
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
 
+    const hudJuiz = modoCena === 'cidade' ? criarHudJuiz() : null;
+    const efeitosJuiz3D = modoCena === 'cidade' ? criarEfeitosJuiz3D(BABYLON, scene) : null;
+    if (nivelLiderLocal >= 1 && efeitosJuiz3D) {
+        efeitosJuiz3D.ativarCoroaLider(playerRoot);
+    }
+
     const juizOnisciente =
         modoCena === 'cidade'
             ? criarJuizOnisciente({
                   encontrarPontoNaRua,
+                  onAbrirPortalVermelho: (ev) => {
+                      const yPortal = floorHeight(ev.origemPortal.x, ev.origemPortal.z);
+                      efeitosJuiz3D?.abrirPortalVermelho(ev.origemPortal.x, yPortal, ev.origemPortal.z);
+                      // Som sombrio (epic braam) toca EXCLUSIVAMENTE no celular do fugitivo alvo!
+                      if (ev.alvoId === 'voce') {
+                          audioEngine.tocarSfx('portal-vermelho-braam', 0.68);
+                          hudJuiz?.mostrarAvisoPortalVermelho('PERIGO IMINENTE');
+                      }
+                  },
+                  onFecharPortalVermelho: () => {
+                      efeitosJuiz3D?.fecharPortalVermelho();
+                  },
+                  onMedalhaConquistada: (ev) => {
+                      hudJuiz?.mostrarMedalha(ev);
+                  },
               })
             : null;
     if (juizOnisciente) (window as any).__hidefallJuiz = juizOnisciente;
@@ -729,6 +754,11 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         const msg = (ev as MessageEvent).data;
         if (!msg || typeof msg !== 'object') return;
         if (msg.tipo === 'hidefall:evento_captura' && msg.evento) {
+            if (hudJuiz && juizOnisciente && motorPartida) {
+                hudJuiz.mostrarRankingVivo(
+                    juizOnisciente.obterRankingFugitivosOrdenado(motorPartida.obterTodos())
+                );
+            }
             onEventoCaptura?.(msg.evento);
         } else if (msg.tipo === 'hidefall:checkpoint_partida' && msg.checkpoint) {
             onCheckpointPartida?.(msg.checkpoint);
@@ -1459,6 +1489,22 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     juizOnisciente.atualizar(dtJuiz, motorPartida.obterTodos());
                 }
             }
+            if (efeitosJuiz3D) {
+                efeitosJuiz3D.atualizar(dt);
+                const posPortal = efeitosJuiz3D.obterPosicaoPortalVermelho();
+                if (posPortal && papelParam === 'cacador') {
+                    const dxP = playerRoot.position.x - posPortal.x;
+                    const dzP = playerRoot.position.z - posPortal.z;
+                    if (dxP * dxP + dzP * dzP <= 1.45 * 1.45) {
+                        const evPortal = juizOnisciente?.consumirPortalVermelho();
+                        if (evPortal) {
+                            const yDest = floorHeight(evPortal.destinoCacador.x, evPortal.destinoCacador.z);
+                            playerRoot.position.set(evPortal.destinoCacador.x, yDest, evPortal.destinoCacador.z);
+                            audioEngine.tocarSfx('portal-travessia', 0.62);
+                        }
+                    }
+                }
+            }
             if (emPartida && cronometroCiclo && cronometroCiclo.estado.ciclosCompletos >= 1) {
                 motorPartida.encerrar('time_up');
             }
@@ -1823,6 +1869,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             npcCtrl.dispose();
             posProcesso.dispose();
             try {
+                hudJuiz?.destruir();
+                efeitosJuiz3D?.destruir();
                 sistemaClones?.dispose?.();
                 multiplayerTeste?.desativar?.();
             } catch {

@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import BotaoVoltar from '@/components/BotaoVoltar';
 import FeixesAnimados from '@/components/FeixesAnimados';
 import HidefallModal from '@/components/HidefallModal';
+import SessionHistoryModal from '@/components/SessionHistoryModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { montarCenaLobby, type ParticipanteLobby3D } from '@/game/lobbyScene';
 import { precarregarAssetsCidade } from '@/game/preloadCidade';
@@ -42,6 +43,7 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
     const ocultoEmRef = useRef<number | null>(null);
     const [canvasKey, setCanvasKey] = useState(0);
     const [copiado, setCopiado] = useState(false);
+    const [painelHistorico, setPainelHistorico] = useState(false);
     const [painelMembros, setPainelMembros] = useState(
         () => searchParams.get('painel') === 'servidores'
     );
@@ -178,9 +180,11 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
                     {participantes.map((p, idx) => (
                         <div key={p.id} className="flex flex-col items-center">
                             {idx === 0 && (
-                                <span className="mb-0.5 text-xs leading-none text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]">
-                                    ♛
-                                </span>
+                                <img
+                                    src="/app/img/ui/coroa-lider.webp"
+                                    alt=""
+                                    className="mb-0.5 h-5 w-5 object-contain drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]"
+                                />
                             )}
                             <span className="text-[10px] font-bold tracking-[0.12em] text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-[11px]">
                                 {p.nome}
@@ -214,8 +218,25 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
                 </div>
             </header>
 
-            {/* Topo direito: apenas os 2 ícones essenciais */}
+            {/* Topo direito: histórico da sessão, membros e personalização */}
             <div className="absolute right-5 top-5 z-20 flex items-center gap-2.5 sm:right-8 sm:top-7">
+                <button
+                    type="button"
+                    aria-label="Meu histórico da sessão"
+                    title="Meu Histórico da Sessão"
+                    onClick={() => {
+                        audioEngine.tocarUiAbrir();
+                        setPainelHistorico(true);
+                    }}
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#f5c451]/45 bg-slate-900/55 backdrop-blur-md transition hover:border-[#ffe58f] hover:bg-slate-800/75"
+                >
+                    <img
+                        src="/app/img/ui/coroa-lider.webp"
+                        alt="Histórico da Sessão"
+                        className="h-6 w-6 object-contain"
+                    />
+                </button>
+
                 <button
                     type="button"
                     aria-label="Membros e servidores"
@@ -327,6 +348,13 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
                     ))}
                 </div>
             </HidefallModal>
+
+            <SessionHistoryModal
+                aberto={painelHistorico}
+                onFechar={() => setPainelHistorico(false)}
+                serverId={servidorAtual?.id ?? 'srv-familia-01'}
+                nomeJogador="VOCÊ"
+            />
         </main>
     );
 }

@@ -231,26 +231,35 @@ export function criarMotorPartida({
             }
             #hfMatchToast {
                 position: fixed;
-                top: max(26dvh, calc(env(safe-area-inset-top) + 98px));
+                top: max(24dvh, calc(env(safe-area-inset-top) + 92px));
                 left: 50%;
-                transform: translateX(-50%) translateY(-8px);
+                transform: translateX(-50%) translateY(-6px);
                 z-index: 46;
                 pointer-events: none;
                 opacity: 0;
-                padding: 11px 30px;
-                border-radius: 9999px;
-                background: rgba(10, 15, 30, 0.90);
-                border: 1.5px solid rgba(251, 191, 36, 0.65);
-                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+                padding: 6px 20px;
+                background: linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.88) 18%, rgba(10,16,32,0.88) 82%, rgba(10,16,32,0) 100%);
                 color: #f8fafc;
                 font-family: 'Inter', system-ui, sans-serif;
-                font-size: clamp(18px, 3.2vw, 22px);
+                font-size: clamp(10px, 1.9vw, 12px);
                 font-weight: 900;
-                letter-spacing: 0.1em;
+                letter-spacing: 0.11em;
                 text-transform: uppercase;
                 transition: opacity 220ms ease, transform 220ms ease;
                 white-space: nowrap;
+                --hf-toast-line: rgba(251, 191, 36, 0.72);
             }
+            #hfMatchToast::before,
+            #hfMatchToast::after {
+                content: '';
+                position: absolute;
+                left: 0;
+                right: 0;
+                height: 1px;
+                background: linear-gradient(90deg, rgba(0,0,0,0) 0%, var(--hf-toast-line) 20%, var(--hf-toast-line) 80%, rgba(0,0,0,0) 100%);
+            }
+            #hfMatchToast::before { top: 0; }
+            #hfMatchToast::after { bottom: 0; }
             #hfMatchToast.visivel {
                 opacity: 1;
                 transform: translateX(-50%) translateY(0);
@@ -312,7 +321,7 @@ export function criarMotorPartida({
     function mostrarToast(texto, corBorda = 'rgba(251, 191, 36, 0.72)') {
         if (timerToast) clearTimeout(timerToast);
         toastEl.textContent = texto;
-        toastEl.style.borderColor = corBorda;
+        toastEl.style.setProperty('--hf-toast-line', corBorda);
         toastEl.classList.add('visivel');
         timerToast = setTimeout(() => toastEl.classList.remove('visivel'), 2800);
     }

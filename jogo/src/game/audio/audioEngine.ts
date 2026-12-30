@@ -10,6 +10,7 @@
 export type SomId =
     | 'portal-loop'
     | 'portal-travessia'
+    | 'portal-vermelho-braam'
     | 'poder-coleta'
     | 'poder-absorver'
     | 'poder-ativar'
@@ -36,6 +37,7 @@ const UI_IDS: SomId[] = ['ui-fechar', 'ui-abrir', 'ui-confirmar'];
 const URLS_SONS: Record<SomId, string> = {
     'portal-loop': '/app/sons/portal-loop.mp3',
     'portal-travessia': '/app/sons/portal-travessia.mp3',
+    'portal-vermelho-braam': '/app/sons/portal-vermelho-braam.mp3',
     'poder-coleta': '/app/sons/poder-coleta.mp3',
     'poder-absorver': '/app/sons/poder-absorver.mp3',
     'poder-ativar': '/app/sons/poder-ativar.mp3',

@@ -366,8 +366,9 @@ export default function RulesBlueprintScreen() {
                                         (quem se esgueira em movimento nunca é punido).
                                     </li>
                                     <li>
-                                        • <strong className="text-white">Janela do Portal:</strong> Surge próximo ao Caçador com som sombrio e permanece aberto por{' '}
-                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.duracaoPortalSeg}s</span>.
+                                        • <strong className="text-white">Janela &amp; Som Exclusivo:</strong> Surge próximo ao Caçador por{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.duracaoPortalSeg}s</span>{' '}
+                                        e dispara o som sombrio (<span className="font-mono text-rose-200">portal-vermelho-braam</span>) <strong>exclusivamente no celular do fugitivo alvo</strong>.
                                     </li>
                                     <li>
                                         • <strong className="text-white">Cooldown Global:</strong> Intervalo mínimo de{' '}
@@ -428,7 +429,7 @@ export default function RulesBlueprintScreen() {
                         <div className="rounded-3xl border border-emerald-400/20 bg-white/5 p-5">
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                 <h3 className="text-base font-extrabold text-emerald-300">
-                                    🏅 Medalhas de Mérito, Ranking Vivo &amp; Desempate Ativo
+                                    🏅 Medalhas de Mérito (com Pesos), Ranking Vivo &amp; Desempate Ativo
                                 </h3>
                                 <span className="rounded-full border border-emerald-300/30 bg-emerald-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-200">
                                     Ranking Vivo: {(REGRAS_JUIZ_PADRAO.rankingVivo.atrasoAposCapturaMs / 1000).toFixed(1)}s após captura · {(REGRAS_JUIZ_PADRAO.rankingVivo.duracaoExibicaoMs / 1000).toFixed(1)}s
@@ -436,23 +437,29 @@ export default function RulesBlueprintScreen() {
                             </div>
                             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-xs">
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-                                    <p className="font-bold text-emerald-200">Furtividade Ativa</p>
+                                    <p className="font-bold text-emerald-200">
+                                        Furtividade Ativa · Peso +{REGRAS_JUIZ_PADRAO.medalhas.pesos.furtividade_ativa} pt
+                                    </p>
                                     <p className="mt-1 text-slate-300">
                                         Permanecer em movimento sem ser visto por{' '}
                                         <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.furtividadeAtivaSeg}s</span>{' '}
-                                        contínuos. Vale como critério de desempate no topo.
+                                        contínuos. Acumulável (<span className="font-mono text-amber-200">×N</span>).
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-                                    <p className="font-bold text-sky-200">Fuga Limpa / Fuga no Limite</p>
+                                    <p className="font-bold text-sky-200">
+                                        Fuga Limpa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_restauracao} pts) / No Limite (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_no_limite} pts)
+                                    </p>
                                     <p className="mt-1 text-slate-300">
-                                        Ser visto pelo Caçador (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>{' '}
+                                        Ser visto (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>{' '}
                                         ou &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaNoLimiteVidaAbaixoDe}%</span>) e{' '}
-                                        <strong className="text-white">escapar + regenerar sem morrer</strong>.
+                                        <strong className="text-white">escapar + regenerar sem morrer</strong>. Desempata acima de medalhas repetidas de menor peso!
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-                                    <p className="font-bold text-amber-200">Rastreador / Predador Alfa</p>
+                                    <p className="font-bold text-amber-200">
+                                        Rastreador (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.rastreador} pts) / Predador Alfa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.predador_alfa} pts)
+                                    </p>
                                     <p className="mt-1 text-slate-300">
                                         Medalhas do Caçador ao atingir{' '}
                                         <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.cacadorRastreadorCapturas}</span> e{' '}

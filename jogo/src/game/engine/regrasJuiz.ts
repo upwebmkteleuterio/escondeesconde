@@ -53,6 +53,14 @@ export interface RegrasLider {
     poderesAvancadosIds: readonly string[];
 }
 
+export interface PesosMedalhas {
+    furtividade_ativa: number;
+    fuga_restauracao: number;
+    fuga_no_limite: number;
+    rastreador: number;
+    predador_alfa: number;
+}
+
 export interface RegrasMedalhas {
     /** Tempo em movimento sem ser visto para desbloquear Furtividade Ativa. */
     furtividadeAtivaSeg: number;
@@ -64,6 +72,8 @@ export interface RegrasMedalhas {
     cacadorRastreadorCapturas: number;
     /** Capturas necessárias para a medalha Predador Alfa (Caçador). */
     cacadorPredadorAlfaCapturas: number;
+    /** Pesos de mérito por medalha para desempate (ex.: 1x Furtividade + 1x Fuga no Limite = 4 pts > 2x Furtividade = 2 pts). */
+    pesos: PesosMedalhas;
 }
 
 export interface RegrasJuizOnisciente {
@@ -107,6 +117,13 @@ export const REGRAS_JUIZ_PADRAO: RegrasJuizOnisciente = {
         fugaNoLimiteVidaAbaixoDe: 30,
         cacadorRastreadorCapturas: 3,
         cacadorPredadorAlfaCapturas: 6,
+        pesos: {
+            furtividade_ativa: 1,
+            fuga_restauracao: 2,
+            fuga_no_limite: 3,
+            rastreador: 2,
+            predador_alfa: 4,
+        },
     },
     rankingVivo: {
         atrasoAposCapturaMs: 1400,
