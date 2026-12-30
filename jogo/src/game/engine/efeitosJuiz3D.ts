@@ -1,9 +1,11 @@
 /**
  * Efeitos 3D do Juiz Onisciente (Portal Vermelho do Caçador + Coroa Dourada do Líder) — HIDEFALL.
  *
- * - Ultra-leve para mobile (apenas 2 malhas aditivas para o Portal Vermelho + 1 billboard com a imagem oficial `coroa-lider.webp`).
- * - Coroa do Líder flutua nos primeiros `duracaoCoroaInicioSeg` (6s) e esmaece até 0 para não entregar esconderijo.
- * - Portal Vermelho surge próximo ao Caçador e o teletransporta para a parede oposta do alvo estagnado.
+ * - Portal Vermelho usa EXATAMENTE o mesmo motor oficial `criarTorreEnergia` (`tipo: 'cacador'`)
+ *   das torres de nascimento/teletransporte do jogo (feixe luminoso suave sem bordas duras,
+ *   halo externo, anéis concêntricos no chão e partículas subindo).
+ * - Coroa do Líder flutua nos primeiros `duracaoCoroaInicioSeg` (6s) com fade suave (Alpha Blend real)
+ *   nos últimos 1,8s até desaparecer completamente, sem entregar o esconderijo.
  */
 
 import { REGRAS_JUIZ_PADRAO } from '@/game/engine/regrasJuiz';
@@ -18,70 +20,54 @@ export interface EfeitosJuiz3D {
     destruir: () => void;
 }
 
-export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
-    // 1. PORTAL VERMELHO 3D DO CAÇADOR (feixe vertical + anel no solo com ALPHA_ADD)
-    const portalRoot = new BABYLON.TransformNode('hfPortalVermelhoRoot', scene);
-    portalRoot.setEnabled(false);
+type FabricaTorreEnergia = (
+    scene: any,
+    opcoes?: { tipo?: string; altura?: number; raioBase?: number }
+) => {
+    root: any;
+    ativar: (opts: { tipo?: string; posicao?: { x: number; y: number; z: number }; duracaoSegundos?: number }) => void;
+    desativar: () => void;
+    estaAtiva: () => boolean;
+    atualizar: (dt: number) => void;
+};
 
-    const matFeixe = new BABYLON.StandardMaterial('hfPortalVermelhoFeixeMat', scene);
-    matFeixe.emissiveColor = new BABYLON.Color3(0.96, 0.14, 0.24);
-    matFeixe.diffuseColor = new BABYLON.Color3(0, 0, 0);
-    matFeixe.specularColor = new BABYLON.Color3(0, 0, 0);
-    matFeixe.alpha = 0.55;
-    matFeixe.alphaMode = BABYLON.Engine.ALPHA_ADD;
-    matFeixe.backFaceCulling = false;
-    matFeixe.disableLighting = true;
-
-    const feixeMesh = BABYLON.MeshBuilder.CreateCylinder(
-        'hfPortalVermelhoFeixe',
-        { height: 5.2, diameterTop: 0.9, diameterBottom: 1.45, tessellation: 18, sideOrientation: BABYLON.Mesh.DOUBLESIDE },
-        scene
-    );
-    feixeMesh.position.y = 2.6;
-    feixeMesh.material = matFeixe;
-    feixeMesh.isPickable = false;
-    feixeMesh.parent = portalRoot;
-
-    const matAnel = new BABYLON.StandardMaterial('hfPortalVermelhoAnelMat', scene);
-    matAnel.emissiveColor = new BABYLON.Color3(1.0, 0.24, 0.34);
-    matAnel.diffuseColor = new BABYLON.Color3(0, 0, 0);
-    matAnel.specularColor = new BABYLON.Color3(0, 0, 0);
-    matAnel.alpha = 0.8;
-    matAnel.alphaMode = BABYLON.Engine.ALPHA_ADD;
-    matAnel.disableLighting = true;
-
-    const anelMesh = BABYLON.MeshBuilder.CreateTorus(
-        'hfPortalVermelhoAnel',
-        { diameter: 1.85, thickness: 0.11, tessellation: 24 },
-        scene
-    );
-    anelMesh.position.y = 0.12;
-    anelMesh.material = matAnel;
-    anelMesh.isPickable = false;
-    anelMesh.parent = portalRoot;
+export function criarEfeitosJuiz3D(
+    BABYLON: any,
+    scene: any,
+    criarTorreEnergia: FabricaTorreEnergia
+): EfeitosJuiz3D {
+    // 1. PORTAL VERMELHO 3D DO JUIZ (mesma Torre de Energia oficial no tema 'cacador')
+    const torrePortalVermelho = criarTorreEnergia(scene, {
+        tipo: 'cacador',
+        altura: 26,
+        raioBase: 1.45,
+    });
 
     let portalAtivo = false;
     let portalPos = { x: 0, y: 0, z: 0 };
-    let tempoPortal = 0;
 
-    // 2. COROA DOURADA 3D DO LÍDER (usa a imagem oficial `/app/img/ui/coroa-lider.webp` em billboard)
+    // 2. COROA DOURADA 3D DO LÍDER (imagem oficial `/app/img/ui/coroa-lider.webp` em billboard)
     let coroaMesh: any = null;
     let coroaMat: any = null;
-    let coroaTempoRestante = 0;
+    let coroaAtiva = false;
     let coroaManterAcesa = false;
-    let coroaTempoTotal = REGRAS_JUIZ_PADRAO.lider.duracaoCoroaInicioSeg;
+    let coroaInicioMs = 0;
+    let coroaDuracaoTotal = REGRAS_JUIZ_PADRAO.lider.duracaoCoroaInicioSeg;
+    const COROA_DURACAO_FADE_SEG = 1.8;
 
     function abrirPortalVermelho(x: number, y: number, z: number): void {
         portalPos = { x, y, z };
-        portalRoot.position.set(x, y, z);
-        portalRoot.setEnabled(true);
         portalAtivo = true;
-        tempoPortal = 0;
+        torrePortalVermelho.ativar({
+            tipo: 'cacador',
+            posicao: { x, y, z },
+            duracaoSegundos: 0,
+        });
     }
 
     function fecharPortalVermelho(): void {
         portalAtivo = false;
-        portalRoot.setEnabled(false);
+        torrePortalVermelho.desativar();
     }
 
     function obterPosicaoPortalVermelho(): { x: number; y: number; z: number } | null {
@@ -91,7 +77,7 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
     function ativarCoroaLider(alvoNode: any, manterAcesa = false): void {
         if (!alvoNode) return;
         if (!coroaMesh) {
-            // invertY = true (padrão Babylon.js) para a coroa ficar na orientação correta (nunca de cabeça para baixo!)
+            // invertY = true (padrão Babylon.js) para a coroa ficar na orientação correta
             const tex = new BABYLON.Texture('/app/img/ui/coroa-lider.webp', scene, true, true);
             tex.hasAlpha = true;
             coroaMat = new BABYLON.StandardMaterial('hfCoroaLiderMat', scene);
@@ -99,6 +85,9 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
             coroaMat.emissiveTexture = tex;
             coroaMat.emissiveColor = new BABYLON.Color3(1, 0.96, 0.78);
             coroaMat.useAlphaFromDiffuseTexture = true;
+            // Alpha Blend real (em vez de alpha-test binário) para permitir esmaecimento suave até 0!
+            coroaMat.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND;
+            coroaMat.disableDepthWrite = true;
             coroaMat.disableLighting = true;
             coroaMat.backFaceCulling = false;
 
@@ -109,50 +98,68 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
         }
         coroaMesh.parent = alvoNode;
         coroaMesh.position.set(0, 2.24, 0);
-        coroaMesh.setEnabled(true);
+        coroaMesh.scaling.set(1, 1, 1);
+        coroaMesh.visibility = 1;
         coroaMat.alpha = 1;
+        coroaMesh.setEnabled(true);
+
+        coroaAtiva = true;
         coroaManterAcesa = manterAcesa;
-        coroaTempoTotal = REGRAS_JUIZ_PADRAO.lider.duracaoCoroaInicioSeg;
-        coroaTempoRestante = manterAcesa ? 9999 : coroaTempoTotal;
+        coroaDuracaoTotal = REGRAS_JUIZ_PADRAO.lider.duracaoCoroaInicioSeg;
+        coroaInicioMs = performance.now();
     }
 
     function desativarCoroaLider(): void {
+        coroaAtiva = false;
         coroaManterAcesa = false;
-        coroaTempoRestante = 0;
-        if (coroaMesh) coroaMesh.setEnabled(false);
+        if (coroaMesh) {
+            coroaMesh.visibility = 0;
+            coroaMesh.setEnabled(false);
+        }
     }
 
     function atualizar(dt: number): void {
-        if (portalAtivo) {
-            tempoPortal += dt;
-            const pulso = 0.85 + Math.sin(tempoPortal * 5.2) * 0.15;
-            feixeMesh.scaling.x = pulso;
-            feixeMesh.scaling.z = pulso;
-            matFeixe.alpha = 0.42 + Math.sin(tempoPortal * 4.0) * 0.14;
-            anelMesh.rotation.y += dt * 1.9;
-        }
+        torrePortalVermelho.atualizar(dt);
 
-        if (coroaMesh && (coroaManterAcesa || coroaTempoRestante > 0)) {
-            if (!coroaManterAcesa) {
-                coroaTempoRestante = Math.max(0, coroaTempoRestante - dt);
-            }
-            const decorrido = coroaManterAcesa ? performance.now() * 0.001 : coroaTempoTotal - coroaTempoRestante;
-            coroaMesh.position.y = 2.24 + Math.sin(decorrido * 3.4) * 0.055;
-            if (!coroaManterAcesa && coroaTempoRestante <= 1.4) {
-                coroaMat.alpha = Math.max(0, coroaTempoRestante / 1.4);
-            } else {
+        if (coroaMesh && coroaAtiva) {
+            const decorrido = (performance.now() - coroaInicioMs) * 0.001;
+            const flutuacao = Math.sin(decorrido * 3.4) * 0.055;
+
+            if (coroaManterAcesa) {
+                coroaMesh.position.y = 2.24 + flutuacao;
+                coroaMesh.scaling.set(1, 1, 1);
+                coroaMesh.visibility = 1;
                 coroaMat.alpha = 1;
+                return;
             }
-            if (!coroaManterAcesa && coroaTempoRestante <= 0) {
-                coroaMesh.setEnabled(false);
+
+            const restante = coroaDuracaoTotal - decorrido;
+            if (restante <= 0) {
+                desativarCoroaLider();
+                return;
+            }
+
+            if (restante <= COROA_DURACAO_FADE_SEG) {
+                // Fade suave nos últimos 1,8s: sobe levemente e dissolve com curva ease-out
+                const tFade = 1 - restante / COROA_DURACAO_FADE_SEG; // 0 -> 1
+                const opacidade = Math.max(0, 1 - tFade * tFade);
+                const escala = 1 + tFade * 0.16;
+                coroaMesh.position.y = 2.24 + flutuacao + tFade * 0.30;
+                coroaMesh.scaling.set(escala, escala, escala);
+                coroaMesh.visibility = opacidade;
+                coroaMat.alpha = opacidade;
+            } else {
+                coroaMesh.position.y = 2.24 + flutuacao;
+                coroaMesh.scaling.set(1, 1, 1);
+                coroaMesh.visibility = 1;
+                coroaMat.alpha = 1;
             }
         }
     }
 
     function destruir(): void {
-        portalRoot.dispose();
-        matFeixe.dispose();
-        matAnel.dispose();
+        torrePortalVermelho.desativar();
+        if (torrePortalVermelho.root) torrePortalVermelho.root.dispose();
         if (coroaMesh) coroaMesh.dispose();
         if (coroaMat) coroaMat.dispose();
     }

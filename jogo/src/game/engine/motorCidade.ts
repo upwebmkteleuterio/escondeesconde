@@ -598,7 +598,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     const hudJuiz = suportaSistemasJogo
         ? criarHudJuiz(papelParam, modoCena === 'cidade' ? emPartida : false)
         : null;
-    const efeitosJuiz3D = suportaSistemasJogo ? criarEfeitosJuiz3D(BABYLON, scene) : null;
+    const efeitosJuiz3D = suportaSistemasJogo
+        ? criarEfeitosJuiz3D(BABYLON, scene, criarTorreEnergia)
+        : null;
     if (modoCena === 'cidade' && nivelLiderLocal >= 1 && efeitosJuiz3D) {
         efeitosJuiz3D.ativarCoroaLider(playerRoot);
     }
@@ -754,7 +756,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   obterPosFrente: (distMetros = 4) => {
                       const fx = playerRoot.position.x + Math.sin(playerState.heading) * distMetros;
                       const fz = playerRoot.position.z + Math.cos(playerState.heading) * distMetros;
-                      return { x: fx, y: floorHeight(fx, fz), z: fz };
+                      // Sempre passa por encontrarPontoNaRua para evitar spawn dentro de prédios/obstáculos
+                      return encontrarPontoNaRua(fx, fz);
                   },
                   obterPlayerNode: () => playerRoot,
                   efeitosJuiz3D,
