@@ -1195,7 +1195,7 @@ export function criarSistemaPoderes(scene, {
         slot.duracaoAtual = sorteado.duracaoSegundos;
 
         dispararVfxAbsorcao(posicaoVfx || ultimaPosicaoJogador, sorteado.cor, 'poder');
-        onSomColetaPoder?.();
+        onSomColetaPoder?.(sorteado.id, posicaoVfx || ultimaPosicaoJogador);
         window.setTimeout(() => onSomAbsorverPoder?.(), 260);
         animarColetaPoder3Etapas(slotIdx, sorteado);
         return true;

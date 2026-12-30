@@ -28,6 +28,9 @@ export interface PlaygroundGymDeps {
     sistemaEstamina: any;
     audioEngine: typeof AudioEngineType;
     definirClima: (modo: 'dia' | 'noite') => void;
+    obterUsarVfxNovo: () => boolean;
+    definirUsarVfxNovo: (ativo: boolean) => void;
+    dispararVfxAbsorcaoNovo: (poderId?: string) => void;
 }
 
 export interface PlaygroundGymInstancia {
@@ -244,6 +247,8 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
                     <button class="hf-qa-btn cyan" data-qa="spawn-agua">Trazer Água à Frente</button>
                     <button class="hf-qa-btn" data-qa="dar-agua">+1 Água (HUD)</button>
                     <button class="hf-qa-btn gold" data-qa="chuva-on">Chuva de Poderes</button>
+                    <button class="hf-qa-btn gold full" id="hfQaVfxToggle" data-qa="vfx-toggle">VFX Coleta: Novo 5 Camadas (ON)</button>
+                    <button class="hf-qa-btn cyan full" data-qa="vfx-disparar">Testar Absorção 5 Camadas Agora</button>
                 </div>
             </div>
 
@@ -351,6 +356,16 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
         } else if (acao === 'chuva-on') {
             deps.sistemaPoderes?.ativarChuvaPoderes?.();
             deps.hudJuiz?.mostrarAvisoChuvaPoderes(30);
+        } else if (acao === 'vfx-toggle') {
+            const novo = !deps.obterUsarVfxNovo();
+            deps.definirUsarVfxNovo(novo);
+            btn.textContent = novo ? 'VFX Coleta: Novo 5 Camadas (ON)' : 'VFX Coleta: Clássico (Original)';
+            btn.classList.toggle('gold', novo);
+        } else if (acao === 'vfx-disparar') {
+            const poderesCiclo = ['adrenalina', 'invisibilidade', 'raio_x', 'clones', 'supervelocidade'];
+            const idx = Number(btn.dataset.vfxIdx || '0') % poderesCiclo.length;
+            btn.dataset.vfxIdx = String(idx + 1);
+            deps.dispararVfxAbsorcaoNovo(poderesCiclo[idx]);
         } else if (acao === 'banner-cacador') {
             deps.hudJuiz?.mostrarBannerCentral({
                 titulo: 'VOCÊ É O CAÇADOR',

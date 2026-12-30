@@ -22,6 +22,7 @@ import { audioEngine } from '@/game/audio/audioEngine';
 import { criarJuizOnisciente } from '@/game/engine/juizOnisciente';
 import { criarHudJuiz } from '@/game/engine/hudJuiz';
 import { criarEfeitosJuiz3D } from '@/game/engine/efeitosJuiz3D';
+import { criarPowerAbsorptionVfx } from '@/game/engine/powerAbsorptionVfx';
 import { criarPlaygroundGym } from '@/game/engine/playgroundGym';
 import { sessionLeaderService } from '@/services/sessionLeaderService';
 
@@ -542,6 +543,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         sistemaEstamina.adicionarAgua?.(3);
     }
 
+    let powerAbsorptionVfx: ReturnType<typeof criarPowerAbsorptionVfx> | null = null;
+    let usarVfxAbsorcaoNovo = modoCena === 'playground';
+
     const suportaSistemasJogo = modoCena === 'cidade' || modoCena === 'playground';
 
     sistemaPoderes =
@@ -572,9 +576,19 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onEncerrarClones: () => {
                       sistemaClones?.desativar(true);
                   },
-                  onSomColetaPoder: () => {
+                  onSomColetaPoder: (poderId?: string, posCard?: { x: number; y: number; z: number }) => {
                       audioEngine.tocarSfx('poder-coleta', 0.34);
                       juizOnisciente?.registrarColetaItem('voce', motorPartida?.obterTodos?.() || []);
+                      if (usarVfxAbsorcaoNovo && powerAbsorptionVfx) {
+                          powerAbsorptionVfx.disparar(
+                              posCard || {
+                                  x: playerRoot.position.x,
+                                  y: playerRoot.position.y,
+                                  z: playerRoot.position.z,
+                              },
+                              poderId
+                          );
+                      }
                   },
                   onSomAbsorverPoder: () => {
                       audioEngine.tocarSfx('poder-absorver', 0.45);
@@ -779,6 +793,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         sistemaClones.preparar?.();
     }
 
+    if (modoCena === 'playground') {
+        powerAbsorptionVfx = criarPowerAbsorptionVfx(BABYLON, scene, playerRoot);
+    }
+
     const playgroundGym =
         modoCena === 'playground'
             ? criarPlaygroundGym({
@@ -797,6 +815,21 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   definirClima: (modo) => {
                       clima.setModo(modo);
                       painelCtrlRef?.atualizarUIClima();
+                  },
+                  obterUsarVfxNovo: () => usarVfxAbsorcaoNovo,
+                  definirUsarVfxNovo: (ativo) => {
+                      usarVfxAbsorcaoNovo = ativo;
+                  },
+                  dispararVfxAbsorcaoNovo: (poderId) => {
+                      audioEngine.tocarSfx('poder-coleta', 0.34);
+                      powerAbsorptionVfx?.disparar(
+                          {
+                              x: playerRoot.position.x,
+                              y: playerRoot.position.y,
+                              z: playerRoot.position.z,
+                          },
+                          poderId
+                      );
                   },
               })
             : null;
@@ -1556,6 +1589,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         if (efeitosJuiz3D) {
             efeitosJuiz3D.atualizar(dt);
         }
+        if (powerAbsorptionVfx) {
+            const velNormVfx = Math.min(1.2, actualSpeed / Math.max(1, playerState.runSpeed));
+            powerAbsorptionVfx.atualizar(dt, nowSec, velNormVfx);
+        }
 
         if (motorPartida && !motorPartida.encerrada) {
             motorPartida.atualizar(dt);
@@ -1949,6 +1986,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             try {
                 motorPartida?.destruir?.();
                 playgroundGym?.destruir();
+                powerAbsorptionVfx?.destruir();
                 hudJuiz?.destruir();
                 efeitosJuiz3D?.destruir();
                 sistemaClones?.dispose?.();
