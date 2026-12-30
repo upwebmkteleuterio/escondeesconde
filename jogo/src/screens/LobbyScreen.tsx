@@ -9,6 +9,7 @@ import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { montarCenaLobby, type ParticipanteLobby3D } from '@/game/lobbyScene';
 import { precarregarAssetsCidade } from '@/game/preloadCidade';
 import { serversService } from '@/services/serversService';
+import { sessionLeaderService } from '@/services/sessionLeaderService';
 import { audioEngine } from '@/game/audio/audioEngine';
 import type { CoresPersonagem } from '@/types';
 
@@ -177,20 +178,25 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
                     className="absolute inset-x-0 top-[61.5%] z-20 mx-auto grid w-[42%] grid-cols-4 items-end text-center"
                     aria-hidden="true"
                 >
-                    {participantes.map((p, idx) => (
-                        <div key={p.id} className="flex flex-col items-center">
-                            {idx === 0 && (
-                                <img
-                                    src="/app/img/ui/coroa-lider.webp"
-                                    alt=""
-                                    className="mb-0.5 h-5 w-5 object-contain drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]"
-                                />
-                            )}
-                            <span className="text-[10px] font-bold tracking-[0.12em] text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-[11px]">
-                                {p.nome}
-                            </span>
-                        </div>
-                    ))}
+                    {(() => {
+                        const liderAtual = sessionLeaderService.obterLiderAtual(
+                            servidorAtual?.id ?? 'srv-familia-01'
+                        );
+                        return participantes.map(p => (
+                            <div key={p.id} className="flex flex-col items-center">
+                                {liderAtual.leaderUserId === p.id && (
+                                    <img
+                                        src="/app/img/ui/coroa-lider.webp"
+                                        alt="Líder da Rodada"
+                                        className="mb-0.5 h-5 w-5 object-contain drop-shadow-[0_0_8px_rgba(251,191,36,0.9)]"
+                                    />
+                                )}
+                                <span className="text-[10px] font-bold tracking-[0.12em] text-white/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-[11px]">
+                                    {p.nome}
+                                </span>
+                            </div>
+                        ));
+                    })()}
                 </div>
             </div>
 
