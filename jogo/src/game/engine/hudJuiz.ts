@@ -27,8 +27,13 @@ export interface HudJuizInstancia {
     destruir: () => void;
 }
 
-export function criarHudJuiz(): HudJuizInstancia {
+export function criarHudJuiz(papelJogador: 'cacador' | 'fugitivo' = 'fugitivo'): HudJuizInstancia {
     document.getElementById('hfJuizHudRoot')?.remove();
+
+    const medalhasDoPapel: MedalhaId[] =
+        papelJogador === 'cacador'
+            ? ['rastreador', 'predador_alfa']
+            : ['furtividade_ativa', 'fuga_no_limite'];
 
     const root = document.createElement('div');
     root.id = 'hfJuizHudRoot';
@@ -57,12 +62,18 @@ export function criarHudJuiz(): HudJuizInstancia {
                 height: 30px;
                 border-radius: 9px;
                 background: rgba(10, 16, 32, 0.78);
-                border: 1px solid rgba(251, 191, 36, 0.42);
+                border: 1px solid rgba(251, 191, 36, 0.55);
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-                transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+                transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, filter 260ms ease, opacity 260ms ease, border-color 260ms ease;
+            }
+            .hf-tray-medal.bloqueada {
+                border-color: rgba(255, 255, 255, 0.14);
+                filter: grayscale(1);
+                opacity: 0.36;
+                box-shadow: none;
             }
             .hf-tray-medal.pulso {
                 transform: scale(1.22);
@@ -253,36 +264,49 @@ export function criarHudJuiz(): HudJuizInstancia {
     let timerMedalHide = 0;
     let timerFly = 0;
 
+    function normalizarSlotMedalha(id: MedalhaId): MedalhaId {
+        // Fuga Limpa e Fuga no Limite compartilham o mesmo slot visual de fuga na bandeja compacta
+        return id === 'fuga_restauracao' ? 'fuga_no_limite' : id;
+    }
+
     function atualizarBandeja(idDestaque?: MedalhaId): void {
-        const entradas = Array.from(medalhasNaBandeja.entries()).filter(([, qtd]) => qtd > 0);
-        trayEl.innerHTML = entradas
-            .map(([id, qtd]) => {
+        const slotDestaque = idDestaque ? normalizarSlotMedalha(idDestaque) : undefined;
+        trayEl.innerHTML = medalhasDoPapel
+            .map(id => {
+                const qtd = medalhasNaBandeja.get(id) || 0;
                 const src = ICONES_MEDALHA[id] || ICONES_MEDALHA.furtividade_ativa;
-                const clsPulso = id === idDestaque ? ' pulso' : '';
+                const clsEstado = qtd > 0 ? '' : ' bloqueada';
+                const clsPulso = id === slotDestaque ? ' pulso' : '';
+                const badgeQtd = qtd > 0 ? `<span class="hf-tray-qty">×${qtd}</span>` : '';
                 return `
-                    <div class="hf-tray-medal${clsPulso}" data-medal="${id}">
+                    <div class="hf-tray-medal${clsEstado}${clsPulso}" data-medal="${id}">
                         <img src="${src}" alt="${id}" />
-                        <span class="hf-tray-qty">×${qtd}</span>
+                        ${badgeQtd}
                     </div>
                 `;
             })
             .join('');
-        if (idDestaque) {
+        if (slotDestaque) {
             window.setTimeout(() => {
-                trayEl.querySelector(`[data-medal="${idDestaque}"]`)?.classList.remove('pulso');
+                trayEl.querySelector(`[data-medal="${slotDestaque}"]`)?.classList.remove('pulso');
             }, 340);
         }
     }
 
+    // Renderiza imediatamente desde o início da partida as medalhas do papel em cinza (0 conquistadas)
+    atualizarBandeja();
+
     function animarSuccaoMedalha(medalhaId: MedalhaId, imgSrc: string): void {
+        const slotId = normalizarSlotMedalha(medalhaId);
+        const slotEl = trayEl.querySelector(`[data-medal="${slotId}"]`) as HTMLElement | null;
         const voadora = document.createElement('div');
         voadora.className = 'hf-fly-medal';
         voadora.innerHTML = `<img src="${imgSrc}" alt="" />`;
         root.appendChild(voadora);
 
-        const rectTray = trayEl.getBoundingClientRect();
-        const destinoX = rectTray.left + Math.min(rectTray.width, 96) + 15;
-        const destinoY = rectTray.top + 15;
+        const rectAlvo = (slotEl || trayEl).getBoundingClientRect();
+        const destinoX = rectAlvo.left + rectAlvo.width * 0.5;
+        const destinoY = rectAlvo.top + rectAlvo.height * 0.5;
         const origemX = window.innerWidth * 0.5;
         const origemY = window.innerHeight * 0.22;
         const dx = destinoX - origemX;
@@ -295,7 +319,7 @@ export function criarHudJuiz(): HudJuizInstancia {
 
         window.setTimeout(() => {
             voadora.remove();
-            atualizarBandeja(medalhaId);
+            atualizarBandeja(slotId);
         }, 520);
     }
 
@@ -368,7 +392,8 @@ export function criarHudJuiz(): HudJuizInstancia {
                   ? 'rgba(52, 211, 153, 0.82)'
                   : 'rgba(251, 191, 36, 0.82)';
 
-        medalhasNaBandeja.set(ev.medalhaId, ev.quantidade);
+        const slotKey = normalizarSlotMedalha(ev.medalhaId);
+        medalhasNaBandeja.set(slotKey, (medalhasNaBandeja.get(slotKey) || 0) + 1);
 
         medalEl.style.setProperty('--hf-medal-line', corLinha);
         medalEl.innerHTML = `
