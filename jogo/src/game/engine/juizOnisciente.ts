@@ -18,6 +18,7 @@ export type MedalhaId =
     | 'furtividade_ativa'
     | 'fuga_restauracao'
     | 'fuga_no_limite'
+    | 'coletor_ousado'
     | 'rastreador'
     | 'predador_alfa';
 
@@ -104,6 +105,10 @@ const TITULOS_MEDALHA: Record<MedalhaId, { titulo: string; subtitulo: string }> 
         titulo: 'FUGA NO LIMITE',
         subtitulo: 'Sobreviveu por um fio e regenerou',
     },
+    coletor_ousado: {
+        titulo: 'COLETOR OUSADO',
+        subtitulo: 'Coletou perto do Caçador sem ser visto',
+    },
     rastreador: {
         titulo: 'RASTREADOR',
         subtitulo: '3 capturas na rodada',
@@ -170,6 +175,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                     furtividade_ativa: 0,
                     fuga_restauracao: 0,
                     fuga_no_limite: 0,
+                    coletor_ousado: 0,
                     rastreador: 0,
                     predador_alfa: 0,
                 },
@@ -502,10 +508,28 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
             });
     }
 
+    function registrarColetaItem(
+        participanteId: string,
+        participantes: ParticipanteSnapshotJuiz[]
+    ): void {
+        registrarEventoEnergia('coleta');
+        const coletor = participantes.find(p => p.id === participanteId);
+        const cacador = participantes.find(p => p.papel === 'cacador');
+        if (!coletor || !cacador) return;
+        if (coletor.papel !== 'fugitivo' || coletor.capturado || coletor.sendoVisto) return;
+
+        const dist = Math.hypot(coletor.x - cacador.x, coletor.z - cacador.z);
+        if (dist <= regras.medalhas.coletorOusadoDistMaxMetros) {
+            const st = obterOuCriarEstado(coletor);
+            concederMedalha(coletor, st, 'coletor_ousado');
+        }
+    }
+
     return {
         regras,
         atualizar,
         registrarEventoEnergia,
+        registrarColetaItem,
         definirPeriodo,
         obterEnergiaSala: () => Math.round(energiaSala),
         consumirPortalVermelho,

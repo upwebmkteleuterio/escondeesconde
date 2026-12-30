@@ -59,6 +59,7 @@ function criarMedalhasVazias(): Record<MedalhaId, number> {
         furtividade_ativa: 0,
         fuga_restauracao: 0,
         fuga_no_limite: 0,
+        coletor_ousado: 0,
         rastreador: 0,
         predador_alfa: 0,
     };

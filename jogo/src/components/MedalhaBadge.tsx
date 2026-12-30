@@ -21,6 +21,10 @@ const META_MEDALHA: Record<MedalhaId, { nome: string; corBorda: string }> = {
         nome: 'Fuga no Limite',
         corBorda: 'border-emerald-300/65',
     },
+    coletor_ousado: {
+        nome: 'Coletor Ousado',
+        corBorda: 'border-violet-400/60',
+    },
     rastreador: {
         nome: 'Rastreador',
         corBorda: 'border-amber-400/50',

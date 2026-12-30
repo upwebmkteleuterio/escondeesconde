@@ -578,7 +578,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onColetarAgua: () => {
                       sistemaEstamina.adicionarAgua(1);
                       audioEngine.tocarSfx('agua-coleta', 0.85);
-                      juizOnisciente?.registrarEventoEnergia('coleta');
+                      juizOnisciente?.registrarColetaItem('voce', motorPartida?.obterTodos?.() || []);
                   },
                   podeColetarAgua: () =>
                       sistemaEstamina.estado.aguaGotas < 3 ||
@@ -593,7 +593,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   },
                   onSomColetaPoder: () => {
                       audioEngine.tocarSfx('poder-coleta', 0.34);
-                      juizOnisciente?.registrarEventoEnergia('coleta');
+                      juizOnisciente?.registrarColetaItem('voce', motorPartida?.obterTodos?.() || []);
                   },
                   onSomAbsorverPoder: () => {
                       audioEngine.tocarSfx('poder-absorver', 0.45);

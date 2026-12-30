@@ -18,6 +18,7 @@ const ORDEM_MEDALHAS: MedalhaId[] = [
     'furtividade_ativa',
     'fuga_restauracao',
     'fuga_no_limite',
+    'coletor_ousado',
     'rastreador',
     'predador_alfa',
 ];
@@ -216,7 +217,7 @@ export default function SessionHistoryModal({
                                 Mérito: {pontosTotais} pts
                             </span>
                         </div>
-                        <div className="grid grid-cols-5 gap-1.5">
+                        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                             {ORDEM_MEDALHAS.map(id => (
                                 <MedalhaBadge
                                     key={id}

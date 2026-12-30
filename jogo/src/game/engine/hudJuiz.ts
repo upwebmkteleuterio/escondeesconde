@@ -16,6 +16,7 @@ export const ICONES_MEDALHA: Record<MedalhaId, string> = {
     furtividade_ativa: '/app/img/medalhas/furtividade-ativa.webp',
     fuga_restauracao: '/app/img/medalhas/fuga-limpa.webp',
     fuga_no_limite: '/app/img/medalhas/fuga-no-limite.webp',
+    coletor_ousado: '/app/img/medalhas/coletor-ousado.webp',
     rastreador: '/app/img/medalhas/rastreador.webp',
     predador_alfa: '/app/img/medalhas/predador-alfa.webp',
 };
@@ -38,7 +39,7 @@ export function criarHudJuiz(
     const medalhasDoPapel: MedalhaId[] =
         papelJogador === 'cacador'
             ? ['rastreador', 'predador_alfa']
-            : ['furtividade_ativa', 'fuga_restauracao', 'fuga_no_limite'];
+            : ['furtividade_ativa', 'fuga_restauracao', 'fuga_no_limite', 'coletor_ousado'];
 
     const root = document.createElement('div');
     root.id = 'hfJuizHudRoot';
