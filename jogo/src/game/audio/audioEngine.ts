@@ -15,6 +15,9 @@ export type SomId =
     | 'poder-ativar'
     | 'poder-supervelocidade'
     | 'poder-invisibilidade'
+    | 'fumaca-poof'
+    | 'jogador-capturado'
+    | 'cacador-captura'
     | 'agua-coleta'
     | 'contagem-vida'
     | 'ui-fechar'
@@ -38,6 +41,9 @@ const URLS_SONS: Record<SomId, string> = {
     'poder-ativar': '/app/sons/poder-ativar.mp3',
     'poder-supervelocidade': '/app/sons/poder-supervelocidade.mp3',
     'poder-invisibilidade': '/app/sons/poder-invisibilidade.mp3',
+    'fumaca-poof': '/app/sons/fumaca-poof.mp3',
+    'jogador-capturado': '/app/sons/jogador-capturado.mp3',
+    'cacador-captura': '/app/sons/cacador-captura.mp3',
     'agua-coleta': '/app/sons/agua-coleta.mp3',
     'contagem-vida': '/app/sons/contagem-vida.mp3',
     'ui-fechar': '/app/sons/ui-fechar.mp3',
@@ -86,6 +92,7 @@ class HidefallAudioEngine {
     private ouvinteFrenteZ = 1;
     private ultimoSyncOuvinteMs = 0;
     private ultimoSyncPortalMs = 0;
+    private ultimoPoofMs = 0;
     private ultimoOuvinteX = NaN;
     private ultimoOuvinteY = NaN;
     private ultimoOuvinteZ = NaN;
@@ -201,6 +208,9 @@ class HidefallAudioEngine {
             'poder-ativar',
             'poder-supervelocidade',
             'poder-invisibilidade',
+            'fumaca-poof',
+            'jogador-capturado',
+            'cacador-captura',
             'agua-coleta',
             'contagem-vida',
             ...UI_IDS,
@@ -709,6 +719,89 @@ class HidefallAudioEngine {
             };
             src.start(agora);
         }).catch(() => {});
+    }
+
+    /**
+     * Som de fumaça (poof) dos clones (nascimento/desaparecimento) e quando alguém é capturado.
+     * - Audível em até 28m com atenuação natural + pan estéreo leve (sem convolução HRTF).
+     * - Cooldown de 120ms evita empilhar 5 sons idênticos quando todos os 5 clones estouram juntos!
+     */
+    tocarFumaca3D(pos?: { x: number; y: number; z: number } | null, volumeMax = 0.55): void {
+        if (!this.somAtivo) return;
+        const agoraMs = performance.now();
+        if (agoraMs - this.ultimoPoofMs < 120) return;
+
+        let vol = volumeMax;
+        let pan = 0;
+        if (pos) {
+            const dx = pos.x - this.ouvinteX;
+            const dz = pos.z - this.ouvinteZ;
+            const dist = Math.hypot(dx, dz);
+            const maxDist = 28.0;
+            if (dist >= maxDist) return;
+            const t = Math.max(0, Math.min(1, 1 - (dist - 3.0) / (maxDist - 3.0)));
+            vol = Math.pow(t, 1.35) * volumeMax;
+            if (vol < 0.03) return;
+            if (dist > 0.2) {
+                const rightX = this.ouvinteFrenteZ;
+                const rightZ = -this.ouvinteFrenteX;
+                pan = Math.max(-0.9, Math.min(0.9, (dx * rightX + dz * rightZ) / dist));
+            }
+        }
+        this.ultimoPoofMs = agoraMs;
+
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+
+        const disparar = (buf: AudioBuffer | null) => {
+            if (!buf || !this.ctx || !this.masterGain || !this.somAtivo) return;
+            const agora = this.ctx.currentTime;
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            src.playbackRate.value = 0.96 + Math.random() * 0.08;
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(vol, agora);
+
+            if (pos && typeof this.ctx.createStereoPanner === 'function') {
+                const stereo = this.ctx.createStereoPanner();
+                stereo.pan.setValueAtTime(pan, agora);
+                src.connect(gain);
+                gain.connect(stereo);
+                stereo.connect(this.masterGain);
+                src.onended = () => {
+                    try {
+                        src.disconnect();
+                        gain.disconnect();
+                        stereo.disconnect();
+                    } catch {
+                        // já desconectado
+                    }
+                };
+            } else {
+                src.connect(gain);
+                gain.connect(this.masterGain);
+                src.onended = () => {
+                    try {
+                        src.disconnect();
+                        gain.disconnect();
+                    } catch {
+                        // já desconectado
+                    }
+                };
+            }
+            src.start(agora);
+        };
+
+        const cached = this.buffers.get('fumaca-poof');
+        if (cached) {
+            disparar(cached);
+        } else {
+            this.carregarBuffer('fumaca-poof').then(disparar).catch(() => {});
+        }
     }
 
     /**

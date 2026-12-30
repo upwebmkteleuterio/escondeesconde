@@ -615,6 +615,11 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     const camForwardLoco = new BABYLON.Vector3();
     let ultimoContextualAtivo = false;
     const fumacaCaptura = criarFumacaCaptura(scene);
+    const estourarFumacaBase = fumacaCaptura.estourar.bind(fumacaCaptura);
+    fumacaCaptura.estourar = (pos: { x: number; y: number; z: number }) => {
+        estourarFumacaBase(pos);
+        audioEngine.tocarFumaca3D(pos, 0.48);
+    };
     let indiceTorreRespawnBot = 0;
 
     motorPartida =
@@ -631,11 +636,15 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       });
                       if (fug.ehLocal) {
                           audioEngine.pararEfeitoPoder();
+                          audioEngine.tocarSfx('jogador-capturado', 0.78);
                           sistemaClones?.desativar(true);
                           for (const m of malhasLia) {
                               if (m) m.isVisible = false;
                           }
                           sombras.remover(malhasLia);
+                      } else if (papelParam === 'cacador') {
+                          // Som de flash cinematográfico quando você (Caçador) captura um fugitivo!
+                          audioEngine.tocarSfx('cacador-captura', 0.72);
                       }
                   },
                   onJogadorRenascer: (fug: any, cacador: any) => {
