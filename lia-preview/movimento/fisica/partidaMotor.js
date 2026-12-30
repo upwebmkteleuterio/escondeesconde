@@ -127,31 +127,9 @@ export function criarMotorPartida({
     hudRoot.id = 'hfPartidaOverlay';
     hudRoot.innerHTML = `
         <style>
+            /* Vinheta vermelha/verde/limbo migrada para o shader WebGL em posProcesso.ts (0% custo DOM/compositor no celular!) */
             #hfVisionVignette {
-                position: fixed;
-                inset: 0;
-                z-index: 18;
-                pointer-events: none;
-                opacity: 0;
-                will-change: opacity;
-                transition: opacity 220ms ease;
-            }
-            #hfVisionVignette.visto {
-                opacity: 1;
-                background: radial-gradient(ellipse at center, rgba(239, 68, 68, 0) 56%, rgba(239, 68, 68, 0.56) 100%);
-                animation: hfPulseDanger 0.85s ease-in-out infinite;
-            }
-            #hfVisionVignette.regen {
-                opacity: 1;
-                background: radial-gradient(ellipse at center, rgba(52, 211, 153, 0) 60%, rgba(52, 211, 153, 0.34) 100%);
-            }
-            #hfVisionVignette.limbo {
-                opacity: 1;
-                background: radial-gradient(ellipse at center, rgba(10, 16, 32, 0.15) 45%, rgba(10, 16, 32, 0.72) 100%);
-            }
-            @keyframes hfPulseDanger {
-                0%, 100% { opacity: 0.58; }
-                50% { opacity: 1; }
+                display: none !important;
             }
             /* Feed discreto de terceiros no canto superior direito (ex.: LEO FOI CAPTURADO / MAYA RENASCEU) */
             #hfThirdPartyFeed {
@@ -383,14 +361,22 @@ export function criarMotorPartida({
         if (typeof dados.raioXAtivo === 'boolean') p.raioXAtivo = dados.raioXAtivo;
     }
 
+    let ultimaVidaPct = -1;
     function sincronizarBarraVidaLocal(vida) {
-        const pct = `${Math.max(0, Math.min(100, vida)).toFixed(1)}%`;
+        const clamped = Math.max(0, Math.min(100, vida));
+        const quantized = Math.round(clamped * 2); // passo de 0.5% (evita mutação DOM inútil todo frame)
+        if (quantized === ultimaVidaPct) return;
+        ultimaVidaPct = quantized;
         const fill =
             lifeBarEl ||
             document.getElementById('lifeBarFill') ||
             document.getElementById('hudHealthFill') ||
             document.getElementById('lifeFill');
-        if (fill) fill.style.width = pct;
+        if (fill) {
+            fill.style.width = '100%';
+            fill.style.transformOrigin = 'left center';
+            fill.style.transform = `scaleX(${(clamped / 100).toFixed(3)})`;
+        }
     }
 
     function pushEventoTerceiro(nome, acaoTexto, tipo = 'captura') {

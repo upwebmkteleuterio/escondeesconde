@@ -1454,6 +1454,27 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             );
             const urgencia = alertaContagem ? Math.max(0, Math.min(1, (60 - euPartida.vida) / 60)) : 0;
             audioEngine.atualizarContagemVida(alertaContagem, urgencia);
+
+            // Brilho vermelho (sendo visto), verde (regenerando) e escuro (limbo) direto no shader WebGL (0% custo DOM!)
+            let alvoVigForca = 0;
+            if (euPartida && euPartida.papel === 'fugitivo') {
+                if (euPartida.capturado) {
+                    (camConfig as any).hudVignetteColor = [0.04, 0.06, 0.13];
+                    alvoVigForca = 0.68;
+                } else if (euPartida.sendoVisto) {
+                    (camConfig as any).hudVignetteColor = [0.94, 0.24, 0.24];
+                    const pulso = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(nowSec * 7.4));
+                    alvoVigForca = 0.58 * pulso;
+                } else if (euPartida.regenerando) {
+                    (camConfig as any).hudVignetteColor = [0.20, 0.83, 0.60];
+                    alvoVigForca = 0.36;
+                }
+            }
+            (camConfig as any).hudVignetteStrength = BABYLON.Scalar.Lerp(
+                (camConfig as any).hudVignetteStrength || 0,
+                alvoVigForca,
+                Math.min(1, dt * 8.5)
+            );
         }
         if (atualizarEscuridaoLia) {
             const nivelEscuro = atualizarEscuridaoLia(dt, playerRoot.position, ehNoite);

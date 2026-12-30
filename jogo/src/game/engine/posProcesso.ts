@@ -44,6 +44,8 @@ const FRAGMENT_SHADER_UE5_CINE = `
     uniform float atmoSunVeil;
     uniform vec3 atmoVeilColor;
     uniform float superSpeedFactor;
+    uniform vec3 hudVignetteColor;
+    uniform float hudVignetteStrength;
 
     float randGrain(vec2 co) {
         return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
@@ -76,6 +78,13 @@ const FRAGMENT_SHADER_UE5_CINE = `
             float d = length(c);
             float vig = 1.0 - smoothstep(0.22, 0.88, d) * nightVignette;
             col *= max(0.18, vig);
+        }
+        // Brilho vermelho (sendo visto), verde (regenerando) e escuro (limbo) direto no shader WebGL:
+        // ZERO camada HTML fullscreen por cima do canvas e ZERO queda de FPS no celular!
+        if (hudVignetteStrength > 0.001) {
+            float hd = length((uv - vec2(0.5)) * vec2(2.0, 2.0));
+            float hVig = smoothstep(0.56, 1.38, hd) * hudVignetteStrength;
+            col = mix(col, hudVignetteColor, clamp(hVig, 0.0, 0.82));
         }
         return col;
     }
@@ -223,6 +232,8 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
             'atmoSunVeil',
             'atmoVeilColor',
             'superSpeedFactor',
+            'hudVignetteColor',
+            'hudVignetteStrength',
         ],
         null,
         1.0,
@@ -234,6 +245,8 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
 
     const fxaa = new BABYLON.FxaaPostProcess('Suavização FXAA', 1, camera);
     let cineAtivo = true;
+    const centerTmp = new BABYLON.Vector3();
+    const identityMat = BABYLON.Matrix.Identity();
 
     function atualizar() {
         const ehNoite = clima.modo === 'noite';
@@ -245,6 +258,7 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
             camConfig.filterMode >= 3 ||
             camConfig.soundDistortPower > 0.001 ||
             (camConfig.superSpeedFactor || 0) > 0.005 ||
+            (camConfig.hudVignetteStrength || 0) > 0.005 ||
             gradeClima.desat > 0.001 ||
             vinhetaTotal > 0.001 ||
             gradeAtmo.forca > 0.001;
@@ -269,10 +283,10 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
         effect.setInt('filterMode', camConfig.filterMode);
         effect.setFloat('timeSec', (performance.now() * 0.001) % 100.0);
         const viewport = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
-        const center = new BABYLON.Vector3(playerRoot.position.x, playerRoot.position.y + 0.92, playerRoot.position.z);
+        centerTmp.set(playerRoot.position.x, playerRoot.position.y + 0.92, playerRoot.position.z);
         const projected = BABYLON.Vector3.Project(
-            center,
-            BABYLON.Matrix.Identity(),
+            centerTmp,
+            identityMat,
             scene.getTransformMatrix(),
             viewport
         );
@@ -288,6 +302,9 @@ export function criarPosProcessoUE5(ctx: ContextoPosProcesso): ControladorPosPro
         effect.setFloat('atmoSunVeil', gradeAtmo.veuSolar);
         effect.setFloat3('atmoVeilColor', gradeAtmo.corVeu[0], gradeAtmo.corVeu[1], gradeAtmo.corVeu[2]);
         effect.setFloat('superSpeedFactor', camConfig.superSpeedFactor || 0);
+        const hCol = camConfig.hudVignetteColor || [0.94, 0.27, 0.27];
+        effect.setFloat3('hudVignetteColor', hCol[0], hCol[1], hCol[2]);
+        effect.setFloat('hudVignetteStrength', camConfig.hudVignetteStrength || 0);
     };
 
     return {

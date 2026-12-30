@@ -609,13 +609,22 @@ export function criarCerebroBot({
                 estado.parado = false;
                 estado.correndo = notaCorrer > 32 && estado.estamina > 8;
 
-                // Só força recálculo A* se o alvo deslocou > 2.4m ou o caminho acabou (economiza CPU no mobile!)
-                const deslocDestino = Math.hypot(
-                    alvoInterceptX - estado.destinoFinalX,
-                    alvoInterceptZ - estado.destinoFinalZ
-                );
-                const precisaRecalcular = deslocDestino > 2.4 || estado.waypointIdx >= estado.caminho.length;
-                definirDestino(alvoInterceptX, alvoInterceptZ, eu, navGrid, precisaRecalcular);
+                // Curta distância (< 6.5m): fecha direto em cima da posição real do fugitivo (mesmo parado/descansando!),
+                // evitando travar a ~1.4m esperando o alvo se mexer > 2.4m para recalcular o A*!
+                if (menorDist < 6.5) {
+                    estado.destinoFinalX = alvoMaisPerto.x;
+                    estado.destinoFinalZ = alvoMaisPerto.z;
+                    estado.caminho = [{ x: alvoMaisPerto.x, z: alvoMaisPerto.z }];
+                    estado.waypointIdx = 0;
+                } else {
+                    // Só força recálculo A* se o alvo deslocou > 2.4m ou o caminho acabou (economiza CPU no mobile!)
+                    const deslocDestino = Math.hypot(
+                        alvoInterceptX - estado.destinoFinalX,
+                        alvoInterceptZ - estado.destinoFinalZ
+                    );
+                    const precisaRecalcular = deslocDestino > 2.4 || estado.waypointIdx >= estado.caminho.length;
+                    definirDestino(alvoInterceptX, alvoInterceptZ, eu, navGrid, precisaRecalcular);
+                }
 
                 // USO ESTRATÉGICO DE PODERES DO CAÇADOR EM PERSEGUIÇÃO (NUNCA ALEATÓRIO!)
                 if (!estado.poderAtivo) {
@@ -1042,7 +1051,8 @@ export function criarCerebroBot({
         const dx = wp.x - eu.x;
         const dz = wp.z - eu.z;
         const dist = Math.hypot(dx, dz);
-        const movendo = !estado.parado && dist > 0.65;
+        const margemParada = estado.modo === 'perseguir' ? 0.22 : 0.65;
+        const movendo = !estado.parado && dist > margemParada;
 
         atualizarRecursos(dt, movendo);
 
