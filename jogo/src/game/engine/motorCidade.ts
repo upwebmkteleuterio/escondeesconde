@@ -596,7 +596,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
 
     const hudJuiz = suportaSistemasJogo
-        ? criarHudJuiz(papelParam, modoCena === 'cidade' ? emPartida : false)
+        ? criarHudJuiz(papelParam, modoCena === 'cidade' ? emPartida : false, modoCena === 'playground')
         : null;
     const efeitosJuiz3D = suportaSistemasJogo
         ? criarEfeitosJuiz3D(BABYLON, scene, criarTorreEnergia)

@@ -12,15 +12,17 @@
 import { REGRAS_JUIZ_PADRAO } from '@/game/engine/regrasJuiz';
 import type { EventoMedalhaJuiz, MedalhaId, ParticipanteSnapshotJuiz } from '@/game/engine/juizOnisciente';
 
+const BASE_URL = (import.meta.env.BASE_URL || '/app/').replace(/\/?$/, '/');
+
 export const ICONES_MEDALHA: Record<MedalhaId, string> = {
-    furtividade_ativa: '/app/img/medalhas/furtividade-ativa.webp',
-    fuga_restauracao: '/app/img/medalhas/fuga-limpa.webp',
-    fuga_no_limite: '/app/img/medalhas/fuga-no-limite.webp',
-    coletor_ousado: '/app/img/medalhas/coletor-ousado.webp',
-    visao_de_aguia: '/app/img/medalhas/visao-de-aguia.webp',
-    golpe_de_poder: '/app/img/medalhas/golpe-de-poder.webp',
-    emboscada_dimensional: '/app/img/medalhas/emboscada-dimensional.webp',
-    sexto_sentido: '/app/img/medalhas/sexto-sentido.webp',
+    furtividade_ativa: `${BASE_URL}img/medalhas/furtividade-ativa.webp`,
+    fuga_restauracao: `${BASE_URL}img/medalhas/fuga-limpa.webp`,
+    fuga_no_limite: `${BASE_URL}img/medalhas/fuga-no-limite.webp`,
+    coletor_ousado: `${BASE_URL}img/medalhas/coletor-ousado.webp`,
+    visao_de_aguia: `${BASE_URL}img/medalhas/visao-de-aguia.webp`,
+    golpe_de_poder: `${BASE_URL}img/medalhas/golpe-de-poder.webp`,
+    emboscada_dimensional: `${BASE_URL}img/medalhas/emboscada-dimensional.webp`,
+    sexto_sentido: `${BASE_URL}img/medalhas/sexto-sentido.webp`,
 };
 
 export interface OpcoesBannerCentral {
@@ -43,14 +45,32 @@ export interface HudJuizInstancia {
 
 export function criarHudJuiz(
     papelJogador: 'cacador' | 'fugitivo' = 'fugitivo',
-    iniciarOculto = false
+    iniciarOculto = false,
+    mostrarTodasNaBandeja = false
 ): HudJuizInstancia {
     document.getElementById('hfJuizHudRoot')?.remove();
 
-    const medalhasDoPapel: MedalhaId[] =
-        papelJogador === 'cacador'
-            ? ['visao_de_aguia', 'golpe_de_poder', 'emboscada_dimensional', 'sexto_sentido']
-            : ['furtividade_ativa', 'fuga_restauracao', 'fuga_no_limite', 'coletor_ousado'];
+    // Pré-carrega todos os ícones WebP de medalhas para aparecerem instantaneamente no pop-up e na bandeja
+    for (const url of Object.values(ICONES_MEDALHA)) {
+        const pre = new Image();
+        pre.decoding = 'async';
+        pre.src = url;
+    }
+
+    const medalhasDoPapel: MedalhaId[] = mostrarTodasNaBandeja
+        ? [
+              'furtividade_ativa',
+              'fuga_restauracao',
+              'fuga_no_limite',
+              'coletor_ousado',
+              'visao_de_aguia',
+              'golpe_de_poder',
+              'emboscada_dimensional',
+              'sexto_sentido',
+          ]
+        : papelJogador === 'cacador'
+          ? ['visao_de_aguia', 'golpe_de_poder', 'emboscada_dimensional', 'sexto_sentido']
+          : ['furtividade_ativa', 'fuga_restauracao', 'fuga_no_limite', 'coletor_ousado'];
 
     const root = document.createElement('div');
     root.id = 'hfJuizHudRoot';
@@ -60,7 +80,7 @@ export function criarHudJuiz(
                 position: fixed;
                 inset: 0;
                 pointer-events: none;
-                z-index: 25;
+                z-index: 65;
                 font-family: 'Inter', system-ui, sans-serif;
             }
             /* Bandeja de Medalhas Conquistadas no topo esquerdo (abaixo de Vida -> Estamina -> Água) */
@@ -69,6 +89,8 @@ export function criarHudJuiz(
                 left: max(16px, env(safe-area-inset-left));
                 top: max(102px, calc(env(safe-area-inset-top) + 92px));
                 display: flex;
+                flex-wrap: wrap;
+                max-width: 150px;
                 align-items: center;
                 gap: 6px;
                 z-index: 25;
