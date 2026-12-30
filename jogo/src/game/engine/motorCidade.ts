@@ -726,6 +726,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     posicao: dest,
                     duracaoSegundos: 3.2,
                 });
+                audioEngine.tocarTravessiaPortal3D(dest, 0.65);
                 audioEngine.tocarPulsoPortal3D(dest, 3.0, 0.9);
                 return dest;
             },
@@ -1272,7 +1273,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     posicao: dest,
                     duracaoSegundos: 3.2,
                 });
-                audioEngine.tocarPulsoPortal(3.0, 0.9);
+                audioEngine.tocarTravessiaPortal(0.76);
+                audioEngine.tocarPulsoPortal(3.0, 0.85);
                 const prox = encontrarPontoNaRua(dest.x > 0 ? -18 : 18, dest.z > 0 ? -18 : 18);
                 torreSalve.posicionar(prox.x, prox.y, prox.z);
             }
@@ -1395,25 +1397,30 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             const pulosAgora = Number(salto.numeroPulos || 0);
             const pulosAntes = Number((playerState as any)._ultimosPulos || 0);
             const estavaNoAr = Boolean((playerState as any)._estavaNoAr);
+            const tempoNoAr = playerState.isGrounded ? 0 : ((playerState as any)._tempoNoAr || 0) + dt;
             if (!noLimboLocal) {
                 if (pulosAgora > pulosAntes) {
                     audioEngine.tocarPulo(pulosAgora >= 2 ? 2 : 1);
-                } else if (estavaNoAr && playerState.isGrounded) {
+                } else if (estavaNoAr && playerState.isGrounded && ((playerState as any)._tempoNoAr || 0) > 0.16) {
+                    // Só toca impacto de aterrissagem após pulo real (> 160ms no ar), não ao descer o degrau da calçada!
                     audioEngine.tocarAterrissagem(supLocal);
                 }
             }
             (playerState as any)._ultimosPulos = pulosAgora;
             (playerState as any)._estavaNoAr = !playerState.isGrounded;
+            (playerState as any)._tempoNoAr = tempoNoAr;
 
             // Passos do jogador por cadência fiel a qualquer velocidade (andar, correr, Adrenalina e Supervelocidade!)
-            if (!noLimboLocal && playerState.isGrounded && actualSpeed > 0.55 && salto.roll === null) {
-                const intervaloPasso = Math.max(0.135, Math.min(0.48, 1.12 / Math.max(1.5, actualSpeed)));
+            // Tolerância de 150ms no ar (degrau da calçada -> grama) evita qualquer "buraco sem som" na transição!
+            const apoiadoOuDegrau = playerState.isGrounded || (pulosAgora === 0 && tempoNoAr < 0.15);
+            if (!noLimboLocal && apoiadoOuDegrau && actualSpeed > 0.55 && salto.roll === null) {
+                const intervaloPasso = Math.max(0.14, Math.min(0.46, 1.18 / Math.max(1.5, actualSpeed)));
                 (playerState as any)._passoAcum = ((playerState as any)._passoAcum ?? intervaloPasso * 0.85) + dt;
                 if ((playerState as any)._passoAcum >= intervaloPasso) {
                     (playerState as any)._passoAcum %= intervaloPasso;
                     audioEngine.tocarPassoLocal(playerState.isRunningMode, supLocal);
                 }
-            } else {
+            } else if (pulosAgora > 0 || actualSpeed <= 0.35) {
                 (playerState as any)._passoAcum = 0.2;
             }
 

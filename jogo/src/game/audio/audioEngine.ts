@@ -9,6 +9,7 @@
 
 export type SomId =
     | 'portal-loop'
+    | 'portal-travessia'
     | 'poder-coleta'
     | 'poder-absorver'
     | 'poder-ativar'
@@ -29,6 +30,7 @@ const UI_IDS: SomId[] = ['ui-fechar', 'ui-abrir', 'ui-confirmar'];
 
 const URLS_SONS: Record<SomId, string> = {
     'portal-loop': '/app/sons/portal-loop.mp3',
+    'portal-travessia': '/app/sons/portal-travessia.mp3',
     'poder-coleta': '/app/sons/poder-coleta.mp3',
     'poder-absorver': '/app/sons/poder-absorver.mp3',
     'poder-ativar': '/app/sons/poder-ativar.mp3',
@@ -61,6 +63,7 @@ class HidefallAudioEngine {
     private busConcreto: BiquadFilterNode | null = null;
     private busGrama: BiquadFilterNode | null = null;
     private buffers = new Map<SomId, AudioBuffer>();
+    private rawBytes = new Map<SomId, ArrayBuffer>();
     private carregando = new Map<SomId, Promise<AudioBuffer | null>>();
     private somAtivo = true;
     private listenerRegistrado = false;
@@ -91,6 +94,15 @@ class HidefallAudioEngine {
     constructor() {
         if (typeof window !== 'undefined') {
             this.registrarDesbloqueioAutomatico();
+            // Pré-baixa os 3 micro-sons de UI (~22 KB) em RAM logo no boot do app (sem depender de gesto!)
+            for (const id of UI_IDS) {
+                fetch(URLS_SONS[id])
+                    .then(r => (r.ok ? r.arrayBuffer() : null))
+                    .then(ab => {
+                        if (ab) this.rawBytes.set(id, ab);
+                    })
+                    .catch(() => {});
+            }
         }
     }
 
@@ -136,7 +148,7 @@ class HidefallAudioEngine {
 
             this.busGrama = this.ctx.createBiquadFilter();
             this.busGrama.type = 'lowpass';
-            this.busGrama.frequency.value = 2500;
+            this.busGrama.frequency.value = 2200;
             this.busGrama.connect(this.masterGain);
         }
         return this.ctx;
@@ -157,7 +169,7 @@ class HidefallAudioEngine {
         } else if (this.portalDesejado.ativo && !this.portalFonte) {
             this.iniciarLoopPortal();
         }
-        // Pré-carrega os 3 micro-sons de UI (~22 KB) logo no primeiro toque para resposta instantânea em botões e modais
+        // Decodifica os 3 micro-sons de UI (~22 KB) já baixados em RAM para latência zero em botões e modais
         void this.precarregar(UI_IDS);
     }
 
@@ -177,6 +189,7 @@ class HidefallAudioEngine {
     async precarregar(
         ids: SomId[] = [
             'portal-loop',
+            'portal-travessia',
             'poder-coleta',
             'poder-absorver',
             'poder-ativar',
@@ -200,20 +213,34 @@ class HidefallAudioEngine {
         if (!ctx) return Promise.resolve(null);
 
         const url = URLS_SONS[id];
-        const promessa = fetch(url)
-            .then(resp => {
-                if (!resp.ok) return null;
-                return resp.arrayBuffer();
-            })
+        const preBaixado = this.rawBytes.get(id);
+        const promessaBytes = preBaixado
+            ? Promise.resolve(preBaixado)
+            : fetch(url).then(resp => {
+                  if (!resp.ok) return null;
+                  return resp.arrayBuffer();
+              });
+
+        const promessa = promessaBytes
             .then(ab => {
                 if (!ab || !this.ctx) return null;
+                this.rawBytes.set(id, ab);
                 return this.ctx.decodeAudioData(ab.slice(0));
             })
             .then(decoded => {
-                if (decoded) this.buffers.set(id, decoded);
+                if (decoded) {
+                    this.buffers.set(id, decoded);
+                    this.rawBytes.delete(id);
+                } else {
+                    // Nunca trava no cache se falhar uma vez: permite tentar de novo no próximo clique!
+                    this.carregando.delete(id);
+                }
                 return decoded;
             })
-            .catch(() => null);
+            .catch(() => {
+                this.carregando.delete(id);
+                return null;
+            });
 
         this.carregando.set(id, promessa);
         return promessa;
@@ -221,39 +248,48 @@ class HidefallAudioEngine {
 
     /**
      * Toca um efeito sonoro 2D imediato (gatilho de UI ou evento direto no jogador).
+     * Se o AudioContext estiver 'suspended', aguarda resume() antes de start(0) para nunca engolir cliques curtos!
      */
     tocarSfx(id: SomId, volume = 0.85, playbackRate = 1.0): void {
         if (!this.somAtivo) return;
         const ctx = this.garantirContexto();
         if (!ctx || !this.masterGain) return;
-        if (ctx.state === 'suspended') {
-            ctx.resume().catch(() => {});
-        }
 
         const disparar = (buf: AudioBuffer | null) => {
             if (!buf || !this.ctx || !this.masterGain || !this.somAtivo) return;
-            const src = this.ctx.createBufferSource();
-            src.buffer = buf;
-            src.playbackRate.value = playbackRate;
-            const g = this.ctx.createGain();
-            g.gain.value = Math.max(0, Math.min(1.5, volume));
-            src.connect(g);
-            g.connect(this.masterGain);
-            src.onended = () => {
-                try {
-                    src.disconnect();
-                    g.disconnect();
-                } catch {
-                    // já desconectado
-                }
+            const tocarAgora = () => {
+                if (!this.ctx || !this.masterGain || !this.somAtivo) return;
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                src.playbackRate.value = playbackRate;
+                const g = this.ctx.createGain();
+                g.gain.value = Math.max(0, Math.min(1.5, volume));
+                src.connect(g);
+                g.connect(this.masterGain);
+                src.onended = () => {
+                    try {
+                        src.disconnect();
+                        g.disconnect();
+                    } catch {
+                        // já desconectado
+                    }
+                };
+                src.start(0);
             };
-            src.start(0);
+            if (this.ctx.state !== 'running') {
+                this.ctx.resume().then(tocarAgora).catch(() => {});
+            } else {
+                tocarAgora();
+            }
         };
 
         const cached = this.buffers.get(id);
         if (cached) {
             disparar(cached);
         } else {
+            if (ctx.state !== 'running') {
+                ctx.resume().catch(() => {});
+            }
             this.carregarBuffer(id).then(disparar).catch(() => {});
         }
     }
@@ -601,9 +637,77 @@ class HidefallAudioEngine {
     }
 
     /**
+     * Som cinemático de travessia de portal (quando o jogador local atravessa a Torre Dourada).
+     */
+    tocarTravessiaPortal(volume = 0.72): void {
+        this.tocarSfx('portal-travessia', volume);
+    }
+
+    /**
+     * Som 3D espacial de travessia de portal quando OUTRO jogador/bot atravessa a Torre Dourada perto de você (<= 28m).
+     */
+    tocarTravessiaPortal3D(pos: { x: number; y: number; z: number }, volumeMax = 0.65): void {
+        if (!this.somAtivo || !pos) return;
+        const dx = pos.x - this.ouvinteX;
+        const dz = pos.z - this.ouvinteZ;
+        const dist = Math.hypot(dx, dz);
+        const maxDist = 28.0;
+        if (dist >= maxDist) return;
+
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+
+        this.carregarBuffer('portal-travessia').then(buf => {
+            if (!buf || !this.ctx || !this.masterGain || !this.somAtivo) return;
+            const dAtual = Math.hypot(pos.x - this.ouvinteX, pos.z - this.ouvinteZ);
+            if (dAtual >= maxDist) return;
+            const t = Math.max(0, Math.min(1, 1 - (dAtual - 4.0) / (maxDist - 4.0)));
+            const vol = Math.pow(t, 1.5) * volumeMax;
+            if (vol < 0.03) return;
+
+            const agora = this.ctx.currentTime;
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+
+            const panner = this.ctx.createPanner();
+            panner.panningModel = 'equalpower';
+            panner.distanceModel = 'linear';
+            panner.refDistance = 1.0;
+            panner.maxDistance = 1000.0;
+            panner.rolloffFactor = 0.0;
+            if (panner.positionX) {
+                panner.positionX.setValueAtTime(pos.x, agora);
+                panner.positionY.setValueAtTime(pos.y + 1.5, agora);
+                panner.positionZ.setValueAtTime(-pos.z, agora);
+            }
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(vol, agora);
+
+            src.connect(panner);
+            panner.connect(g);
+            g.connect(this.masterGain);
+            src.onended = () => {
+                try {
+                    src.disconnect();
+                    panner.disconnect();
+                    g.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            };
+            src.start(agora);
+        }).catch(() => {});
+    }
+
+    /**
      * Passo do próprio jogador (2D) adaptado à superfície real ('concreto' vs 'grama'):
      * - Usa barramentos de filtro reutilizáveis (zero alocação de BiquadFilter por passo!)
      * - Desconecta 100% dos nós em `onended` (zero vazamento de CPU/GC em corridas longas!).
+     * - Grama nivelada na mesma altura do concreto com envelope curto e preciso (zero atraso/sobra).
      */
     tocarPassoLocal(correndo: boolean, superficie: 'concreto' | 'grama' = 'concreto'): void {
         if (!this.somAtivo) return;
@@ -620,7 +724,7 @@ class HidefallAudioEngine {
         const agora = ctx.currentTime;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 0.96) + (Math.random() - 0.5) * 0.09;
+        src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 1.02) + (Math.random() - 0.5) * 0.08;
 
         const gain = ctx.createGain();
         const volBase = correndo ? 0.28 : 0.15;
@@ -631,7 +735,10 @@ class HidefallAudioEngine {
                 : this.busConcreto || this.masterGain;
 
         if (superficie === 'grama') {
-            gain.gain.setValueAtTime(vol * 1.05, agora);
+            // Grama nivelada ao concreto (~54% do ganho bruto pois lowpass preserva mais energia que bandpass)
+            // + envelope curto (0.14s) para cada passo bater sincronizado com a pisada!
+            gain.gain.setValueAtTime(vol * 0.54, agora);
+            gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.14);
         } else {
             gain.gain.setValueAtTime(vol * 0.95, agora);
             gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.095);
@@ -710,11 +817,14 @@ class HidefallAudioEngine {
         const agora = ctx.currentTime;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 0.96) + (Math.random() - 0.5) * 0.1;
+        src.playbackRate.value = (superficie === 'concreto' ? 1.04 : 1.02) + (Math.random() - 0.5) * 0.08;
 
         const gain = ctx.createGain();
-        gain.gain.setValueAtTime(vol, agora);
-        if (superficie === 'concreto') {
+        if (superficie === 'grama') {
+            gain.gain.setValueAtTime(vol * 0.56, agora);
+            gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.14);
+        } else {
+            gain.gain.setValueAtTime(vol, agora);
             gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.1);
         }
 

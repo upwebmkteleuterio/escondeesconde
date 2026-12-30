@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import FeixesAnimados from '@/components/FeixesAnimados';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
+import { audioEngine } from '@/game/audio/audioEngine';
 import {
     calcularMelhorFugitivoSessao,
     calcularRankingCacadores,
@@ -73,7 +74,10 @@ export default function ResultScreen() {
                 <p className="text-xs text-slate-300">Nenhum resultado de partida disponível.</p>
                 <button
                     type="button"
-                    onClick={() => navigate('/', { replace: true })}
+                    onClick={() => {
+                        audioEngine.tocarUiFechar();
+                        navigate('/', { replace: true });
+                    }}
                     className="hf-pill-gold !w-auto !px-6 !py-2 !text-xs"
                 >
                     Voltar ao Início
@@ -99,15 +103,18 @@ export default function ResultScreen() {
     const melhorCacadorSessao = podeCompararCacadores ? rankingCacadores[0] ?? null : null;
 
     function aoNovaRodada() {
+        audioEngine.tocarUiConfirmar();
         navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true });
     }
 
     function aoNovaSequencia() {
+        audioEngine.tocarUiConfirmar();
         matchesService.iniciarNovaSessao(servidorId);
         navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true });
     }
 
     function aoSairDaSala() {
+        audioEngine.tocarUiFechar();
         navigate('/', { replace: true });
     }
 
@@ -411,7 +418,10 @@ export default function ResultScreen() {
                         {etapa === 'fugitivos' ? (
                             <button
                                 type="button"
-                                onClick={() => setEtapa('cacadores')}
+                                onClick={() => {
+                                    audioEngine.tocarUiConfirmar();
+                                    setEtapa('cacadores');
+                                }}
                                 className="hf-pill-gold !w-auto !px-5 !py-1.5 !text-xs sm:!px-6 sm:!py-2 sm:!text-sm"
                             >
                                 VER CAÇADORES
