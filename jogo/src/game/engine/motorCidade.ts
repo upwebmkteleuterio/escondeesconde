@@ -19,6 +19,8 @@ import {
     type PlayerQuickSettings,
 } from '@/services/settingsService';
 import { audioEngine } from '@/game/audio/audioEngine';
+import { criarJuizOnisciente } from '@/game/engine/juizOnisciente';
+import { sessionLeaderService } from '@/services/sessionLeaderService';
 
 function shortestAngleDiff(fromAngle: number, toAngle: number): number {
     let diff = (toAngle - fromAngle + Math.PI) % (Math.PI * 2);
@@ -550,6 +552,12 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     });
     (window as any).__hidefallEstamina = sistemaEstamina;
 
+    const nivelLiderLocal = sessionLeaderService.obterNivelLiderDoJogador(servidorParam, 'voce');
+    const cargasSupervelLocal = sessionLeaderService.obterCargasSupervelocidade(servidorParam, 'voce');
+    if (nivelLiderLocal >= 1) {
+        sistemaEstamina.adicionarAgua?.(3);
+    }
+
     sistemaPoderes =
         modoCena === 'cidade'
             ? criarSistemaPoderes(scene, {
@@ -558,6 +566,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   malhasJogador: malhasLia,
                   sombras,
                   malhasPredios: cameraObstacleMeshes,
+                  cargasPorPoder: {
+                      supervelocidade: cargasSupervelLocal,
+                  },
                   onColetarAgua: () => {
                       sistemaEstamina.adicionarAgua(1);
                       audioEngine.tocarSfx('agua-coleta', 0.85);
@@ -593,6 +604,15 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
               })
             : null;
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
+
+    const juizOnisciente =
+        modoCena === 'cidade'
+            ? criarJuizOnisciente({
+                  encontrarPontoNaRua,
+              })
+            : null;
+    if (juizOnisciente) (window as any).__hidefallJuiz = juizOnisciente;
+    let acumuladorJuiz = 0;
 
     let painelCtrlRef: ReturnType<typeof criarPainelECache> | null = null;
 
@@ -713,6 +733,44 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         } else if (msg.tipo === 'hidefall:checkpoint_partida' && msg.checkpoint) {
             onCheckpointPartida?.(msg.checkpoint);
         } else if (msg.tipo === 'hidefall:fim_partida' && msg.resultado) {
+            try {
+                const res = msg.resultado;
+                const fugitivosOrdenados = juizOnisciente
+                    ? juizOnisciente.obterRankingFugitivosOrdenado(motorPartida?.obterTodos?.() || [])
+                    : [];
+                const liderRodada = fugitivosOrdenados[0];
+                if (liderRodada) {
+                    sessionLeaderService.registrarVencedorRodada(
+                        servidorParam,
+                        liderRodada.id,
+                        liderRodada.nome
+                    );
+                }
+                const localRes = Array.isArray(res.results)
+                    ? res.results.find((r: any) => r.userId === 'voce')
+                    : null;
+                if (localRes) {
+                    const posFug = fugitivosOrdenados.findIndex((p) => p.id === 'voce');
+                    const resumoLocal = juizOnisciente?.obterResumoMedalhas('voce');
+                    const histAtual = sessionLeaderService.obterHistoricoIndividual(servidorParam, 'voce');
+                    sessionLeaderService.registrarRodadaIndividual(
+                        servidorParam,
+                        {
+                            matchId: res.matchId || `match_${Date.now()}`,
+                            roundNumber: histAtual.rounds.length + 1,
+                            role: localRes.role === 'cacador' ? 'cacador' : 'fugitivo',
+                            rankPosition: posFug >= 0 ? posFug + 1 : null,
+                            capturesCount: Number(localRes.capturesCount || 0),
+                            secondsSpotted: Number(localRes.secondsSpotted || 0),
+                            medals: resumoLocal ? { ...resumoLocal.medalhas } : {},
+                            finishedAt: new Date().toISOString(),
+                        },
+                        'voce'
+                    );
+                }
+            } catch {
+                // Não bloqueia tela de resultado caso localStorage falhe
+            }
             onFimPartida?.(msg.resultado);
         }
     });
@@ -1393,6 +1451,14 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
 
         if (motorPartida && !motorPartida.encerrada) {
             motorPartida.atualizar(dt);
+            if (juizOnisciente) {
+                acumuladorJuiz += dt;
+                if (acumuladorJuiz >= 1.0) {
+                    const dtJuiz = acumuladorJuiz;
+                    acumuladorJuiz = 0;
+                    juizOnisciente.atualizar(dtJuiz, motorPartida.obterTodos());
+                }
+            }
             if (emPartida && cronometroCiclo && cronometroCiclo.estado.ciclosCompletos >= 1) {
                 motorPartida.encerrar('time_up');
             }

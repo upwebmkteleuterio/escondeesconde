@@ -2,6 +2,7 @@ import { useState } from 'react';
 import BotaoVoltar from '@/components/BotaoVoltar';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { GAME_RULES } from '@/game/rules/gameRules';
+import { REGRAS_JUIZ_PADRAO } from '@/game/engine/regrasJuiz';
 
 type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'bots' | 'juiz' | 'ranking' | 'supabase';
 
@@ -314,20 +315,155 @@ export default function RulesBlueprintScreen() {
 
                 {/* ABA 4: JUIZ ONISCIENTE */}
                 {aba === 'juiz' && (
-                    <section className="rounded-3xl border border-white/10 bg-white/5 p-6">
-                        <h2 className="mb-4 text-base font-bold text-violet-300">🧠 Algoritmo Diretor (Juiz Onisciente)</h2>
-                        <div className="space-y-3 text-sm text-slate-200">
-                            <p><strong>Onde executa:</strong> {GAME_RULES.juizOnisciente.ondeRoda}</p>
-                            <p><strong>Roleta de Caçador:</strong> {GAME_RULES.juizOnisciente.cicloJustoCacador}</p>
-                            <p><strong>Roleta de Poderes:</strong> {GAME_RULES.juizOnisciente.roletagemIndividual}</p>
-                            <div>
-                                <strong className="mb-1.5 block text-amber-200">Ações invisíveis de equilíbrio em tempo real:</strong>
-                                <ul className="space-y-1.5 pl-4 text-slate-300">
-                                    {GAME_RULES.juizOnisciente.manipulacaoDinamica.map((item, idx) => (
-                                        <li key={idx}>• {item}</li>
-                                    ))}
-                                </ul>
+                    <section className="space-y-4">
+                        <div className="rounded-3xl border border-violet-400/25 bg-white/5 p-5">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-base font-bold text-violet-300">
+                                    🧠 Arquitetura em 2 Camadas: Constituição + Juiz Onisciente (AI Director)
+                                </h2>
+                                <span className="rounded-full border border-violet-300/30 bg-violet-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-violet-200">
+                                    regrasJuiz.ts → juizOnisciente.ts · 1 Hz
+                                </span>
                             </div>
+                            <div className="grid gap-3 text-xs text-slate-200 sm:grid-cols-2">
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="mb-1 font-bold text-amber-200">1. Constituição / Leis (regrasJuiz.ts)</p>
+                                    <p className="text-slate-300">
+                                        Fonte única de verdade com todos os tempos, raios, cargas e limites. O Juiz lê esse arquivo e futuramente pode ajustar parâmetros ao vivo sem mexer no motor 3D.
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="mb-1 font-bold text-violet-200">2. O Juiz (juizOnisciente.ts)</p>
+                                    <p className="text-slate-300">
+                                        Observa todos os jogadores 1×/segundo (zero impacto em FPS), detecta estagnação por raio, orquestra o Portal Vermelho, valida Medalhas de Mérito e ordena o Ranking Vivo.
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="mt-3 space-y-2 text-xs text-slate-300">
+                                <p><strong className="text-white">Onde executa:</strong> {GAME_RULES.juizOnisciente.ondeRoda}</p>
+                                <p><strong className="text-white">Roleta de Caçador:</strong> {GAME_RULES.juizOnisciente.cicloJustoCacador}</p>
+                                <p><strong className="text-white">Roleta de Poderes:</strong> {GAME_RULES.juizOnisciente.roletagemIndividual}</p>
+                            </div>
+                        </div>
+
+                        <div className="grid gap-4 lg:grid-cols-2">
+                            {/* Portal Vermelho do Caçador */}
+                            <article className="rounded-3xl border border-rose-400/25 bg-white/5 p-5">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-base font-extrabold text-rose-300">
+                                        🔴 Portal Vermelho do Caçador (Anti-Camping)
+                                    </h3>
+                                    <span className="rounded-full border border-rose-300/30 bg-rose-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-rose-200">
+                                        Máx {REGRAS_JUIZ_PADRAO.portalVermelho.maxPortaisSimultaneos} ativo
+                                    </span>
+                                </div>
+                                <ul className="space-y-1.5 text-xs text-slate-200">
+                                    <li>
+                                        • <strong className="text-white">Gatilho por Raio:</strong> Fugitivo estagnado por{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.tempoEstagnacaoSeg}s</span>{' '}
+                                        dentro de um raio de{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.raioEstagnacaoMetros}m</span>{' '}
+                                        (quem se esgueira em movimento nunca é punido).
+                                    </li>
+                                    <li>
+                                        • <strong className="text-white">Janela do Portal:</strong> Surge próximo ao Caçador com som sombrio e permanece aberto por{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.duracaoPortalSeg}s</span>.
+                                    </li>
+                                    <li>
+                                        • <strong className="text-white">Cooldown Global:</strong> Intervalo mínimo de{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.cooldownGlobalSeg}s (1m30s)</span>{' '}
+                                        entre portais para nunca virar spam em salas de 4 a 10+ jogadores.
+                                    </li>
+                                    <li>
+                                        • <strong className="text-white">Anti-Perseguição:</strong> O mesmo alvo ganha{' '}
+                                        <span className="font-mono text-rose-200">{REGRAS_JUIZ_PADRAO.portalVermelho.imunidadeAlvoSeg}s</span>{' '}
+                                        de imunidade após um portal ser aberto contra ele.
+                                    </li>
+                                    <li>
+                                        • <strong className="text-white">Anti-Sequestro (Parede Oposta):</strong> Teleporta o Caçador para{' '}
+                                        <span className="font-mono text-rose-200">
+                                            {REGRAS_JUIZ_PADRAO.portalVermelho.distSaidaMinMetros}–{REGRAS_JUIZ_PADRAO.portalVermelho.distSaidaMaxMetros}m
+                                        </span>{' '}
+                                        na parede oposta do prédio, sempre sem linha de visão direta.
+                                    </li>
+                                </ul>
+                            </article>
+
+                            {/* Sistema de Líder & Níveis de Poder */}
+                            <article className="rounded-3xl border border-amber-300/25 bg-white/5 p-5">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-base font-extrabold text-amber-300">
+                                        👑 Sistema de Líder &amp; Cargas de Poder
+                                    </h3>
+                                    <span className="rounded-full border border-amber-300/30 bg-amber-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+                                        Teto anti-snowball: {REGRAS_JUIZ_PADRAO.lider.tetoStreakConsecutivo}x
+                                    </span>
+                                </div>
+                                <ul className="space-y-1.5 text-xs text-slate-200">
+                                    <li>
+                                        • <strong className="text-white">Parar o Tempo (Supervelocidade):</strong>{' '}
+                                        <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.cargasPoderAvancadoNormal} carga</span>{' '}
+                                        padrão → <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.cargasPoderAvancadoLider1x} cargas</span>{' '}
+                                        (Líder 1x) → <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.cargasPoderAvancadoLider2xMax} cargas</span>{' '}
+                                        (Líder 2x+, teto máximo). Demais poderes mantêm{' '}
+                                        <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.cargasPoderSimples} cargas</span>.
+                                    </li>
+                                    <li>
+                                        • <strong className="text-white">Água Inicial do Líder:</strong> Começa a rodada com o reservatório cheio (
+                                        <span className="font-mono text-sky-300">{REGRAS_JUIZ_PADRAO.lider.aguaInicialMaxima ? '3/3 gotas' : 'Padrão'}</span>).
+                                    </li>
+                                    <li>
+                                        • <strong className="text-white">Coroa Dourada 3D:</strong> Flutua acima do Líder nos primeiros{' '}
+                                        <span className="font-mono text-amber-200">{REGRAS_JUIZ_PADRAO.lider.duracaoCoroaInicioSeg}s</span>{' '}
+                                        e desaparece suavemente para não entregar esconderijo.
+                                    </li>
+                                    <li>
+                                        • <strong className="text-white">Troca Imediata:</strong> Se outro jogador vencer a rodada, o líder anterior perde todas as regalias imediatamente (zero acúmulo permanente de RPG entre sessões).
+                                    </li>
+                                </ul>
+                            </article>
+                        </div>
+
+                        {/* Medalhas de Mérito & Ranking Vivo */}
+                        <div className="rounded-3xl border border-emerald-400/20 bg-white/5 p-5">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-base font-extrabold text-emerald-300">
+                                    🏅 Medalhas de Mérito, Ranking Vivo &amp; Desempate Ativo
+                                </h3>
+                                <span className="rounded-full border border-emerald-300/30 bg-emerald-400/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-200">
+                                    Ranking Vivo: {(REGRAS_JUIZ_PADRAO.rankingVivo.atrasoAposCapturaMs / 1000).toFixed(1)}s após captura · {(REGRAS_JUIZ_PADRAO.rankingVivo.duracaoExibicaoMs / 1000).toFixed(1)}s
+                                </span>
+                            </div>
+                            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="font-bold text-emerald-200">Furtividade Ativa</p>
+                                    <p className="mt-1 text-slate-300">
+                                        Permanecer em movimento sem ser visto por{' '}
+                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.furtividadeAtivaSeg}s</span>{' '}
+                                        contínuos. Vale como critério de desempate no topo.
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="font-bold text-sky-200">Fuga Limpa / Fuga no Limite</p>
+                                    <p className="mt-1 text-slate-300">
+                                        Ser visto pelo Caçador (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>{' '}
+                                        ou &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaNoLimiteVidaAbaixoDe}%</span>) e{' '}
+                                        <strong className="text-white">escapar + regenerar sem morrer</strong>.
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <p className="font-bold text-amber-200">Rastreador / Predador Alfa</p>
+                                    <p className="mt-1 text-slate-300">
+                                        Medalhas do Caçador ao atingir{' '}
+                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.cacadorRastreadorCapturas}</span> e{' '}
+                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.cacadorPredadorAlfaCapturas}</span>{' '}
+                                        capturas na mesma rodada.
+                                    </p>
+                                </div>
+                            </div>
+                            <p className="mt-3 text-[11px] text-slate-400">
+                                💡 <strong className="text-slate-200">Roadmap Fase 2/3:</strong> Modo especial <em>Pique-Bandeira</em> (relíquia de resgate no mapa) e <em>Perigos Temáticos</em> entram como módulos adicionais lidos pela mesma Constituição do Juiz.
+                            </p>
                         </div>
                     </section>
                 )}

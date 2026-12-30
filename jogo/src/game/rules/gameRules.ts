@@ -539,6 +539,33 @@ export const GAME_RULES = {
                     { nome: 'created_at', tipo: 'timestamptz', descricao: 'Data e hora do registro inicial' },
                 ],
             },
+            {
+                nome: 'session_leaders',
+                proposito: 'Registra o Líder atual de cada servidor/sessão e sua sequência consecutiva (teto 2x), espelhando 1:1 o serviço sessionLeaderService.ts (troca imediata de regalias ao mudar de líder).',
+                rls: 'Membros aprovados do server_id leem; Host/Juiz atualiza ao fim de cada rodada.',
+                colunas: [
+                    { nome: 'server_id', tipo: 'uuid (PK/FK)', descricao: 'Servidor / rede da sessão ativa' },
+                    { nome: 'leader_user_id', tipo: 'uuid (FK)', descricao: 'Jogador que está no 1º lugar da rodada anterior' },
+                    { nome: 'leader_display_name', tipo: 'text', descricao: 'Nome exibido na coroa e no Mural da Sessão' },
+                    { nome: 'consecutive_wins', tipo: 'int', descricao: 'Vitórias seguidas na sessão (regalia trava no teto 2x)' },
+                    { nome: 'perk_level', tipo: 'smallint (0|1|2)', descricao: '0 = normal (1 carga), 1 = Líder 1x (2 cargas + água cheia), 2 = Líder 2x+ (3 cargas + água cheia)' },
+                    { nome: 'updated_at', tipo: 'timestamptz', descricao: 'Última atualização de liderança' },
+                ],
+            },
+            {
+                nome: 'session_medals',
+                proposito: 'Histórico individual de Medalhas de Mérito da sessão (Mural "Meu Histórico da Sessão") — sem buffs permanentes entre redes/sessões.',
+                rls: 'Cada jogador lê o próprio histórico na sessão; Host/Juiz insere ao encerrar a rodada.',
+                colunas: [
+                    { nome: 'id', tipo: 'uuid (PK)', descricao: 'Identificador do registro' },
+                    { nome: 'server_id', tipo: 'uuid (FK)', descricao: 'Servidor / sessão' },
+                    { nome: 'match_id', tipo: 'uuid (FK)', descricao: 'Rodada em que as medalhas foram conquistadas' },
+                    { nome: 'user_id', tipo: 'uuid (FK)', descricao: 'Jogador dono das medalhas' },
+                    { nome: 'medal_id', tipo: "text ('furtividade_ativa'|'fuga_restauracao'|'fuga_no_limite'|'rastreador'|'predador_alfa')", descricao: 'Tipo de medalha de mérito conquistada' },
+                    { nome: 'count', tipo: 'int', descricao: 'Quantidade conquistada na rodada' },
+                    { nome: 'recorded_at', tipo: 'timestamptz', descricao: 'Timestamp de gravação' },
+                ],
+            },
         ] as TabelaBlueprint[],
     },
 } as const;

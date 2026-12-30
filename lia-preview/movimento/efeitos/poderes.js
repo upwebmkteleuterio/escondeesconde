@@ -60,7 +60,7 @@ export const CATALOGO_PODERES = {
         cor: '#06b6d4',
         brilho: 'rgba(6, 182, 212, 0.75)',
         duracaoSegundos: 10,
-        cargasMaximas: 3,
+        cargasMaximas: 1,
     },
 };
 
@@ -218,7 +218,12 @@ export function criarSistemaPoderes(scene, {
     onSomColetaPoder,
     onSomAbsorverPoder,
     onSomAtivarPoder,
+    cargasPorPoder = null,
 }) {
+    const obterCargasMaximas = info =>
+        (cargasPorPoder && typeof cargasPorPoder[info.id] === 'number'
+            ? cargasPorPoder[info.id]
+            : info.cargasMaximas) || 3;
     const criarSlotVazio = () => ({
         poderId: null,
         cargasRestantes: 0,
@@ -1071,7 +1076,7 @@ export function criarSistemaPoderes(scene, {
                 <img src="${info.imagem}" alt="" draggable="false" />
             </div>
             <div class="hf-fly-nome">${info.nome}</div>
-            <div class="hf-fly-sub">${info.cargasMaximas} usos · ${info.duracaoSegundos}s</div>
+            <div class="hf-fly-sub">${obterCargasMaximas(info)} ${obterCargasMaximas(info) === 1 ? 'uso' : 'usos'} · ${info.duracaoSegundos}s</div>
         `;
         void flyCard.offsetWidth;
 
@@ -1176,8 +1181,9 @@ export function criarSistemaPoderes(scene, {
         const sorteado = roletarPoder();
         const slot = estado.slots[slotIdx];
         slot.poderId = sorteado.id;
-        slot.cargasMaximas = sorteado.cargasMaximas;
-        slot.cargasRestantes = sorteado.cargasMaximas;
+        const cargasSlot = obterCargasMaximas(sorteado);
+        slot.cargasMaximas = cargasSlot;
+        slot.cargasRestantes = cargasSlot;
         slot.ativo = false;
         slot.tempoRestante = 0;
         slot.duracaoAtual = sorteado.duracaoSegundos;
