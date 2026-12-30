@@ -62,6 +62,7 @@ export default function HomeScreen() {
 
     function aoClicarJogar() {
         audioEngine.desbloquear();
+        audioEngine.tocarUiConfirmar();
         void audioEngine.precarregar();
         navegar('/servidores', { replace: true });
     }
@@ -149,7 +150,10 @@ export default function HomeScreen() {
 
                     <button
                         type="button"
-                        onClick={() => setOpcoesAbertas(true)}
+                        onClick={() => {
+                            audioEngine.tocarUiAbrir();
+                            setOpcoesAbertas(true);
+                        }}
                         style={estiloCascata(620)}
                         className="hf-pill"
                     >
@@ -246,7 +250,10 @@ export default function HomeScreen() {
                 rodape={
                     <button
                         type="button"
-                        onClick={() => setAjudaPwa(false)}
+                        onClick={() => {
+                            audioEngine.tocarUiConfirmar();
+                            setAjudaPwa(false);
+                        }}
                         className="hf-pill-gold w-full"
                     >
                         Entendi

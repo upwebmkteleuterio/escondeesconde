@@ -14,6 +14,9 @@ export type SomId =
     | 'poder-ativar'
     | 'agua-coleta'
     | 'contagem-vida'
+    | 'ui-fechar'
+    | 'ui-abrir'
+    | 'ui-confirmar'
     | 'passo-1'
     | 'passo-2'
     | 'passo-3'
@@ -22,6 +25,7 @@ export type SomId =
     | 'passo-6';
 
 const PASSOS_IDS: SomId[] = ['passo-1', 'passo-2', 'passo-3', 'passo-4', 'passo-5', 'passo-6'];
+const UI_IDS: SomId[] = ['ui-fechar', 'ui-abrir', 'ui-confirmar'];
 
 const URLS_SONS: Record<SomId, string> = {
     'portal-loop': '/app/sons/portal-loop.mp3',
@@ -30,6 +34,9 @@ const URLS_SONS: Record<SomId, string> = {
     'poder-ativar': '/app/sons/poder-ativar.mp3',
     'agua-coleta': '/app/sons/agua-coleta.mp3',
     'contagem-vida': '/app/sons/contagem-vida.mp3',
+    'ui-fechar': '/app/sons/ui-fechar.mp3',
+    'ui-abrir': '/app/sons/ui-abrir.mp3',
+    'ui-confirmar': '/app/sons/ui-confirmar.mp3',
     'passo-1': '/app/sons/passo-1.mp3',
     'passo-2': '/app/sons/passo-2.mp3',
     'passo-3': '/app/sons/passo-3.mp3',
@@ -126,6 +133,8 @@ class HidefallAudioEngine {
         } else if (this.portalDesejado.ativo && !this.portalFonte) {
             this.iniciarLoopPortal();
         }
+        // Pré-carrega os 3 micro-sons de UI (~22 KB) logo no primeiro toque para resposta instantânea em botões e modais
+        void this.precarregar(UI_IDS);
     }
 
     definirSomAtivo(ativo: boolean): void {
@@ -149,6 +158,7 @@ class HidefallAudioEngine {
             'poder-ativar',
             'agua-coleta',
             'contagem-vida',
+            ...UI_IDS,
             ...PASSOS_IDS,
         ]
     ): Promise<void> {
@@ -214,6 +224,21 @@ class HidefallAudioEngine {
         } else {
             this.carregarBuffer(id).then(disparar).catch(() => {});
         }
+    }
+
+    /** Som de fechar modal e botão voltar do sistema. */
+    tocarUiFechar(volume = 0.45): void {
+        this.tocarSfx('ui-fechar', volume);
+    }
+
+    /** Som de abrir modal de configurações. */
+    tocarUiAbrir(volume = 0.45): void {
+        this.tocarSfx('ui-abrir', volume);
+    }
+
+    /** Som de botão de confirmação do sistema. */
+    tocarUiConfirmar(volume = 0.42): void {
+        this.tocarSfx('ui-confirmar', volume);
     }
 
     /**

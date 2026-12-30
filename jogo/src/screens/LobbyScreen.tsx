@@ -8,6 +8,7 @@ import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { montarCenaLobby, type ParticipanteLobby3D } from '@/game/lobbyScene';
 import { precarregarAssetsCidade } from '@/game/preloadCidade';
 import { serversService } from '@/services/serversService';
+import { audioEngine } from '@/game/audio/audioEngine';
 import type { CoresPersonagem } from '@/types';
 
 interface LobbyScreenProps {
@@ -141,6 +142,7 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
     }
 
     function iniciarPartida() {
+        audioEngine.tocarUiConfirmar();
         const papel = sortearPapelJusto();
         const srvId = servidorAtual?.id ?? 'srv-familia';
         navigate(`/cidade?partida=1&papel=${papel}&servidor=${encodeURIComponent(srvId)}`, {
@@ -217,7 +219,10 @@ export default function LobbyScreen({ coresJogador }: LobbyScreenProps) {
                 <button
                     type="button"
                     aria-label="Membros e servidores"
-                    onClick={() => setPainelMembros(true)}
+                    onClick={() => {
+                        audioEngine.tocarUiAbrir();
+                        setPainelMembros(true);
+                    }}
                     className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-slate-900/50 text-lg text-white backdrop-blur-md transition hover:bg-slate-800/70"
                 >
                     <span aria-hidden="true">👥</span>

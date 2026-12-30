@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, type ReactNode } from 'react';
+import { audioEngine } from '@/game/audio/audioEngine';
 
 export interface HidefallModalProps {
     aberto: boolean;
@@ -36,14 +37,19 @@ export default function HidefallModal({
     children,
     rodape,
 }: HidefallModalProps) {
+    const fecharComSom = useCallback(() => {
+        audioEngine.tocarUiFechar();
+        onFechar();
+    }, [onFechar]);
+
     useEffect(() => {
         if (!aberto) return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onFechar();
+            if (e.key === 'Escape') fecharComSom();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [aberto, onFechar]);
+    }, [aberto, fecharComSom]);
 
     if (!aberto) return null;
 
@@ -51,7 +57,7 @@ export default function HidefallModal({
         <div
             role="dialog"
             aria-modal="true"
-            onClick={onFechar}
+            onClick={fecharComSom}
             className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#050914]/78 px-3 pt-5 pb-3 text-white backdrop-blur-md sm:p-5`}
         >
             <div
@@ -97,7 +103,7 @@ export default function HidefallModal({
                             <button
                                 type="button"
                                 aria-label="Fechar"
-                                onClick={onFechar}
+                                onClick={fecharComSom}
                                 className="absolute right-4 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full border border-[#f5c451]/45 bg-[#121d3a]/90 text-sm font-bold text-[#ffe58f] transition hover:border-[#ffe58f] hover:bg-[#1c2b52] active:scale-95"
                             >
                                 ✕

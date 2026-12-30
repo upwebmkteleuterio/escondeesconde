@@ -6,6 +6,7 @@ import HidefallModal from '@/components/HidefallModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { matchesService } from '@/services/matchesService';
 import { serversService } from '@/services/serversService';
+import { audioEngine } from '@/game/audio/audioEngine';
 
 /**
  * Tela de Seleção & Criação de Redes — HIDEFALL.
@@ -61,6 +62,7 @@ export default function ServersScreen() {
             setFeedback('Digite um nome com pelo menos 2 letras.');
             return;
         }
+        audioEngine.tocarUiConfirmar();
         setFeedback(null);
         criarSalaMutation.mutate(limpo);
     }
@@ -114,6 +116,7 @@ export default function ServersScreen() {
                     <button
                         type="button"
                         onClick={() => {
+                            audioEngine.tocarUiAbrir();
                             setFeedback(null);
                             setModalCriar(true);
                         }}
@@ -167,7 +170,10 @@ export default function ServersScreen() {
 
                                     <button
                                         type="button"
-                                        onClick={() => entrarNaSalaLimpa(srv.id)}
+                                        onClick={() => {
+                                            audioEngine.tocarUiConfirmar();
+                                            entrarNaSalaLimpa(srv.id);
+                                        }}
                                         className="hf-pill-gold !w-auto !px-4 !py-1.5 !text-[11px] sm:!px-6 sm:!py-2 sm:!text-xs"
                                     >
                                         ENTRAR
@@ -200,7 +206,10 @@ export default function ServersScreen() {
                     <div className="flex justify-end gap-2">
                         <button
                             type="button"
-                            onClick={() => setModalCriar(false)}
+                            onClick={() => {
+                                audioEngine.tocarUiFechar();
+                                setModalCriar(false);
+                            }}
                             className="hf-pill !w-auto !px-4 !py-1.5 !text-xs"
                         >
                             Cancelar

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { audioEngine } from '@/game/audio/audioEngine';
 import {
     calcularMelhorFugitivoSessao,
     calcularRankingCacadores,
@@ -243,7 +244,10 @@ export default function EndMatchModals({
                     {etapa === 'fugitivos' ? (
                         <button
                             type="button"
-                            onClick={() => setEtapa('cacadores')}
+                            onClick={() => {
+                                audioEngine.tocarUiConfirmar();
+                                setEtapa('cacadores');
+                            }}
                             className="hf-pill-gold !w-auto !px-6 !py-2.5 !text-sm"
                         >
                             Ver Resultado dos Caçadores →
@@ -252,14 +256,20 @@ export default function EndMatchModals({
                         <>
                             <button
                                 type="button"
-                                onClick={onSairDaSala}
+                                onClick={() => {
+                                    audioEngine.tocarUiFechar();
+                                    onSairDaSala();
+                                }}
                                 className="hf-pill !w-auto !px-4 !py-2.5 !text-xs sm:!px-5 sm:!text-sm"
                             >
                                 Sair da Sala
                             </button>
                             <button
                                 type="button"
-                                onClick={onNovaSequencia}
+                                onClick={() => {
+                                    audioEngine.tocarUiConfirmar();
+                                    onNovaSequencia();
+                                }}
                                 title="Salva esta sequência no histórico e inicia uma nova contagem zerada"
                                 className="rounded-full border border-sky-300/55 bg-sky-500/15 px-4 py-2.5 text-xs font-extrabold tracking-wide text-sky-100 transition hover:bg-sky-500/30 sm:px-5 sm:text-sm"
                             >
@@ -267,7 +277,10 @@ export default function EndMatchModals({
                             </button>
                             <button
                                 type="button"
-                                onClick={onNovaRodada}
+                                onClick={() => {
+                                    audioEngine.tocarUiConfirmar();
+                                    onNovaRodada();
+                                }}
                                 className="hf-pill-gold !w-auto !px-5 !py-2.5 !text-xs sm:!px-6 sm:!text-sm"
                             >
                                 Nova Rodada

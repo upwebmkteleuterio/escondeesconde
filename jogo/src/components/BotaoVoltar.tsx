@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { audioEngine } from '@/game/audio/audioEngine';
 
 interface BotaoVoltarProps {
     onClick: () => void;
@@ -25,7 +26,10 @@ export default function BotaoVoltar({
         <button
             type="button"
             aria-label={ariaLabel}
-            onClick={onClick}
+            onClick={() => {
+                audioEngine.tocarUiFechar();
+                onClick();
+            }}
             className={`group relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent transition-transform duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60 ${className}`}
         >
             {/* Iluminação ambiente dourada suave de fundo */}

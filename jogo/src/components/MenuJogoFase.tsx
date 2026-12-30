@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import HidefallModal from '@/components/HidefallModal';
+import { audioEngine } from '@/game/audio/audioEngine';
 import {
     extrairQuickSettings,
     loadGameSettings,
@@ -48,6 +49,7 @@ export default function MenuJogoFase({
     const [quick, setQuick] = useState<PlayerQuickSettings>(() => extrairQuickSettings(loadGameSettings()));
 
     const abrirConfig = () => {
+        audioEngine.tocarUiAbrir();
         setQuick(extrairQuickSettings(loadGameSettings()));
         setConfigAberta(true);
     };
@@ -92,7 +94,10 @@ export default function MenuJogoFase({
                     type="button"
                     aria-label="Sair da partida"
                     title="Sair da partida"
-                    onClick={() => setSairAberto(true)}
+                    onClick={() => {
+                        audioEngine.tocarUiAbrir();
+                        setSairAberto(true);
+                    }}
                     className="flex h-10 w-10 items-center justify-center rounded-[13px] border border-[#f5c451]/45 bg-[#0b1021]/82 shadow-[0_6px_18px_rgba(0,0,0,0.48)] backdrop-blur-md transition hover:border-rose-400/80 hover:bg-[#221221]/90 active:scale-95"
                 >
                     <img
@@ -122,7 +127,10 @@ export default function MenuJogoFase({
                         </button>
                         <button
                             type="button"
-                            onClick={() => setConfigAberta(false)}
+                            onClick={() => {
+                                audioEngine.tocarUiConfirmar();
+                                setConfigAberta(false);
+                            }}
                             className="rounded-full border border-[#ffe58f]/80 bg-gradient-to-b from-[#ffe58f] via-[#f5c451] to-[#c9871d] px-6 py-1.5 text-xs font-black uppercase tracking-[0.12em] text-[#111827] shadow-[0_0_18px_rgba(245,196,81,0.38)] transition hover:brightness-105 active:scale-95"
                         >
                             Concluir
@@ -218,7 +226,10 @@ export default function MenuJogoFase({
                     <div className="mt-5 grid w-full grid-cols-2 gap-3">
                         <button
                             type="button"
-                            onClick={() => setSairAberto(false)}
+                            onClick={() => {
+                                audioEngine.tocarUiFechar();
+                                setSairAberto(false);
+                            }}
                             className="rounded-full border border-[#f5c451]/65 bg-[#121d3a]/90 px-4 py-2.5 text-xs font-extrabold uppercase tracking-[0.1em] text-[#ffe58f] transition hover:border-[#ffe58f] hover:bg-[#1a2950] active:scale-95"
                         >
                             Continuar
@@ -226,6 +237,7 @@ export default function MenuJogoFase({
                         <button
                             type="button"
                             onClick={() => {
+                                audioEngine.tocarUiConfirmar();
                                 setSairAberto(false);
                                 onConfirmarSaida();
                             }}
