@@ -579,8 +579,16 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onSomAbsorverPoder: () => {
                       audioEngine.tocarSfx('poder-absorver', 0.45);
                   },
-                  onSomAtivarPoder: () => {
-                      audioEngine.tocarSfx('poder-ativar', 0.85);
+                  onSomAtivarPoder: (poderId?: string) => {
+                      // Som do botão de poder em patamar discreto (abaixo do portal/travessia/coleta)
+                      audioEngine.tocarSfx('poder-ativar', 0.45);
+                      if (poderId === 'supervelocidade') {
+                          // Entra 1,0s após o clique para encaixar a "destravada" no encerramento dos 15s
+                          audioEngine.tocarEfeitoPoder('poder-supervelocidade', 1000, 0.22);
+                      } else if (poderId === 'invisibilidade') {
+                          // Entra 0,5s após o clique como camada atmosférica suave de translúcido
+                          audioEngine.tocarEfeitoPoder('poder-invisibilidade', 500, 0.28);
+                      }
                   },
               })
             : null;
@@ -622,6 +630,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                           z: fug.z,
                       });
                       if (fug.ehLocal) {
+                          audioEngine.pararEfeitoPoder();
                           sistemaClones?.desativar(true);
                           for (const m of malhasLia) {
                               if (m) m.isVisible = false;

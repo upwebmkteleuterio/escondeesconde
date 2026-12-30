@@ -13,6 +13,8 @@ export type SomId =
     | 'poder-coleta'
     | 'poder-absorver'
     | 'poder-ativar'
+    | 'poder-supervelocidade'
+    | 'poder-invisibilidade'
     | 'agua-coleta'
     | 'contagem-vida'
     | 'ui-fechar'
@@ -34,6 +36,8 @@ const URLS_SONS: Record<SomId, string> = {
     'poder-coleta': '/app/sons/poder-coleta.mp3',
     'poder-absorver': '/app/sons/poder-absorver.mp3',
     'poder-ativar': '/app/sons/poder-ativar.mp3',
+    'poder-supervelocidade': '/app/sons/poder-supervelocidade.mp3',
+    'poder-invisibilidade': '/app/sons/poder-invisibilidade.mp3',
     'agua-coleta': '/app/sons/agua-coleta.mp3',
     'contagem-vida': '/app/sons/contagem-vida.mp3',
     'ui-fechar': '/app/sons/ui-fechar.mp3',
@@ -89,6 +93,8 @@ class HidefallAudioEngine {
     private ultimoFrenteZ = NaN;
     private contagemFonte: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
     private contagemAtiva = false;
+    private poderEfeitoAtivo: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+    private poderTimerId: number | null = null;
     private ultimoIndicePasso = -1;
 
     constructor() {
@@ -193,6 +199,8 @@ class HidefallAudioEngine {
             'poder-coleta',
             'poder-absorver',
             'poder-ativar',
+            'poder-supervelocidade',
+            'poder-invisibilidade',
             'agua-coleta',
             'contagem-vida',
             ...UI_IDS,
@@ -1034,9 +1042,97 @@ class HidefallAudioEngine {
         }
     }
 
+    /**
+     * Toca uma camada atmosférica exclusiva do poder ativado (ex.: distorção temporal ou invisibilidade)
+     * com atraso exato após o clique do botão e parada suave se o jogador for capturado ou sair da partida.
+     */
+    tocarEfeitoPoder(
+        id: 'poder-supervelocidade' | 'poder-invisibilidade',
+        atrasoMs: number,
+        volume = 0.24
+    ): void {
+        this.pararEfeitoPoder();
+        if (!this.somAtivo) return;
+        const ctx = this.garantirContexto();
+        if (!ctx || !this.masterGain) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        // Já garante o buffer em memória durante o atraso (1.0s ou 0.5s)
+        const promessaBuf = this.carregarBuffer(id);
+        this.poderTimerId = window.setTimeout(() => {
+            this.poderTimerId = null;
+            promessaBuf
+                .then(buf => {
+                    if (!buf || !this.ctx || !this.masterGain || !this.somAtivo) return;
+                    const iniciar = () => {
+                        if (!this.ctx || !this.masterGain || !this.somAtivo) return;
+                        const agora = this.ctx.currentTime;
+                        const source = this.ctx.createBufferSource();
+                        source.buffer = buf;
+
+                        const gain = this.ctx.createGain();
+                        gain.gain.setValueAtTime(0.001, agora);
+                        gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, volume)), agora + 0.12);
+
+                        source.connect(gain);
+                        gain.connect(this.masterGain);
+                        const handle = { source, gain };
+                        this.poderEfeitoAtivo = handle;
+
+                        source.onended = () => {
+                            if (this.poderEfeitoAtivo === handle) {
+                                this.poderEfeitoAtivo = null;
+                            }
+                            try {
+                                source.disconnect();
+                                gain.disconnect();
+                            } catch {
+                                // já desconectado
+                            }
+                        };
+                        source.start(agora);
+                    };
+                    if (this.ctx.state !== 'running') {
+                        this.ctx.resume().then(iniciar).catch(() => {});
+                    } else {
+                        iniciar();
+                    }
+                })
+                .catch(() => {});
+        }, Math.max(0, atrasoMs));
+    }
+
+    pararEfeitoPoder(): void {
+        if (this.poderTimerId !== null) {
+            window.clearTimeout(this.poderTimerId);
+            this.poderTimerId = null;
+        }
+        if (!this.poderEfeitoAtivo) return;
+        const ativo = this.poderEfeitoAtivo;
+        this.poderEfeitoAtivo = null;
+        try {
+            if (this.ctx) {
+                ativo.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
+            }
+            window.setTimeout(() => {
+                try {
+                    ativo.source.stop();
+                    ativo.source.disconnect();
+                    ativo.gain.disconnect();
+                } catch {
+                    // já desconectado
+                }
+            }, 180);
+        } catch {
+            // ignora cleanup
+        }
+    }
+
     pararTodosLoops(): void {
         this.pararPortal3D();
         this.pararContagemVida();
+        this.pararEfeitoPoder();
     }
 }
 
