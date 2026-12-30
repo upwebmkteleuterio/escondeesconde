@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import FeixesAnimados from '@/components/FeixesAnimados';
+import SessionHistoryModal from '@/components/SessionHistoryModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { audioEngine } from '@/game/audio/audioEngine';
+import { sessionLeaderService } from '@/services/sessionLeaderService';
 import {
     calcularMelhorFugitivoSessao,
     calcularRankingCacadores,
@@ -60,6 +62,7 @@ export default function ResultScreen() {
     const { navegar: navigate } = useNavegacaoCinematica();
     const location = useLocation();
     const [etapa, setEtapa] = useState<'fugitivos' | 'cacadores'>('fugitivos');
+    const [painelHistorico, setPainelHistorico] = useState(false);
 
     const dados = useMemo<EstadoTelaResultado | null>(() => {
         const viaState = location.state as EstadoTelaResultado | null;
@@ -110,6 +113,7 @@ export default function ResultScreen() {
     function aoNovaSequencia() {
         audioEngine.tocarUiConfirmar();
         matchesService.iniciarNovaSessao(servidorId);
+        sessionLeaderService.resetarSessao(servidorId);
         navigate(`/lobby?servidor=${encodeURIComponent(servidorId)}`, { replace: true });
     }
 
@@ -179,9 +183,26 @@ export default function ResultScreen() {
                             · RODADA {totalPartidasSessao}
                         </span>
                     </div>
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-300/55 bg-amber-400/12 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.18)] md:text-xs">
-                        {textoMotivoFim(partidaAtual.endReason)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                audioEngine.tocarUiAbrir();
+                                setPainelHistorico(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#f5c451]/60 bg-[#101a35]/85 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#ffe58f] shadow-[0_0_12px_rgba(251,191,36,0.2)] transition hover:border-[#ffe58f] hover:bg-[#192850] active:scale-95 md:px-3 md:text-xs"
+                        >
+                            <img
+                                src="/app/img/ui/coroa-lider.webp"
+                                alt=""
+                                className="h-3.5 w-3.5 object-contain md:h-4 md:w-4"
+                            />
+                            <span>Meu Histórico</span>
+                        </button>
+                        <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-300/55 bg-amber-400/12 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.18)] md:text-xs">
+                            {textoMotivoFim(partidaAtual.endReason)}
+                        </span>
+                    </div>
                 </header>
 
                 {/* Corpo em 2 colunas horizontais (cabe 100% na tela do celular sem rolagem e sem sobrepor o rodapé!) */}
@@ -454,6 +475,13 @@ export default function ResultScreen() {
                     </div>
                 </footer>
             </div>
+
+            <SessionHistoryModal
+                aberto={painelHistorico}
+                onFechar={() => setPainelHistorico(false)}
+                serverId={servidorId}
+                nomeJogador="VOCÊ"
+            />
         </main>
     );
 }
