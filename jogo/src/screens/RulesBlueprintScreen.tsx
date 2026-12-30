@@ -470,46 +470,105 @@ export default function RulesBlueprintScreen() {
                                     Pop-up: 3s (1ª vez) · 2s (repetida) · 1s (fila)
                                 </span>
                             </div>
+                            <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
+                                Medalhas do Fugitivo (4)
+                            </p>
                             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-                                    <p className="font-bold text-emerald-200">
-                                        Furtividade Ativa · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.furtividade_ativa} pt
-                                    </p>
-                                    <p className="mt-1 text-slate-300">
-                                        Permanecer em movimento sem ser visto por{' '}
-                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.furtividadeAtivaSeg}s</span>{' '}
-                                        contínuos. Acumulável (<span className="font-mono text-amber-200">×N</span>).
-                                    </p>
-                                </div>
-                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-                                    <p className="font-bold text-sky-200">
-                                        Fuga Limpa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_restauracao}) / Limite (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_no_limite})
-                                    </p>
-                                    <p className="mt-1 text-slate-300">
-                                        Ser visto (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>{' '}
-                                        ou &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaNoLimiteVidaAbaixoDe}%</span>) e{' '}
-                                        <strong className="text-white">escapar + regenerar sem morrer</strong> (1 por fuga).
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/furtividade-ativa.webp" alt="Furtividade Ativa" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-emerald-200">
+                                            Furtividade Ativa · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.furtividade_ativa} pts
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
+                                        Acumular <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.furtividadeAtivaSeg}s</span> em movimento real (<span className="font-mono text-white">&ge;0,8 m/s</span>) sem ser visto. Pausas curtas apenas pausam a contagem; ser visto zera.
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-                                    <p className="font-bold text-violet-200">
-                                        Coletor Ousado · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.coletor_ousado} pts
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/fuga-limpa.webp" alt="Fuga Limpa" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-sky-200">
+                                            Fuga Limpa · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_restauracao} pt
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
+                                        Ser visto (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>) e <strong className="text-white">escapar + regenerar sem morrer</strong> (estritamente 1 por fuga).
                                     </p>
-                                    <p className="mt-1 text-slate-300">
+                                </div>
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/fuga-no-limite.webp" alt="Fuga no Limite" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-emerald-300">
+                                            Fuga no Limite · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.fuga_no_limite} pts
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
+                                        Ser visto até vida crítica (&lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaNoLimiteVidaAbaixoDe}%</span>) e escapar + regenerar sem ser capturado.
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/coletor-ousado.webp" alt="Coletor Ousado" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-violet-200">
+                                            Coletor Ousado · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.coletor_ousado} pts
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
                                         Coletar Água ou Poder na rua com o Caçador a até{' '}
                                         <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.coletorOusadoDistMaxMetros}m</span>{' '}
                                         sem ser visto (por trás / flanco).
                                     </p>
                                 </div>
-                                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
-                                    <p className="font-bold text-amber-200">
-                                        Rastreador (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.rastreador}) / Alfa (+{REGRAS_JUIZ_PADRAO.medalhas.pesos.predador_alfa})
+                            </div>
+
+                            <p className="mb-2 mt-4 text-[11px] font-extrabold uppercase tracking-wider text-rose-300">
+                                Medalhas Táticas do Caçador (4)
+                            </p>
+                            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                                <div className="rounded-2xl border border-rose-400/20 bg-black/25 p-3">
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/visao-de-aguia.webp" alt="Visão de Águia" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-amber-200">
+                                            Visão de Águia · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.visao_de_aguia} pt
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
+                                        Avistar um fugitivo a longa distância (<span className="font-mono text-white">&ge;{REGRAS_JUIZ_PADRAO.medalhas.visaoAguiaDistMinMetros}m</span>). Cooldown de <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.visaoAguiaCooldownPorAlvoSeg}s</span> por alvo.
                                     </p>
-                                    <p className="mt-1 text-slate-300">
-                                        Medalhas do Caçador ao atingir{' '}
-                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.cacadorRastreadorCapturas}</span> e{' '}
-                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.cacadorPredadorAlfaCapturas}</span>{' '}
-                                        capturas na mesma rodada.
+                                </div>
+                                <div className="rounded-2xl border border-rose-400/20 bg-black/25 p-3">
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/golpe-de-poder.webp" alt="Golpe de Poder" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-orange-200">
+                                            Golpe de Poder · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.golpe_de_poder} pt
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
+                                        Capturar um fugitivo enquanto está com qualquer poder ativo (Adrenalina, Invisibilidade, Raio-X, Clones ou Parar Tempo).
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-rose-400/20 bg-black/25 p-3">
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/emboscada-dimensional.webp" alt="Emboscada Dimensional" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-rose-200">
+                                            Emboscada Dimensional · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.emboscada_dimensional} pts
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
+                                        Atravessar o Portal Vermelho do Juiz e capturar um fugitivo dentro da janela tática de{' '}
+                                        <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.emboscadaDimensionalJanelaSeg}s</span>.
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-fuchsia-400/25 bg-black/25 p-3">
+                                    <div className="flex items-center gap-2">
+                                        <img src="/app/img/medalhas/sexto-sentido.webp" alt="Sexto Sentido" className="h-8 w-8 object-contain" />
+                                        <p className="font-bold text-fuchsia-200">
+                                            Sexto Sentido · +{REGRAS_JUIZ_PADRAO.medalhas.pesos.sexto_sentido} pts
+                                        </p>
+                                    </div>
+                                    <p className="mt-1.5 text-slate-300">
+                                        Capturar um fugitivo que estava com <strong className="text-white">Invisibilidade</strong> ativa ou acertar o alvo real em meio aos <strong className="text-white">Clones</strong>.
                                     </p>
                                 </div>
                             </div>

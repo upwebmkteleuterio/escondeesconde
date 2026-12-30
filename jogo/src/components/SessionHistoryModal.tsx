@@ -14,13 +14,18 @@ export interface SessionHistoryModalProps {
     nomeJogador?: string;
 }
 
-const ORDEM_MEDALHAS: MedalhaId[] = [
+const MEDALHAS_FUGITIVO: MedalhaId[] = [
     'furtividade_ativa',
     'fuga_restauracao',
     'fuga_no_limite',
     'coletor_ousado',
-    'rastreador',
-    'predador_alfa',
+];
+
+const MEDALHAS_CACADOR: MedalhaId[] = [
+    'visao_de_aguia',
+    'golpe_de_poder',
+    'emboscada_dimensional',
+    'sexto_sentido',
 ];
 
 /**
@@ -207,9 +212,9 @@ export default function SessionHistoryModal({
                         </div>
                     </div>
 
-                    {/* Bloco 2: Medalhas Conquistadas */}
-                    <div>
-                        <div className="mb-1.5 flex items-center justify-between">
+                    {/* Bloco 2: Medalhas Conquistadas (separadas por papel: Fugitivo × Caçador) */}
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
                             <h3 className="text-[11px] font-extrabold uppercase tracking-widest text-amber-200">
                                 Medalhas Conquistadas
                             </h3>
@@ -217,15 +222,35 @@ export default function SessionHistoryModal({
                                 Mérito: {pontosTotais} pts
                             </span>
                         </div>
-                        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                            {ORDEM_MEDALHAS.map(id => (
-                                <MedalhaBadge
-                                    key={id}
-                                    medalhaId={id}
-                                    quantidade={historico.totalMedals[id] || 0}
-                                    compacto
-                                />
-                            ))}
+                        <div>
+                            <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+                                Como Fugitivo
+                            </p>
+                            <div className="grid grid-cols-4 gap-1.5">
+                                {MEDALHAS_FUGITIVO.map(id => (
+                                    <MedalhaBadge
+                                        key={id}
+                                        medalhaId={id}
+                                        quantidade={historico.totalMedals[id] || 0}
+                                        compacto
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                        <div>
+                            <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wider text-rose-300">
+                                Como Caçador
+                            </p>
+                            <div className="grid grid-cols-4 gap-1.5">
+                                {MEDALHAS_CACADOR.map(id => (
+                                    <MedalhaBadge
+                                        key={id}
+                                        medalhaId={id}
+                                        quantidade={historico.totalMedals[id] || 0}
+                                        compacto
+                                    />
+                                ))}
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -25,13 +25,21 @@ const META_MEDALHA: Record<MedalhaId, { nome: string; corBorda: string }> = {
         nome: 'Coletor Ousado',
         corBorda: 'border-violet-400/60',
     },
-    rastreador: {
-        nome: 'Rastreador',
-        corBorda: 'border-amber-400/50',
+    visao_de_aguia: {
+        nome: 'Visão de Águia',
+        corBorda: 'border-amber-400/55',
     },
-    predador_alfa: {
-        nome: 'Predador Alfa',
-        corBorda: 'border-rose-400/60',
+    golpe_de_poder: {
+        nome: 'Golpe de Poder',
+        corBorda: 'border-orange-400/60',
+    },
+    emboscada_dimensional: {
+        nome: 'Emboscada Dimensional',
+        corBorda: 'border-rose-400/65',
+    },
+    sexto_sentido: {
+        nome: 'Sexto Sentido',
+        corBorda: 'border-fuchsia-400/70',
     },
 };
 

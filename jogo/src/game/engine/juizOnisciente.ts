@@ -19,8 +19,10 @@ export type MedalhaId =
     | 'fuga_restauracao'
     | 'fuga_no_limite'
     | 'coletor_ousado'
-    | 'rastreador'
-    | 'predador_alfa';
+    | 'visao_de_aguia'
+    | 'golpe_de_poder'
+    | 'emboscada_dimensional'
+    | 'sexto_sentido';
 
 export interface ParticipanteSnapshotJuiz {
     id: string;
@@ -109,13 +111,21 @@ const TITULOS_MEDALHA: Record<MedalhaId, { titulo: string; subtitulo: string }> 
         titulo: 'COLETOR OUSADO',
         subtitulo: 'Coletou perto do Caçador sem ser visto',
     },
-    rastreador: {
-        titulo: 'RASTREADOR',
-        subtitulo: '3 capturas na rodada',
+    visao_de_aguia: {
+        titulo: 'VISÃO DE ÁGUIA',
+        subtitulo: 'Avistou um fugitivo a longa distância',
     },
-    predador_alfa: {
-        titulo: 'PREDADOR ALFA',
-        subtitulo: '6 capturas na rodada',
+    golpe_de_poder: {
+        titulo: 'GOLPE DE PODER',
+        subtitulo: 'Capturou um fugitivo com poder ativo',
+    },
+    emboscada_dimensional: {
+        titulo: 'EMBOSCADA DIMENSIONAL',
+        subtitulo: 'Capturou logo após sair do Portal Vermelho',
+    },
+    sexto_sentido: {
+        titulo: 'SEXTO SENTIDO',
+        subtitulo: 'Capturou alvo invisível ou entre clones',
     },
 };
 
@@ -146,6 +156,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
     };
 
     const mapaEstados = new Map<string, EstadoJuizParticipante>();
+    const cooldownVisaoAguia = new Map<string, number>();
     let acumTick = 0;
     let periodoAtual: 'dia' | 'noite' = 'dia';
     let cooldownGlobalPortal = 25; // pequeno respiro inicial no começo da partida
@@ -155,6 +166,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
     let chuvasDisparadasNoDia = 0;
     let cooldownChuva = 35; // respiro inicial antes de qualquer Chuva de Poderes
     let chuvaTempoRestante = 0;
+    let janelaEmboscadaRestanteSeg = 0;
     let portalAtivo: (EventoPortalVermelho & { tempoRestante: number }) | null = null;
 
     function obterOuCriarEstado(p: ParticipanteSnapshotJuiz): EstadoJuizParticipante {
@@ -176,8 +188,10 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                     fuga_restauracao: 0,
                     fuga_no_limite: 0,
                     coletor_ousado: 0,
-                    rastreador: 0,
-                    predador_alfa: 0,
+                    visao_de_aguia: 0,
+                    golpe_de_poder: 0,
+                    emboscada_dimensional: 0,
+                    sexto_sentido: 0,
                 },
                 totalMedalhasMerito: 0,
                 pontosMerito: 0,
@@ -247,6 +261,14 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
         if (cooldownGlobalPortal > 0) {
             cooldownGlobalPortal = Math.max(0, cooldownGlobalPortal - passo);
         }
+        if (janelaEmboscadaRestanteSeg > 0) {
+            janelaEmboscadaRestanteSeg = Math.max(0, janelaEmboscadaRestanteSeg - passo);
+        }
+        for (const [alvoId, cd] of cooldownVisaoAguia.entries()) {
+            const novo = cd - passo;
+            if (novo <= 0) cooldownVisaoAguia.delete(alvoId);
+            else cooldownVisaoAguia.set(alvoId, novo);
+        }
 
         const cacador = participantes.find(p => p.papel === 'cacador') || null;
         let algumVisto = false;
@@ -260,19 +282,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
             }
 
             if (p.papel === 'cacador') {
-                // Medalhas de Caçador (Rastreador 3, Predador Alfa 6)
-                if (
-                    p.capturasFeitas >= regras.medalhas.cacadorRastreadorCapturas &&
-                    st.medalhas.rastreador === 0
-                ) {
-                    concederMedalha(p, st, 'rastreador');
-                }
-                if (
-                    p.capturasFeitas >= regras.medalhas.cacadorPredadorAlfaCapturas &&
-                    st.medalhas.predador_alfa === 0
-                ) {
-                    concederMedalha(p, st, 'predador_alfa');
-                }
+                // Medalhas táticas do Caçador são disparadas por ações reais (Visão de Águia, Golpe de Poder, Emboscada Dimensional, Sexto Sentido)
                 continue;
             }
 
@@ -297,6 +307,15 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
 
             if (p.sendoVisto) {
                 algumVisto = true;
+                // Visão de Águia (+1 pt): Caçador avistou um fugitivo a longa distância (>= 22m)
+                if (cacador && !cooldownVisaoAguia.has(p.id)) {
+                    const distAvist = Math.hypot(p.x - cacador.x, p.z - cacador.z);
+                    if (distAvist >= regras.medalhas.visaoAguiaDistMinMetros) {
+                        cooldownVisaoAguia.set(p.id, regras.medalhas.visaoAguiaCooldownPorAlvoSeg);
+                        const stCac = obterOuCriarEstado(cacador);
+                        concederMedalha(cacador, stCac, 'visao_de_aguia');
+                    }
+                }
                 st.aguardandoFimRegeneracao = false;
                 st.emPerseguicaoAtiva = true;
                 st.menorVidaNaPerseguicao = Math.min(st.menorVidaNaPerseguicao, p.vida);
@@ -483,8 +502,37 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
             duracaoSeg: portalAtivo.duracaoSeg,
         };
         portalAtivo = null;
+        // Abre a janela tática de 15s para o Caçador conquistar "Emboscada Dimensional" ao capturar!
+        janelaEmboscadaRestanteSeg = regras.medalhas.emboscadaDimensionalJanelaSeg;
         opcoes.onFecharPortalVermelho?.();
         return ev;
+    }
+
+    function registrarCapturaCacador(
+        participantes: ParticipanteSnapshotJuiz[],
+        contexto: {
+            cacadorComPoderAtivo?: boolean;
+            vitimaInvisivel?: boolean;
+            vitimaComClonesAtivos?: boolean;
+        } = {}
+    ): void {
+        const cacador = participantes.find(p => p.papel === 'cacador');
+        if (!cacador) return;
+        const st = obterOuCriarEstado(cacador);
+
+        // 1. Sexto Sentido (+4 pts): capturou fugitivo invisível ou o fugitivo real em meio aos clones dele
+        if (contexto.vitimaInvisivel || contexto.vitimaComClonesAtivos) {
+            concederMedalha(cacador, st, 'sexto_sentido');
+        }
+        // 2. Emboscada Dimensional (+2 pts): capturou dentro da janela de 15s após sair do Portal Vermelho
+        if (janelaEmboscadaRestanteSeg > 0) {
+            janelaEmboscadaRestanteSeg = 0;
+            concederMedalha(cacador, st, 'emboscada_dimensional');
+        }
+        // 3. Golpe de Poder (+1 pt): capturou enquanto estava com algum poder ativo
+        if (contexto.cacadorComPoderAtivo) {
+            concederMedalha(cacador, st, 'golpe_de_poder');
+        }
     }
 
     function obterResumoMedalhas(participanteId: string): EstadoJuizParticipante | null {
@@ -499,7 +547,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 if (a.capturasSofridas !== b.capturasSofridas) {
                     return a.capturasSofridas - b.capturasSofridas;
                 }
-                // 2º critério: maior pontuação ponderada de mérito (ex.: Fuga no Limite=3 > Fuga Limpa=2 > Furtividade=1)
+                // 2º critério: maior pontuação ponderada de mérito
                 const pa = mapaEstados.get(a.id)?.pontosMerito || 0;
                 const pb = mapaEstados.get(b.id)?.pontosMerito || 0;
                 if (pa !== pb) return pb - pa;
@@ -530,6 +578,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
         atualizar,
         registrarEventoEnergia,
         registrarColetaItem,
+        registrarCapturaCacador,
         definirPeriodo,
         obterEnergiaSala: () => Math.round(energiaSala),
         consumirPortalVermelho,

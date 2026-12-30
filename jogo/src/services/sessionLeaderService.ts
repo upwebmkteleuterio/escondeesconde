@@ -60,8 +60,10 @@ function criarMedalhasVazias(): Record<MedalhaId, number> {
         fuga_restauracao: 0,
         fuga_no_limite: 0,
         coletor_ousado: 0,
-        rastreador: 0,
-        predador_alfa: 0,
+        visao_de_aguia: 0,
+        golpe_de_poder: 0,
+        emboscada_dimensional: 0,
+        sexto_sentido: 0,
     };
 }
 

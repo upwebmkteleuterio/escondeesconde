@@ -17,8 +17,10 @@ export const ICONES_MEDALHA: Record<MedalhaId, string> = {
     fuga_restauracao: '/app/img/medalhas/fuga-limpa.webp',
     fuga_no_limite: '/app/img/medalhas/fuga-no-limite.webp',
     coletor_ousado: '/app/img/medalhas/coletor-ousado.webp',
-    rastreador: '/app/img/medalhas/rastreador.webp',
-    predador_alfa: '/app/img/medalhas/predador-alfa.webp',
+    visao_de_aguia: '/app/img/medalhas/visao-de-aguia.webp',
+    golpe_de_poder: '/app/img/medalhas/golpe-de-poder.webp',
+    emboscada_dimensional: '/app/img/medalhas/emboscada-dimensional.webp',
+    sexto_sentido: '/app/img/medalhas/sexto-sentido.webp',
 };
 
 export interface OpcoesBannerCentral {
@@ -47,7 +49,7 @@ export function criarHudJuiz(
 
     const medalhasDoPapel: MedalhaId[] =
         papelJogador === 'cacador'
-            ? ['rastreador', 'predador_alfa']
+            ? ['visao_de_aguia', 'golpe_de_poder', 'emboscada_dimensional', 'sexto_sentido']
             : ['furtividade_ativa', 'fuga_restauracao', 'fuga_no_limite', 'coletor_ousado'];
 
     const root = document.createElement('div');

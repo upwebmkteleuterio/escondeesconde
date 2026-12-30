@@ -56,12 +56,16 @@ export interface RegrasLider {
 }
 
 export interface PesosMedalhas {
+    // Medalhas de Fugitivo
     furtividade_ativa: number;
     fuga_restauracao: number;
     fuga_no_limite: number;
     coletor_ousado: number;
-    rastreador: number;
-    predador_alfa: number;
+    // Medalhas Táticas de Caçador
+    visao_de_aguia: number;
+    golpe_de_poder: number;
+    emboscada_dimensional: number;
+    sexto_sentido: number;
 }
 
 export interface RegrasMedalhas {
@@ -73,10 +77,12 @@ export interface RegrasMedalhas {
     fugaNoLimiteVidaAbaixoDe: number;
     /** Distância máxima do Caçador (sem ser visto) ao coletar item para ganhar Coletor Ousado. */
     coletorOusadoDistMaxMetros: number;
-    /** Capturas necessárias para a medalha Rastreador (Caçador). */
-    cacadorRastreadorCapturas: number;
-    /** Capturas necessárias para a medalha Predador Alfa (Caçador). */
-    cacadorPredadorAlfaCapturas: number;
+    /** Distância mínima (m) para o Caçador ganhar Visão de Águia ao avistar um fugitivo de longe. */
+    visaoAguiaDistMinMetros: number;
+    /** Cooldown (s) por alvo para evitar repetir Visão de Águia na mesma perseguição. */
+    visaoAguiaCooldownPorAlvoSeg: number;
+    /** Janela (s) após sair do Portal Vermelho para validar Emboscada Dimensional ao capturar. */
+    emboscadaDimensionalJanelaSeg: number;
     /** Pesos de mérito por medalha para desempate. */
     pesos: PesosMedalhas;
 }
@@ -149,15 +155,18 @@ export const REGRAS_JUIZ_PADRAO: RegrasJuizOnisciente = {
         fugaRestauracaoVidaAbaixoDe: 75,
         fugaNoLimiteVidaAbaixoDe: 30,
         coletorOusadoDistMaxMetros: 18,
-        cacadorRastreadorCapturas: 3,
-        cacadorPredadorAlfaCapturas: 6,
+        visaoAguiaDistMinMetros: 22,
+        visaoAguiaCooldownPorAlvoSeg: 20,
+        emboscadaDimensionalJanelaSeg: 15,
         pesos: {
             furtividade_ativa: 2,
             fuga_restauracao: 1,
             fuga_no_limite: 2,
             coletor_ousado: 3,
-            rastreador: 2,
-            predador_alfa: 4,
+            visao_de_aguia: 1,
+            golpe_de_poder: 1,
+            emboscada_dimensional: 2,
+            sexto_sentido: 4,
         },
     },
     energiaEChuva: {

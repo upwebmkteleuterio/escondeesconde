@@ -561,7 +561,7 @@ export const GAME_RULES = {
                     { nome: 'server_id', tipo: 'uuid (FK)', descricao: 'Servidor / sessão' },
                     { nome: 'match_id', tipo: 'uuid (FK)', descricao: 'Rodada em que as medalhas foram conquistadas' },
                     { nome: 'user_id', tipo: 'uuid (FK)', descricao: 'Jogador dono das medalhas' },
-                    { nome: 'medal_id', tipo: "text ('furtividade_ativa'|'fuga_restauracao'|'fuga_no_limite'|'coletor_ousado'|'rastreador'|'predador_alfa')", descricao: 'Tipo de medalha de mérito conquistada' },
+                    { nome: 'medal_id', tipo: "text ('furtividade_ativa'|'fuga_restauracao'|'fuga_no_limite'|'coletor_ousado'|'visao_de_aguia'|'golpe_de_poder'|'emboscada_dimensional'|'sexto_sentido')", descricao: 'Tipo de medalha de mérito conquistada (4 de Fugitivo + 4 táticas de Caçador)' },
                     { nome: 'count', tipo: 'int', descricao: 'Quantidade conquistada na rodada' },
                     { nome: 'recorded_at', tipo: 'timestamptz', descricao: 'Timestamp de gravação' },
                 ],

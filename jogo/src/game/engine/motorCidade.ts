@@ -675,6 +675,35 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   servidorId: servidorParam,
                   obstaculos: buildingData,
                   onJogadorCapturado: (fug: any) => {
+                      const cacadorComPoderAtivo =
+                          papelParam === 'cacador'
+                              ? Boolean(sistemaPoderes?.estado?.slots?.some((s: any) => s.ativo))
+                              : Boolean(
+                                    multiplayerTeste?.bots?.some(
+                                        (b: any) => b.papel === 'cacador' && Boolean(b.poderAtivo)
+                                    )
+                                );
+                      const vitimaInvisivel = Boolean(
+                          fug.ehLocal
+                              ? sistemaPoderes?.estado?.invisibilidadeAtiva
+                              : fug.invisivel ||
+                                    multiplayerTeste?.bots?.some(
+                                        (b: any) => b.id === fug.id && b.poderAtivo === 'invisibilidade'
+                                    )
+                      );
+                      const vitimaComClonesAtivos = Boolean(
+                          sistemaClones?.ativo &&
+                              ((fug.ehLocal && sistemaClones?.ehDoJogadorLocal) ||
+                                  (!fug.ehLocal &&
+                                      !sistemaClones?.ehDoJogadorLocal &&
+                                      sistemaClones?.papelAtual === 'fugitivo'))
+                      );
+                      juizOnisciente?.registrarCapturaCacador(motorPartida?.obterTodos?.() || [], {
+                          cacadorComPoderAtivo,
+                          vitimaInvisivel,
+                          vitimaComClonesAtivos,
+                      });
+
                       fumacaCaptura.estourar({
                           x: fug.x,
                           y: floorHeight(fug.x, fug.z),

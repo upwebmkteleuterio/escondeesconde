@@ -64,6 +64,30 @@ const MEDALHAS_QA: Array<{
         descricao: 'Coletou item perto do Caçador sem ser visto',
         pontos: 3,
     },
+    {
+        id: 'visao_de_aguia',
+        titulo: 'Visão de Águia',
+        descricao: 'Avistou um fugitivo a longa distância (≥22m)',
+        pontos: 1,
+    },
+    {
+        id: 'golpe_de_poder',
+        titulo: 'Golpe de Poder',
+        descricao: 'Capturou um fugitivo com poder ativo',
+        pontos: 1,
+    },
+    {
+        id: 'emboscada_dimensional',
+        titulo: 'Emboscada Dimensional',
+        descricao: 'Capturou logo após sair do Portal Vermelho',
+        pontos: 2,
+    },
+    {
+        id: 'sexto_sentido',
+        titulo: 'Sexto Sentido',
+        descricao: 'Capturou alvo invisível ou entre clones',
+        pontos: 4,
+    },
 ];
 
 export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstancia {
@@ -237,12 +261,16 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
             </div>
 
             <div class="hf-qa-sec">
-                <div class="hf-qa-title">Medalhas & Ranking Vivo</div>
+                <div class="hf-qa-title">Medalhas (Fugitivo &amp; Caçador) &amp; Ranking</div>
                 <div class="hf-qa-grid">
                     <button class="hf-qa-btn gold" data-qa="med-furtividade_ativa">Furtividade (+2)</button>
                     <button class="hf-qa-btn gold" data-qa="med-fuga_restauracao">Fuga Limpa (+1)</button>
                     <button class="hf-qa-btn gold" data-qa="med-fuga_no_limite">Fuga Limite (+2)</button>
                     <button class="hf-qa-btn gold" data-qa="med-coletor_ousado">Coletor Ousado (+3)</button>
+                    <button class="hf-qa-btn red" data-qa="med-visao_de_aguia">Visão Águia (+1)</button>
+                    <button class="hf-qa-btn red" data-qa="med-golpe_de_poder">Golpe Poder (+1)</button>
+                    <button class="hf-qa-btn red" data-qa="med-emboscada_dimensional">Emboscada (+2)</button>
+                    <button class="hf-qa-btn red" data-qa="med-sexto_sentido">Sexto Sentido (+4)</button>
                     <button class="hf-qa-btn full" data-qa="med-fila">Testar Fila (2 Seguidas)</button>
                     <button class="hf-qa-btn full cyan" data-qa="ranking-vivo">Mostrar Ranking Vivo (Lateral)</button>
                 </div>
