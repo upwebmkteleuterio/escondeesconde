@@ -66,6 +66,7 @@ export interface EstadoJuizParticipante {
     // Rastreio de Fuga com Restauração (só valida se regenerou SEM morrer!)
     emPerseguicaoAtiva: boolean;
     menorVidaNaPerseguicao: number;
+    aguardandoFimRegeneracao: boolean;
     // Medalhas conquistadas na rodada
     medalhas: Record<MedalhaId, number>;
     totalMedalhasMerito: number;
@@ -146,6 +147,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 imunidadePortalRestanteSeg: 0,
                 emPerseguicaoAtiva: false,
                 menorVidaNaPerseguicao: 100,
+                aguardandoFimRegeneracao: false,
                 medalhas: {
                     furtividade_ativa: 0,
                     fuga_restauracao: 0,
@@ -255,6 +257,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 // Morreu durante perseguição -> zera estado de fuga (tempo visto conta negativamente, zero medalha!)
                 st.emPerseguicaoAtiva = false;
                 st.menorVidaNaPerseguicao = 100;
+                st.aguardandoFimRegeneracao = false;
                 st.tempoEstagnadoSeg = 0;
                 st.tempoMovendoSemSerVistoSeg = 0;
                 st.ancoraX = p.x;
@@ -270,6 +273,7 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
 
             if (p.sendoVisto) {
                 algumVisto = true;
+                st.aguardandoFimRegeneracao = false;
                 st.emPerseguicaoAtiva = true;
                 st.menorVidaNaPerseguicao = Math.min(st.menorVidaNaPerseguicao, p.vida);
                 st.tempoMovendoSemSerVistoSeg = 0;
@@ -279,22 +283,25 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 continue;
             }
 
-            // Captura dano de perseguição mesmo se o olhar do Caçador aconteceu entre dois ticks de 1s
-            if (p.vida < 99) {
+            // Captura dano de perseguição entre ticks SOMENTE se não estiver em regeneração já premiada!
+            if (p.vida < 99 && !p.regenerando && !st.aguardandoFimRegeneracao) {
                 st.emPerseguicaoAtiva = true;
                 st.menorVidaNaPerseguicao = Math.min(st.menorVidaNaPerseguicao, p.vida);
             }
 
-            // Validou FUGA LIMPA / FUGA NO LIMITE: foi visto, perdeu vida e entrou em regeneração verde (ou já regenerou) sem morrer!
+            // Validou FUGA LIMPA ou FUGA NO LIMITE: estritamente 1 única medalha por perseguição!
             if (st.emPerseguicaoAtiva && (p.regenerando || p.vida >= 99.5)) {
                 const menorVida = st.menorVidaNaPerseguicao;
                 st.emPerseguicaoAtiva = false;
                 st.menorVidaNaPerseguicao = 100;
+                st.aguardandoFimRegeneracao = p.vida < 99.5;
                 if (menorVida <= regras.medalhas.fugaNoLimiteVidaAbaixoDe) {
                     concederMedalha(p, st, 'fuga_no_limite');
                 } else if (menorVida <= regras.medalhas.fugaRestauracaoVidaAbaixoDe) {
                     concederMedalha(p, st, 'fuga_restauracao');
                 }
+            } else if (st.aguardandoFimRegeneracao && p.vida >= 99.5) {
+                st.aguardandoFimRegeneracao = false;
             }
 
             // 1) Estagnação por raio (6.5m) para o Portal Vermelho do Caçador
