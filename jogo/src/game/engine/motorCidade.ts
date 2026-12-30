@@ -22,6 +22,7 @@ import { audioEngine } from '@/game/audio/audioEngine';
 import { criarJuizOnisciente } from '@/game/engine/juizOnisciente';
 import { criarHudJuiz } from '@/game/engine/hudJuiz';
 import { criarEfeitosJuiz3D } from '@/game/engine/efeitosJuiz3D';
+import { criarPlaygroundGym } from '@/game/engine/playgroundGym';
 import { sessionLeaderService } from '@/services/sessionLeaderService';
 
 function shortestAngleDiff(fromAngle: number, toAngle: number): number {
@@ -41,6 +42,7 @@ const IDS_DOM_DINAMICOS_JOGO = [
     'hfPartidaOverlay',
     'hfRoleEntryBanner',
     'hfJuizHudRoot',
+    'hfPlaygroundGym',
 ];
 
 function limparDomDinamicoJogo(): void {
@@ -540,8 +542,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         sistemaEstamina.adicionarAgua?.(3);
     }
 
+    const suportaSistemasJogo = modoCena === 'cidade' || modoCena === 'playground';
+
     sistemaPoderes =
-        modoCena === 'cidade'
+        suportaSistemasJogo
             ? criarSistemaPoderes(scene, {
                   encontrarPontoNaRua,
                   spawnPos: { x: spawnX, y: floorHeight(spawnX, spawnZ), z: spawnZ },
@@ -591,9 +595,11 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             : null;
     if (sistemaPoderes) (window as any).__hidefallPoderes = sistemaPoderes;
 
-    const hudJuiz = modoCena === 'cidade' ? criarHudJuiz(papelParam, emPartida) : null;
-    const efeitosJuiz3D = modoCena === 'cidade' ? criarEfeitosJuiz3D(BABYLON, scene) : null;
-    if (nivelLiderLocal >= 1 && efeitosJuiz3D) {
+    const hudJuiz = suportaSistemasJogo
+        ? criarHudJuiz(papelParam, modoCena === 'cidade' ? emPartida : false)
+        : null;
+    const efeitosJuiz3D = suportaSistemasJogo ? criarEfeitosJuiz3D(BABYLON, scene) : null;
+    if (modoCena === 'cidade' && nivelLiderLocal >= 1 && efeitosJuiz3D) {
         efeitosJuiz3D.ativarCoroaLider(playerRoot);
     }
 
@@ -722,7 +728,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     if (motorPartida) (window as any).__hidefallPartida = motorPartida;
 
     sistemaClones =
-        modoCena === 'cidade'
+        suportaSistemasJogo
             ? criarSistemaClones(scene, {
                   personagemAtual,
                   coresJogador,
@@ -741,6 +747,27 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         (window as any).__hidefallClones = sistemaClones;
         sistemaClones.preparar?.();
     }
+
+    const playgroundGym =
+        modoCena === 'playground'
+            ? criarPlaygroundGym({
+                  obterPosFrente: (distMetros = 4) => {
+                      const fx = playerRoot.position.x + Math.sin(playerState.heading) * distMetros;
+                      const fz = playerRoot.position.z + Math.cos(playerState.heading) * distMetros;
+                      return { x: fx, y: floorHeight(fx, fz), z: fz };
+                  },
+                  obterPlayerNode: () => playerRoot,
+                  efeitosJuiz3D,
+                  hudJuiz,
+                  sistemaPoderes,
+                  sistemaEstamina,
+                  audioEngine,
+                  definirClima: (modo) => {
+                      clima.setModo(modo);
+                      painelCtrlRef?.atualizarUIClima();
+                  },
+              })
+            : null;
 
     // Ponte direta dos eventos do motorPartida (postMessage no mesmo window) para callbacks tipados do React
     on(window, 'message', (ev: Event) => {
@@ -1494,6 +1521,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             camera.fov = BABYLON.Scalar.Lerp(camera.fov, fovAlvoFlash, Math.min(1, dt * 8));
         }
 
+        if (efeitosJuiz3D) {
+            efeitosJuiz3D.atualizar(dt);
+        }
+
         if (motorPartida && !motorPartida.encerrada) {
             motorPartida.atualizar(dt);
             if (juizOnisciente) {
@@ -1505,7 +1536,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 }
             }
             if (efeitosJuiz3D) {
-                efeitosJuiz3D.atualizar(dt);
                 const posPortal = efeitosJuiz3D.obterPosicaoPortalVermelho();
                 if (posPortal && papelParam === 'cacador') {
                     const dxP = playerRoot.position.x - posPortal.x;
@@ -1886,6 +1916,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             posProcesso.dispose();
             try {
                 motorPartida?.destruir?.();
+                playgroundGym?.destruir();
                 hudJuiz?.destruir();
                 efeitosJuiz3D?.destruir();
                 sistemaClones?.dispose?.();

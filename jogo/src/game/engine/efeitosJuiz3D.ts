@@ -12,7 +12,8 @@ export interface EfeitosJuiz3D {
     abrirPortalVermelho: (x: number, y: number, z: number) => void;
     fecharPortalVermelho: () => void;
     obterPosicaoPortalVermelho: () => { x: number; y: number; z: number } | null;
-    ativarCoroaLider: (alvoNode: any) => void;
+    ativarCoroaLider: (alvoNode: any, manterAcesa?: boolean) => void;
+    desativarCoroaLider: () => void;
     atualizar: (dt: number) => void;
     destruir: () => void;
 }
@@ -67,6 +68,7 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
     let coroaMesh: any = null;
     let coroaMat: any = null;
     let coroaTempoRestante = 0;
+    let coroaManterAcesa = false;
     let coroaTempoTotal = REGRAS_JUIZ_PADRAO.lider.duracaoCoroaInicioSeg;
 
     function abrirPortalVermelho(x: number, y: number, z: number): void {
@@ -86,15 +88,16 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
         return portalAtivo ? portalPos : null;
     }
 
-    function ativarCoroaLider(alvoNode: any): void {
+    function ativarCoroaLider(alvoNode: any, manterAcesa = false): void {
         if (!alvoNode) return;
         if (!coroaMesh) {
-            const tex = new BABYLON.Texture('/app/img/ui/coroa-lider.webp', scene, true, false);
+            // invertY = true (padrão Babylon.js) para a coroa ficar na orientação correta (nunca de cabeça para baixo!)
+            const tex = new BABYLON.Texture('/app/img/ui/coroa-lider.webp', scene, true, true);
             tex.hasAlpha = true;
             coroaMat = new BABYLON.StandardMaterial('hfCoroaLiderMat', scene);
             coroaMat.diffuseTexture = tex;
             coroaMat.emissiveTexture = tex;
-            coroaMat.emissiveColor = new BABYLON.Color3(1, 0.94, 0.72);
+            coroaMat.emissiveColor = new BABYLON.Color3(1, 0.96, 0.78);
             coroaMat.useAlphaFromDiffuseTexture = true;
             coroaMat.disableLighting = true;
             coroaMat.backFaceCulling = false;
@@ -108,8 +111,15 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
         coroaMesh.position.set(0, 2.24, 0);
         coroaMesh.setEnabled(true);
         coroaMat.alpha = 1;
+        coroaManterAcesa = manterAcesa;
         coroaTempoTotal = REGRAS_JUIZ_PADRAO.lider.duracaoCoroaInicioSeg;
-        coroaTempoRestante = coroaTempoTotal;
+        coroaTempoRestante = manterAcesa ? 9999 : coroaTempoTotal;
+    }
+
+    function desativarCoroaLider(): void {
+        coroaManterAcesa = false;
+        coroaTempoRestante = 0;
+        if (coroaMesh) coroaMesh.setEnabled(false);
     }
 
     function atualizar(dt: number): void {
@@ -122,14 +132,18 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
             anelMesh.rotation.y += dt * 1.9;
         }
 
-        if (coroaMesh && coroaTempoRestante > 0) {
-            coroaTempoRestante = Math.max(0, coroaTempoRestante - dt);
-            const decorrido = coroaTempoTotal - coroaTempoRestante;
-            coroaMesh.position.y = 2.24 + Math.sin(decorrido * 3.4) * 0.055;
-            if (coroaTempoRestante <= 1.4) {
-                coroaMat.alpha = Math.max(0, coroaTempoRestante / 1.4);
+        if (coroaMesh && (coroaManterAcesa || coroaTempoRestante > 0)) {
+            if (!coroaManterAcesa) {
+                coroaTempoRestante = Math.max(0, coroaTempoRestante - dt);
             }
-            if (coroaTempoRestante <= 0) {
+            const decorrido = coroaManterAcesa ? performance.now() * 0.001 : coroaTempoTotal - coroaTempoRestante;
+            coroaMesh.position.y = 2.24 + Math.sin(decorrido * 3.4) * 0.055;
+            if (!coroaManterAcesa && coroaTempoRestante <= 1.4) {
+                coroaMat.alpha = Math.max(0, coroaTempoRestante / 1.4);
+            } else {
+                coroaMat.alpha = 1;
+            }
+            if (!coroaManterAcesa && coroaTempoRestante <= 0) {
                 coroaMesh.setEnabled(false);
             }
         }
@@ -148,6 +162,7 @@ export function criarEfeitosJuiz3D(BABYLON: any, scene: any): EfeitosJuiz3D {
         fecharPortalVermelho,
         obterPosicaoPortalVermelho,
         ativarCoroaLider,
+        desativarCoroaLider,
         atualizar,
         destruir,
     };

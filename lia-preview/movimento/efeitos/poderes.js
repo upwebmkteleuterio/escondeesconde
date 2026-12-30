@@ -1174,11 +1174,17 @@ export function criarSistemaPoderes(scene, {
         return estado.slots.findIndex(s => !s.poderId || s.cargasRestantes <= 0);
     }
 
-    function coletarPoderMisterioso(posicaoVfx) {
-        const slotIdx = encontrarPrimeiroSlotVazio();
-        if (slotIdx === -1) return false; // 3 slots cheios -> nunca sobrescreve!
+    function coletarPoderMisterioso(posicaoVfx, poderIdForcado = null) {
+        let slotIdx = encontrarPrimeiroSlotVazio();
+        if (slotIdx === -1) {
+            if (!poderIdForcado) return false; // 3 slots cheios em partida -> nunca sobrescreve!
+            slotIdx = 0; // No QA Gym do Playground, substitui o slot 1 para testar todos os poderes livremente
+        }
 
-        const sorteado = roletarPoder();
+        const sorteado =
+            poderIdForcado && CATALOGO_PODERES[poderIdForcado]
+                ? CATALOGO_PODERES[poderIdForcado]
+                : roletarPoder();
         const slot = estado.slots[slotIdx];
         slot.poderId = sorteado.id;
         const cargasSlot = obterCargasMaximas(sorteado);
@@ -1193,6 +1199,18 @@ export function criarSistemaPoderes(scene, {
         window.setTimeout(() => onSomAbsorverPoder?.(), 260);
         animarColetaPoder3Etapas(slotIdx, sorteado);
         return true;
+    }
+
+    function limparSlots() {
+        for (let i = 0; i < estado.slots.length; i++) {
+            const slot = estado.slots[i];
+            slot.poderId = null;
+            slot.cargasMaximas = 0;
+            slot.cargasRestantes = 0;
+            slot.ativo = false;
+            slot.tempoRestante = 0;
+            slot.duracaoAtual = 0;
+        }
     }
 
     // --- 5. ITENS COLETÁVEIS 3D NO MAPA (CARDS ? + GARRAFINHAS DE ÁGUA + HALOS NO CHÃO) ---
@@ -1863,11 +1881,30 @@ export function criarSistemaPoderes(scene, {
         });
     }
 
+    function trazerColetavelParaFrente(tipo, pos) {
+        const lista = tipo === 'agua' ? aguasMapa : cardsMapa;
+        const item = lista[0];
+        if (!item || !pos) return;
+        const groundY = pos.y ?? item.groundY ?? 0;
+        item.groundY = groundY;
+        item.baseY = groundY + (tipo === 'agua' ? 0.88 : 1.08);
+        item.root.position.set(pos.x, item.baseY, pos.z);
+        item.halo.position.set(pos.x, groundY + 0.04, pos.z);
+        item.feixe.position.set(pos.x, groundY + (tipo === 'agua' ? 0.62 : 0.65), pos.z);
+        item.cooldown = 0;
+        item.respawnEmMs = 0;
+        item.root.setEnabled(true);
+        item.halo.setEnabled(true);
+        item.feixe.setEnabled(true);
+    }
+
     return {
         estado,
         atualizar,
         ativarPoder,
         coletarPoderMisterioso,
+        limparSlots,
+        trazerColetavelParaFrente,
         definirAguaGotas,
         resetarParaRespawn,
         listarColetaveisAtivos,
