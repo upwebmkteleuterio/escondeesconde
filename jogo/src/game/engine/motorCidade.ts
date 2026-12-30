@@ -38,6 +38,7 @@ const IDS_DOM_DINAMICOS_JOGO = [
     'hidefallCycleClock',
     'hfClockPill',
     'hfMatchHudRoot',
+    'hfPartidaOverlay',
     'hfRoleEntryBanner',
     'hfJuizHudRoot',
 ];
@@ -455,54 +456,30 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             });
         });
 
-        // 3. Após 0.7s vendo o feixe de energia em cena, exibe a faixa minimalista aprovada no topo-centro
+        // 3. Após 0.7s vendo o feixe de energia em cena, exibe o aviso unificado de papel (e o aviso dourado de LÍDER se aplicável!)
         agendarTimeout(() => {
-            document.getElementById('hfRoleEntryBanner')?.remove();
-            const banner = document.createElement('div');
-            banner.id = 'hfRoleEntryBanner';
             const ehCacador = papelParam === 'cacador';
-            const corDestaque = ehCacador ? '#f59e0b' : '#38bdf8';
-            const linhaCor = ehCacador ? 'rgba(245,158,11,0.75)' : 'rgba(56,189,248,0.8)';
-            banner.setAttribute('role', 'status');
-            banner.style.cssText = [
-                'position:fixed',
-                'top:max(24dvh, calc(env(safe-area-inset-top) + 92px))',
-                'left:50%',
-                'transform:translateX(-50%) translateY(-6px)',
-                'pointer-events:none',
-                'z-index:50',
-                'opacity:0',
-                'transition:opacity 0.35s ease, transform 0.35s ease',
-                'max-width:92vw',
-                'padding:7px 22px',
-                'background:linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.88) 18%, rgba(10,16,32,0.88) 82%, rgba(10,16,32,0) 100%)',
-                'font-family:Inter,system-ui,sans-serif',
-                'text-align:center',
-                'white-space:nowrap',
-            ].join(';');
-            const gradLinha = `linear-gradient(90deg, rgba(0,0,0,0) 0%, ${linhaCor} 20%, ${linhaCor} 80%, rgba(0,0,0,0) 100%)`;
-            banner.innerHTML = `
-                <div style="position:absolute;top:0;left:0;right:0;height:1px;background:${gradLinha};"></div>
-                <span style="font-size:clamp(11px,2.2vw,15px);font-weight:900;letter-spacing:0.12em;text-transform:uppercase;color:${corDestaque};">
-                    ${ehCacador ? 'CAÇADOR' : 'FUGITIVO'}
-                </span>
-                <span style="font-size:clamp(10px,1.9vw,13px);font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#f8fafc;">
-                    &nbsp;—&nbsp;${ehCacador ? 'ENCONTRE OS FUGITIVOS' : 'ESCONDA-SE DO CAÇADOR'}
-                </span>
-                <div style="position:absolute;bottom:0;left:0;right:0;height:1px;background:${gradLinha};"></div>
-            `;
-            document.body.appendChild(banner);
-            requestAnimationFrame(() => {
-                banner.style.opacity = '1';
-                banner.style.transform = 'translateX(-50%) translateY(0)';
-            });
-            agendarTimeout(() => {
-                banner.style.opacity = '0';
-                banner.style.transform = 'translateX(-50%) translateY(-6px)';
-            }, 3400);
-            agendarTimeout(() => {
-                banner.remove();
-            }, 3900);
+            const exibirCentral = (window as any).__hidefallBannerCentral;
+            if (typeof exibirCentral === 'function') {
+                exibirCentral({
+                    titulo: ehCacador ? 'CAÇADOR' : 'FUGITIVO',
+                    subtitulo: ehCacador ? 'ENCONTRE OS FUGITIVOS' : 'ESCONDA-SE DO CAÇADOR',
+                    corTexto: ehCacador ? '#f59e0b' : '#38bdf8',
+                    corLinha: ehCacador ? 'rgba(245,158,11,0.78)' : 'rgba(56,189,248,0.82)',
+                    duracaoMs: 3200,
+                });
+                if (nivelLiderLocal >= 1) {
+                    agendarTimeout(() => {
+                        (window as any).__hidefallBannerCentral?.({
+                            titulo: nivelLiderLocal >= 2 ? 'LÍDER 2X+' : 'LÍDER DA RODADA',
+                            subtitulo: 'COROA E REGALIAS ATIVAS',
+                            corTexto: '#fde68a',
+                            corLinha: 'rgba(251,191,36,0.9)',
+                            duracaoMs: 2800,
+                        });
+                    }, 3600);
+                }
+            }
         }, 700);
     }
 
@@ -1908,6 +1885,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             npcCtrl.dispose();
             posProcesso.dispose();
             try {
+                motorPartida?.destruir?.();
                 hudJuiz?.destruir();
                 efeitosJuiz3D?.destruir();
                 sistemaClones?.dispose?.();

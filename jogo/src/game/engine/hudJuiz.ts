@@ -21,8 +21,17 @@ export const ICONES_MEDALHA: Record<MedalhaId, string> = {
     predador_alfa: '/app/img/medalhas/predador-alfa.webp',
 };
 
+export interface OpcoesBannerCentral {
+    titulo: string;
+    subtitulo?: string;
+    corTexto?: string;
+    corLinha?: string;
+    duracaoMs?: number;
+}
+
 export interface HudJuizInstancia {
     mostrarBandeja: () => void;
+    mostrarBannerCentral: (opcoes: OpcoesBannerCentral) => void;
     mostrarRankingVivo: (ordenados: ParticipanteSnapshotJuiz[]) => void;
     mostrarMedalha: (ev: EventoMedalhaJuiz) => void;
     mostrarAvisoPortalVermelho: (texto: string) => void;
@@ -257,15 +266,63 @@ export function criarHudJuiz(
                 letter-spacing: 0.06em;
                 color: #cbd5e1;
             }
+            /* Motor Único de Avisos Centrais (mesma altura, fonte e bordas em gradiente transparente para TODOS os avisos!) */
+            #hfCentralBanner {
+                position: fixed;
+                top: max(24dvh, calc(env(safe-area-inset-top) + 92px));
+                left: 50%;
+                transform: translateX(-50%) translateY(-6px);
+                z-index: 50;
+                pointer-events: none;
+                opacity: 0;
+                max-width: 92vw;
+                padding: 7px 22px;
+                background: linear-gradient(90deg, rgba(10,16,32,0) 0%, rgba(10,16,32,0.88) 18%, rgba(10,16,32,0.88) 82%, rgba(10,16,32,0) 100%);
+                font-family: 'Inter', system-ui, sans-serif;
+                text-align: center;
+                white-space: nowrap;
+                transition: opacity 280ms ease, transform 280ms ease;
+                --hf-central-line: rgba(251, 191, 36, 0.8);
+            }
+            #hfCentralBanner::before,
+            #hfCentralBanner::after {
+                content: '';
+                position: absolute;
+                left: 0;
+                right: 0;
+                height: 1px;
+                background: linear-gradient(90deg, rgba(0,0,0,0) 0%, var(--hf-central-line) 20%, var(--hf-central-line) 80%, rgba(0,0,0,0) 100%);
+            }
+            #hfCentralBanner::before { top: 0; }
+            #hfCentralBanner::after { bottom: 0; }
+            #hfCentralBanner.visivel {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+            .hf-central-title {
+                font-size: clamp(11px, 2.2vw, 15px);
+                font-weight: 900;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+            }
+            .hf-central-sub {
+                font-size: clamp(10px, 1.9vw, 13px);
+                font-weight: 800;
+                letter-spacing: 0.1em;
+                text-transform: uppercase;
+                color: #f8fafc;
+            }
         </style>
         <div id="hfMedalTray" aria-label="Medalhas conquistadas na rodada"></div>
         <div id="hfLiveRanking" aria-live="polite" aria-label="Ranking ao vivo da rodada"></div>
+        <div id="hfCentralBanner" role="status" aria-live="polite"></div>
         <div id="hfMedalPopup" aria-live="polite"></div>
     `;
     document.body.appendChild(root);
 
     const trayEl = root.querySelector('#hfMedalTray') as HTMLElement;
     const rankEl = root.querySelector('#hfLiveRanking') as HTMLElement;
+    const centralEl = root.querySelector('#hfCentralBanner') as HTMLElement;
     const medalEl = root.querySelector('#hfMedalPopup') as HTMLElement;
 
     const medalhasNaBandeja = new Map<MedalhaId, number>();
@@ -442,36 +499,46 @@ export function criarHudJuiz(
         processarFilaMedalhas();
     }
 
+    let timerCentralHide = 0;
+
+    function mostrarBannerCentral({
+        titulo,
+        subtitulo,
+        corTexto = '#f8fafc',
+        corLinha = 'rgba(251, 191, 36, 0.8)',
+        duracaoMs = 3200,
+    }: OpcoesBannerCentral): void {
+        if (timerCentralHide) window.clearTimeout(timerCentralHide);
+        centralEl.style.setProperty('--hf-central-line', corLinha);
+        centralEl.innerHTML = subtitulo
+            ? `<span class="hf-central-title" style="color:${corTexto};">${titulo}</span><span class="hf-central-sub">&nbsp;—&nbsp;${subtitulo}</span>`
+            : `<span class="hf-central-title" style="color:${corTexto};">${titulo}</span>`;
+        centralEl.classList.add('visivel');
+        timerCentralHide = window.setTimeout(() => {
+            centralEl.classList.remove('visivel');
+        }, duracaoMs);
+    }
+
+    (window as any).__hidefallBannerCentral = mostrarBannerCentral;
+
     function mostrarAvisoPortalVermelho(texto: string): void {
-        if (exibindoMedalha) return;
-        if (timerMedalHide) window.clearTimeout(timerMedalHide);
-        medalEl.style.setProperty('--hf-medal-line', 'rgba(244, 63, 94, 0.88)');
-        medalEl.innerHTML = `
-            <div class="hf-medal-text" style="align-items:center;">
-                <span class="hf-medal-title" style="color:#fda4af;">${texto}</span>
-                <span class="hf-medal-sub">PERIGO NAS PROXIMIDADES — MOVA-SE</span>
-            </div>
-        `;
-        medalEl.classList.add('visivel');
-        timerMedalHide = window.setTimeout(() => {
-            medalEl.classList.remove('visivel');
-        }, 3200);
+        mostrarBannerCentral({
+            titulo: texto,
+            subtitulo: 'PERIGO NAS PROXIMIDADES — MOVA-SE',
+            corTexto: '#fda4af',
+            corLinha: 'rgba(244, 63, 94, 0.88)',
+            duracaoMs: 3200,
+        });
     }
 
     function mostrarAvisoChuvaPoderes(duracaoSeg: number): void {
-        if (exibindoMedalha) return;
-        if (timerMedalHide) window.clearTimeout(timerMedalHide);
-        medalEl.style.setProperty('--hf-medal-line', 'rgba(250, 204, 21, 0.92)');
-        medalEl.innerHTML = `
-            <div class="hf-medal-text" style="align-items:center;">
-                <span class="hf-medal-title" style="color:#fef08a;">CHUVA DE PODERES</span>
-                <span class="hf-medal-sub">AVENIDA CENTRAL LIBERADA POR ${Math.round(duracaoSeg)}S</span>
-            </div>
-        `;
-        medalEl.classList.add('visivel');
-        timerMedalHide = window.setTimeout(() => {
-            medalEl.classList.remove('visivel');
-        }, 3600);
+        mostrarBannerCentral({
+            titulo: 'CHUVA DE PODERES',
+            subtitulo: `AVENIDA CENTRAL LIBERADA POR ${Math.round(duracaoSeg)}S`,
+            corTexto: '#fef08a',
+            corLinha: 'rgba(250, 204, 21, 0.92)',
+            duracaoMs: 3600,
+        });
     }
 
     function destruir(): void {
@@ -479,6 +546,10 @@ export function criarHudJuiz(
         if (timerRankHide) window.clearTimeout(timerRankHide);
         if (timerMedalHide) window.clearTimeout(timerMedalHide);
         if (timerFly) window.clearTimeout(timerFly);
+        if (timerCentralHide) window.clearTimeout(timerCentralHide);
+        if ((window as any).__hidefallBannerCentral === mostrarBannerCentral) {
+            delete (window as any).__hidefallBannerCentral;
+        }
         filaMedalhas.length = 0;
         root.remove();
     }
@@ -490,6 +561,7 @@ export function criarHudJuiz(
 
     return {
         mostrarBandeja,
+        mostrarBannerCentral,
         mostrarRankingVivo,
         mostrarMedalha,
         mostrarAvisoPortalVermelho,

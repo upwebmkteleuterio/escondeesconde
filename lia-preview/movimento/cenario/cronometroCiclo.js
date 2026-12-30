@@ -165,8 +165,19 @@ export function criarCronometroCiclo({
     }
 
     function mostrarAvisoPeriodo(periodo) {
+        const ehNoite = periodo === 'noite';
+        if (typeof window.__hidefallBannerCentral === 'function') {
+            window.__hidefallBannerCentral({
+                titulo: ehNoite ? 'A NOITE CHEGOU' : 'O DIA AMANHECEU',
+                subtitulo: '07:00',
+                corTexto: ehNoite ? '#c4b5fd' : '#fde047',
+                corLinha: ehNoite ? 'rgba(167, 139, 250, 0.85)' : 'rgba(253, 224, 71, 0.85)',
+                duracaoMs: 3200,
+            });
+            return;
+        }
         if (timerBanner) clearTimeout(timerBanner);
-        if (periodo === 'noite') {
+        if (ehNoite) {
             bannerEl.textContent = 'A NOITE CHEGOU · 07:00';
             bannerEl.style.setProperty('--hf-clock-line', 'rgba(167, 139, 250, 0.8)');
         } else {

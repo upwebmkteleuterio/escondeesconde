@@ -121,6 +121,9 @@ export function criarMotorPartida({
     let iniciadaEmMs = Date.now();
     let tempoDecorrido = 0;
 
+    // Garante que nunca exista um overlay órfão de partida anterior preso na tela (corrige contador travado!)
+    document.getElementById('hfPartidaOverlay')?.remove();
+
     // Overlay minimalista aprovado (vinheta + pílula compacta de Limbo com barra de progresso + crachá de papel)
     const ehCacadorLocal = papelJogador === 'cacador';
     const hudRoot = document.createElement('div');
@@ -319,6 +322,15 @@ export function criarMotorPartida({
     let ultimoSegLimbo = -1;
 
     function mostrarToast(texto, corBorda = 'rgba(251, 191, 36, 0.72)') {
+        if (typeof window.__hidefallBannerCentral === 'function') {
+            window.__hidefallBannerCentral({
+                titulo: texto,
+                corTexto: '#f8fafc',
+                corLinha: corBorda,
+                duracaoMs: 2800,
+            });
+            return;
+        }
         if (timerToast) clearTimeout(timerToast);
         toastEl.textContent = texto;
         toastEl.style.setProperty('--hf-toast-line', corBorda);
@@ -610,6 +622,7 @@ export function criarMotorPartida({
                 vignetteEl.classList.toggle('visto', !noLimbo && local.sendoVisto);
                 vignetteEl.classList.toggle('regen', !noLimbo && !local.sendoVisto && local.regenerando);
                 limboBannerEl.classList.toggle('visivel', noLimbo);
+                limboBannerEl.style.display = noLimbo ? 'flex' : 'none';
                 if (noLimbo) {
                     const seg = Math.max(1, Math.ceil(local.tempoLimbo));
                     if (seg !== ultimoSegLimbo) {
@@ -625,6 +638,7 @@ export function criarMotorPartida({
                 sincronizarBarraVidaLocal(100);
                 vignetteEl.classList.remove('visto', 'regen', 'limbo');
                 limboBannerEl.classList.remove('visivel');
+                limboBannerEl.style.display = 'none';
             }
         }
 
