@@ -80,7 +80,6 @@ export interface RegrasMedalhas {
     /** Distância mínima (m) para o Caçador ganhar Visão de Águia ao avistar um fugitivo de longe. */
     visaoAguiaDistMinMetros: number;
     /** Cooldown (s) por alvo para evitar repetir Visão de Águia na mesma perseguição. */
-    visaoAguiaCooldownPorAlvoSeg: number;
     /** Janela (s) após sair do Portal Vermelho para validar Emboscada Dimensional ao capturar. */
     emboscadaDimensionalJanelaSeg: number;
     /** Pesos de mérito por medalha para desempate. */
@@ -156,7 +155,6 @@ export const REGRAS_JUIZ_PADRAO: RegrasJuizOnisciente = {
         fugaNoLimiteVidaAbaixoDe: 30,
         coletorOusadoDistMaxMetros: 18,
         visaoAguiaDistMinMetros: 22,
-        visaoAguiaCooldownPorAlvoSeg: 20,
         emboscadaDimensionalJanelaSeg: 15,
         pesos: {
             furtividade_ativa: 2,

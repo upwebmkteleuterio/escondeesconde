@@ -33,7 +33,7 @@ export interface TabelaBlueprint {
 export const GAME_RULES = {
     meta: {
         nomeJogo: 'HIDEFALL',
-        versaoBlueprint: '1.0',
+        versaoBlueprint: '1.1',
         cicloDiaNoiteMinutos: 7,
         vocabulario: {
             papelBusca: 'Caçador',
@@ -196,6 +196,20 @@ export const GAME_RULES = {
         fairPlayZeroTrapaca: 'O bot NÃO lê a posição do jogador através de paredes, nem quando invisível, nem sabe qual personagem é real no meio dos Clones. Enxerga apenas no cone frontal (110°), até 44m (2 quadras) normal ou 22m (1 quadra) com Visão Raio-X ligada.',
         tempoReacaoHumano: '0,25s a 0,36s antes de reagir a um novo avistamento (simula reflexo humano real).',
         mapaMental: 'Cada esquina guarda calor (0.0 acabou de visitar -> 1.0 faz tempo sem passar). Ao perder a visão do alvo, o Caçador vasculha 3 fases: Última Posição Vista -> Direção de Fuga -> Esquina Lateral Provável.',
+        navegacaoERecuperacao: [
+            {
+                titulo: 'Espaço para passar',
+                regra: 'Caçadores e fugitivos usam a mesma margem da colisão. A rota contorna prédios, árvores, postes e mobiliário quando o corpo do bot não cabe no vão.',
+            },
+            {
+                titulo: 'Atalho com passagem livre',
+                regra: 'O bot só pula um ponto intermediário quando o caminho direto até o próximo acomoda o corpo inteiro. Se a reta cruzar uma quina ou um poste, ele segue pelo ponto atual.',
+            },
+            {
+                titulo: 'Saída de quinas',
+                regra: 'Com pouco avanço apesar da tentativa de andar, o bot procura um recuo ou desvio curto com passagem livre. Ele termina a manobra antes de retomar o objetivo e evita voltar à área por até 25 segundos.',
+            },
+        ],
         blocosCacador: [
             {
                 titulo: '1. Coleta de Água & Poderes (Caçador)',

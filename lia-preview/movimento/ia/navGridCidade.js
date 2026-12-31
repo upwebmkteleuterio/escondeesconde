@@ -1,15 +1,7 @@
-/**
- * NavGrid 2D + A* + Path Smoothing (String Pulling) — HIDEFALL.
- *
- * Constrói 1 única vez na carga da fase um grid navegável real a partir de TODOS os
- * obstáculos da cidade (prédios, árvores, postes, bancos), com margem de segurança do
- * corpo do personagem e penalidade suave perto de paredes.
- *
- * Benefícios:
- * - Bots NUNCA entram em vãos em "V" onde não cabem nem ficam girando esquerda/direita.
- * - Bots planejam rotas reais contornando quarteirões e cortando caminho por esquinas livres.
- * - Ultraleve para celular (~2.600 células, < 0.15ms por consulta A*).
- */
+/** Grade de navegação da Cidade com A* e validação contínua dos trechos. */
+
+export const RAIO_NAVEGACAO_BOT = 0.54;
+export const ALTURA_MINIMA_OBSTACULO_BOT = 0.45;
 
 const MIN_X = -47;
 const MAX_X = 47;
@@ -22,7 +14,9 @@ const ROWS = Math.ceil((MAX_Z - MIN_Z) / CELL);
 const TOTAL = COLS * ROWS;
 
 // Margem generosa para que frestas/vãos estreitos em "V" fiquem marcados como bloqueados
-const MARGEM_OBSTACULO = 0.86;
+const MARGEM_OBSTACULO = RAIO_NAVEGACAO_BOT + 0.32;
+const FOLGA_NUMERICA = 0.00001;
+const RAIO_MEMORIA_TRAVA = 2.7;
 
 const DIRS_8 = [
     [1, 0, 1.0],
@@ -34,6 +28,34 @@ const DIRS_8 = [
     [-1, 1, 1.4142],
     [-1, -1, 1.4142],
 ];
+
+function cruzaRetangulo(ax, az, bx, bz, minX, minZ, maxX, maxZ) {
+    if (Math.max(ax, bx) <= minX || Math.min(ax, bx) >= maxX ||
+        Math.max(az, bz) <= minZ || Math.min(az, bz) >= maxZ) return false;
+
+    let entrada = 0;
+    let saida = 1;
+    if (ax !== bx) {
+        const x1 = (minX - ax) / (bx - ax);
+        const x2 = (maxX - ax) / (bx - ax);
+        entrada = Math.max(entrada, Math.min(x1, x2));
+        saida = Math.min(saida, Math.max(x1, x2));
+    }
+    if (az !== bz) {
+        const z1 = (minZ - az) / (bz - az);
+        const z2 = (maxZ - az) / (bz - az);
+        entrada = Math.max(entrada, Math.min(z1, z2));
+        saida = Math.min(saida, Math.max(z1, z2));
+    }
+    return entrada < saida;
+}
+
+function entraEmZonaTravada(ax, az, bx, bz, zona) {
+    const r = RAIO_MEMORIA_TRAVA;
+    // Permite cruzar a borda de saída quando o bot já está na zona.
+    if (Math.abs(ax - zona.x) < r && Math.abs(az - zona.z) < r) return false;
+    return cruzaRetangulo(ax, az, bx, bz, zona.x - r, zona.z - r, zona.x + r, zona.z + r);
+}
 
 export function criarNavGridCidade(obstaculos = []) {
     // 0 = livre, 1 = bloqueado
@@ -48,10 +70,34 @@ export function criarNavGridCidade(obstaculos = []) {
     const mundoParaCellZ = (z) => Math.max(0, Math.min(ROWS - 1, Math.floor((z - MIN_Z) / CELL)));
     const idx = (cx, cz) => cz * COLS + cx;
 
+    const caixas = [];
+    const arestas = new Uint8Array(TOTAL);
+    function dentroDosLimites(x, z) {
+        return x >= MIN_X && x <= MAX_X && z >= MIN_Z && z <= MAX_Z;
+    }
+
+    function linhaLivreNoGrid(ax, az, bx, bz) {
+        if (!dentroDosLimites(ax, az) || !dentroDosLimites(bx, bz)) return false;
+        for (const caixa of caixas) {
+            if (cruzaRetangulo(ax, az, bx, bz, caixa.minX, caixa.minZ, caixa.maxX, caixa.maxZ)) return false;
+        }
+        return true;
+    }
+
+    function linhaEvitaZonas(ax, az, bx, bz, zonas) {
+        return !zonas?.some(zona => entraEmZonaTravada(ax, az, bx, bz, zona));
+    }
+
     // 1. Carimba todos os obstáculos (prédios, árvores, postes, bancos) no grid
     for (let i = 0; i < obstaculos.length; i++) {
         const b = obstaculos[i];
-        if (!b || b.height < 0.45) continue;
+        if (!b || b.height < ALTURA_MINIMA_OBSTACULO_BOT) continue;
+        const larguraColisor = b.w * 0.5 + RAIO_NAVEGACAO_BOT - FOLGA_NUMERICA;
+        const profundidadeColisor = b.d * 0.5 + RAIO_NAVEGACAO_BOT - FOLGA_NUMERICA;
+        caixas.push({
+            minX: b.x - larguraColisor, maxX: b.x + larguraColisor,
+            minZ: b.z - profundidadeColisor, maxZ: b.z + profundidadeColisor,
+        });
         const hw = b.w * 0.5 + MARGEM_OBSTACULO;
         const hd = b.d * 0.5 + MARGEM_OBSTACULO;
         const cMinX = mundoParaCellX(b.x - hw);
@@ -70,33 +116,42 @@ export function criarNavGridCidade(obstaculos = []) {
         }
     }
 
-    // 2. Penalidade suave nas células coladas em paredes (bots andam naturalmente pelo meio das vias!)
+    // Precalcula as ligações físicas para que o A* nunca atravesse obstáculos entre células livres.
     for (let cz = 0; cz < ROWS; cz++) {
         for (let cx = 0; cx < COLS; cx++) {
             const id = idx(cx, cz);
             if (bloqueado[id]) continue;
             let vizinhosBloq = 0;
-            for (let d = 0; d < 4; d++) {
-                const nx = cx + DIRS_8[d][0];
-                const nz = cz + DIRS_8[d][1];
-                if (nx < 0 || nx >= COLS || nz < 0 || nz >= ROWS || bloqueado[idx(nx, nz)]) {
-                    vizinhosBloq++;
+            const x = cellParaMundoX(cx);
+            const z = cellParaMundoZ(cz);
+            for (let d = 0; d < DIRS_8.length; d++) {
+                const [dx, dz] = DIRS_8[d];
+                const nx = cx + dx;
+                const nz = cz + dz;
+                if (nx < 0 || nx >= COLS || nz < 0 || nz >= ROWS || bloqueado[idx(nx, nz)] ||
+                    (dx && dz && (bloqueado[idx(cx + dx, cz)] || bloqueado[idx(cx, cz + dz)])) ||
+                    !linhaLivreNoGrid(x, z, cellParaMundoX(nx), cellParaMundoZ(nz))) {
+                    if (d < 4) vizinhosBloq++;
+                    continue;
                 }
+                arestas[id] |= 1 << d;
             }
             if (vizinhosBloq >= 2) custoExtra[id] = 1.65;
             else if (vizinhosBloq === 1) custoExtra[id] = 1.32;
         }
     }
 
-    function celulaLivreMaisProxima(cx, cz) {
-        if (!bloqueado[idx(cx, cz)]) return { cx, cz };
+    function celulaLivreMaisProxima(cx, cz, origem = null) {
+        const acessivel = (x, z) => !bloqueado[idx(x, z)] && arestas[idx(x, z)] !== 0 &&
+            (!origem || linhaLivreNoGrid(origem.x, origem.z, cellParaMundoX(x), cellParaMundoZ(z)));
+        if (acessivel(cx, cz)) return { cx, cz };
         for (let r = 1; r <= 6; r++) {
             for (let dz = -r; dz <= r; dz++) {
                 for (let dx = -r; dx <= r; dx++) {
                     if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
                     const nx = cx + dx;
                     const nz = cz + dz;
-                    if (nx >= 0 && nx < COLS && nz >= 0 && nz < ROWS && !bloqueado[idx(nx, nz)]) {
+                    if (nx >= 0 && nx < COLS && nz >= 0 && nz < ROWS && acessivel(nx, nz)) {
                         return { cx: nx, cz: nz };
                     }
                 }
@@ -111,17 +166,26 @@ export function criarNavGridCidade(obstaculos = []) {
         return { x: cellParaMundoX(res.cx), z: cellParaMundoZ(res.cz) };
     }
 
-    // Linha de visão no grid (supercover simples por amostragem) para suavizar o caminho (String Pulling)
-    function linhaLivreNoGrid(ax, az, bx, bz) {
-        const dist = Math.hypot(bx - ax, bz - az);
-        const passos = Math.max(2, Math.ceil(dist / (CELL * 0.45)));
-        for (let i = 1; i < passos; i++) {
-            const t = i / passos;
-            const cx = mundoParaCellX(ax + (bx - ax) * t);
-            const cz = mundoParaCellZ(az + (bz - az) * t);
-            if (bloqueado[idx(cx, cz)]) return false;
+    function encontrarSaidaCurta(x, z, recuoAngulo, zonas) {
+        let melhor = null;
+        let maiorNota = -Infinity;
+        for (const distancia of [2.2, 3.5, 5]) {
+            for (let i = 0; i < 16; i++) {
+                const desvio = i * Math.PI / 8;
+                const angulo = recuoAngulo + desvio;
+                const bx = x + Math.cos(angulo) * distancia;
+                const bz = z + Math.sin(angulo) * distancia;
+                if (!linhaLivreNoGrid(x, z, bx, bz)) continue;
+                const folga = arestas[idx(mundoParaCellX(bx), mundoParaCellZ(bz))] !== 0;
+                const nota = distancia + Math.cos(desvio) * 2.5 + (folga ? 4 : 0)
+                    - (linhaEvitaZonas(x, z, bx, bz, zonas) ? 0 : 12);
+                if (nota > maiorNota) {
+                    melhor = { x: bx, z: bz };
+                    maiorNota = nota;
+                }
+            }
         }
-        return true;
+        return melhor;
     }
 
     // Buffers reutilizáveis (zero GC / zero alocação de TypedArrays por busca!)
@@ -135,23 +199,19 @@ export function criarNavGridCidade(obstaculos = []) {
     // Min-heap simples de índices para A* ultrarrápido (com folga 4x contra reinserções)
     const heap = new Int32Array(TOTAL * 4);
 
-    function encontrarCaminho(ax, az, bx, bz) {
-        const inicio = celulaLivreMaisProxima(mundoParaCellX(ax), mundoParaCellZ(az));
+    function encontrarCaminho(ax, az, bx, bz, zonas = null) {
+        const destinoLivre = linhaLivreNoGrid(bx, bz, bx, bz);
+        if (destinoLivre && linhaLivreNoGrid(ax, az, bx, bz) && linhaEvitaZonas(ax, az, bx, bz, zonas)) {
+            return [{ x: bx, z: bz }];
+        }
+        const inicio = celulaLivreMaisProxima(mundoParaCellX(ax), mundoParaCellZ(az), { x: ax, z: az });
         const fim = celulaLivreMaisProxima(mundoParaCellX(bx), mundoParaCellZ(bz));
-        if (!inicio || !fim) return [{ x: bx, z: bz }];
+        if (!inicio || !fim) return [];
 
         const startId = idx(inicio.cx, inicio.cz);
         const goalId = idx(fim.cx, fim.cz);
-        if (startId === goalId) {
-            return [{ x: cellParaMundoX(fim.cx), z: cellParaMundoZ(fim.cz) }];
-        }
-
-        // Atalho O(1): se há linha totalmente livre no grid direto ao destino, vai reto sem rodar A*!
         const destX = cellParaMundoX(fim.cx);
         const destZ = cellParaMundoZ(fim.cz);
-        if (linhaLivreNoGrid(ax, az, destX, destZ)) {
-            return [{ x: destX, z: destZ }];
-        }
 
         stampAtual++;
         if (stampAtual >= 1_000_000_000) {
@@ -225,20 +285,16 @@ export function criarNavGridCidade(obstaculos = []) {
 
             const gAtual = gScore[atual];
             for (let d = 0; d < 8; d++) {
+                if (!(arestas[atual] & (1 << d))) continue;
                 const dx = DIRS_8[d][0];
                 const dz = DIRS_8[d][1];
                 const nx = cx + dx;
                 const nz = cz + dz;
-                if (nx < 0 || nx >= COLS || nz < 0 || nz >= ROWS) continue;
                 const nid = idx(nx, nz);
-                if (bloqueado[nid] || closedStamp[nid] === stampAtual) continue;
-
-                // Impede cortar quinas diagonais encostando em prédio/árvore!
-                if (dx !== 0 && dz !== 0) {
-                    if (bloqueado[idx(cx + dx, cz)] || bloqueado[idx(cx, cz + dz)]) continue;
-                }
-
-                const tentG = gAtual + DIRS_8[d][2] * custoExtra[nid];
+                if (closedStamp[nid] === stampAtual) continue;
+                const desvio = linhaEvitaZonas(cellParaMundoX(cx), cellParaMundoZ(cz),
+                    cellParaMundoX(nx), cellParaMundoZ(nz), zonas) ? 0 : 16;
+                const tentG = gAtual + DIRS_8[d][2] * custoExtra[nid] + desvio;
                 if (openStamp[nid] !== stampAtual || tentG < gScore[nid]) {
                     cameFrom[nid] = atual;
                     gScore[nid] = tentG;
@@ -260,10 +316,12 @@ export function criarNavGridCidade(obstaculos = []) {
             bruto.push({ x: cellParaMundoX(cx), z: cellParaMundoZ(cz) });
             cur = cameFrom[cur];
         }
+        bruto.push({ x: cellParaMundoX(inicio.cx), z: cellParaMundoZ(inicio.cz) });
         bruto.reverse();
-        if (bruto.length === 0) return [{ x: destX, z: destZ }];
+        if (melhorAproximacao === goalId && destinoLivre && linhaLivreNoGrid(destX, destZ, bx, bz)) {
+            bruto.push({ x: bx, z: bz });
+        }
 
-        // String Pulling (remove waypoints redundantes quando há linha reta limpa!)
         const suavizado = [];
         let ancoraX = ax;
         let ancoraZ = az;
@@ -271,7 +329,8 @@ export function criarNavGridCidade(obstaculos = []) {
         while (i < bruto.length) {
             let maisLonge = i;
             for (let j = bruto.length - 1; j > i; j--) {
-                if (linhaLivreNoGrid(ancoraX, ancoraZ, bruto[j].x, bruto[j].z)) {
+                const { x, z } = bruto[j];
+                if (linhaLivreNoGrid(ancoraX, ancoraZ, x, z) && linhaEvitaZonas(ancoraX, ancoraZ, x, z, zonas)) {
                     maisLonge = j;
                     break;
                 }
@@ -288,5 +347,7 @@ export function criarNavGridCidade(obstaculos = []) {
         encontrarCaminho,
         pontoLivreMaisProximo,
         linhaLivreNoGrid,
+        linhaEvitaZonas,
+        encontrarSaidaCurta,
     };
 }

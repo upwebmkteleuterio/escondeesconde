@@ -3,7 +3,7 @@
  *
  * Arquitetura AAA/Indie leve para celular (pensa a ~3 Hz, movimento suave a 60 FPS):
  * 1) NavGrid 2D + A* + Path Smoothing: bots conhecem TODOS os prédios, árvores e vãos estreitos —
- *    nunca travam em vãos em "V" nem ficam virando esquerda/direita cegamente.
+ *    verifica se há espaço para o corpo e desvia de zonas de travamento recentes.
  * 2) Mapa Mental de 25 cruzamentos reais da Cidade (Heatmap de visitação — nunca gira em círculos).
  * 3) Fair Play (Zero Trapaça): o bot NÃO lê posição através de paredes; só percebe dentro do cone
  *    de visão frontal (110°), até 44m (2 quadras) ou 22m (1 quadra) com Visão Raio-X ligada.
@@ -189,6 +189,7 @@ export function criarCerebroBot({
         estado.ativouClonesNesteTick = false;
         estado.caminho = [];
         estado.waypointIdx = 0;
+        estado.fugaTrava = null;
         estado.ultimaPista = null;
         estado.alvoAvistadoId = null;
         estado.clonesDesmascarados.clear();
@@ -224,7 +225,7 @@ export function criarCerebroBot({
         estado.destinoFinalX = x;
         estado.destinoFinalZ = z;
         if (navGrid && (forcar || mudouMuito || semCaminho || estado.tempoDesdeRecalculoRota >= 0.7)) {
-            estado.caminho = navGrid.encontrarCaminho(eu.x, eu.z, x, z);
+            estado.caminho = navGrid.encontrarCaminho(eu.x, eu.z, x, z, estado.zonasTravadas);
             estado.waypointIdx = 0;
             estado.tempoDesdeRecalculoRota = 0;
         } else if (!navGrid) {
@@ -254,6 +255,14 @@ export function criarCerebroBot({
         return true;
     }
 
+    function penalidadeZonasTravadas(x, z) {
+        let penalidade = 0;
+        for (const zona of estado.zonasTravadas) {
+            if (Math.hypot(x - zona.x, z - zona.z) < 4.5) penalidade += 40;
+        }
+        return penalidade;
+    }
+
     function registrarTravamento(x, z, eu, navGrid) {
         let zona = estado.zonasTravadas.find(item => Math.hypot(item.x - x, item.z - z) < 3.6);
         if (zona) {
@@ -265,40 +274,19 @@ export function criarCerebroBot({
             if (estado.zonasTravadas.length > 6) estado.zonasTravadas.shift();
         }
 
-        // Calcula um ponto de saída largo na rua aberta (7-11m), fugindo do canto preso e de outras zonas travadas
-        const dirCentroX = -x;
-        const dirCentroZ = -z;
-        const normCentro = Math.hypot(dirCentroX, dirCentroZ) || 1;
-        const angBase = Math.atan2(dirCentroZ / normCentro, dirCentroX / normCentro);
-        let melhor = null;
-        let melhorScore = -Infinity;
-        for (let k = 0; k < 8; k++) {
-            const ang = angBase + (k * Math.PI) / 4 + (Math.random() - 0.5) * 0.25;
-            const dist = 8.0 + (k % 2) * 3.0;
-            const candX = Math.max(-44, Math.min(44, x + Math.cos(ang) * dist));
-            const candZ = Math.max(-41, Math.min(41, z + Math.sin(ang) * dist));
-            const livre = navGrid ? navGrid.pontoLivreMaisProximo(candX, candZ) : { x: candX, z: candZ };
-            const afastamento = Math.hypot(livre.x - x, livre.z - z);
-            let penalidadeZona = 0;
-            for (const zt of estado.zonasTravadas) {
-                if (Math.hypot(livre.x - zt.x, livre.z - zt.z) < 4.5) penalidadeZona += 40;
-            }
-            const score = afastamento * 2.5 - penalidadeZona;
-            if (score > melhorScore) {
-                melhorScore = score;
-                melhor = livre;
-            }
+        const waypoint = estado.caminho[estado.waypointIdx];
+        const recuoAngulo = waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) > 0.1
+            ? Math.atan2(z - waypoint.z, x - waypoint.x)
+            : Math.PI * 1.5 - (eu?.heading ?? 0);
+        const saida = navGrid?.encontrarSaidaCurta(x, z, recuoAngulo, estado.zonasTravadas);
+        estado.caminho = saida ? [saida] : [];
+        estado.waypointIdx = 0;
+        estado.fugaTrava = saida ? { ...saida, tempoRestante: 3.5 } : null;
+        if (saida) {
+            estado.modo = 'desviar_trava';
+            estado.parado = false;
+            estado.correndo = false;
         }
-        const destinoFuga = melhor || { x: 0, z: 0 };
-        estado.fugaTrava = {
-            x: destinoFuga.x,
-            z: destinoFuga.z,
-            tempoRestante: zona.vezes >= 2 ? 2.8 : 1.9,
-        };
-        estado.modo = 'desviar_trava';
-        estado.parado = false;
-        estado.correndo = estado.estamina > 20;
-        definirDestino(destinoFuga.x, destinoFuga.z, eu || { x, z }, navGrid, true);
     }
 
     function notificarChegadaPortalVermelho(x, z, navGrid) {
@@ -410,7 +398,7 @@ export function criarCerebroBot({
             for (let k = 0; k < subViz.length; k++) calorArea += mapaCalor[subViz[k]];
             calorArea /= Math.max(1, subViz.length);
 
-            let nota = calorLocal * 58 + calorArea * 34 + Math.random() * 14;
+            let nota = calorLocal * 58 + calorArea * 34 + Math.random() * 14 - penalidadeZonasTravadas(no.x, no.z);
             if (preferirInterior && no.ehInterior) nota += 22;
             if (vId === evitarNoId) nota -= 30;
             if (nota > melhorNota) {
@@ -433,7 +421,8 @@ export function criarCerebroBot({
             const protegido = segmentoBloqueadoPorPredio(ameacaX, ameacaZ, no.x, no.z, obstaculos);
             // Mantém fuga inteligente sem ficar eternamente colado nas quinas mortas
             const bonusInterior = no.ehInterior ? 10 : 0;
-            const nota = distAmeaca * 1.35 + (protegido ? 44 : 0) + mapaCalor[vId] * 16 + bonusInterior + Math.random() * 8;
+            const nota = distAmeaca * 1.35 + (protegido ? 44 : 0) + mapaCalor[vId] * 16
+                + bonusInterior + Math.random() * 8 - penalidadeZonasTravadas(no.x, no.z);
             if (nota > melhorNota) {
                 melhorNota = nota;
                 melhorNo = vId;
@@ -527,18 +516,12 @@ export function criarCerebroBot({
         } = ctx;
         const em = estado.emocao;
 
-        // 0. Manobra ativa de fuga de travamento (ex.: preso entre árvore e prédio na ponta da cidade):
-        //    conclui a saída para rua aberta antes de retomar a perseguição/patrulha (quebra o loop!)
-        if (estado.fugaTrava && estado.fugaTrava.tempoRestante > 0) {
-            const distFuga = Math.hypot(estado.fugaTrava.x - eu.x, estado.fugaTrava.z - eu.z);
-            if (distFuga > 1.8) {
-                estado.modo = 'desviar_trava';
-                estado.parado = false;
-                estado.correndo = estado.estamina > 20;
-                definirDestino(estado.fugaTrava.x, estado.fugaTrava.z, eu, navGrid);
-                return;
-            }
+        // A saída curta permanece ativa até o bot chegar ao ponto livre.
+        if (estado.fugaTrava) {
+            if (Math.hypot(estado.fugaTrava.x - eu.x, estado.fugaTrava.z - eu.z) > 0.25) return;
             estado.fugaTrava = null;
+            estado.caminho = [];
+            estado.tempoDesdeRecalculoRota = 99;
         }
 
         if (estado.papel === 'cacador') {
@@ -1181,21 +1164,28 @@ export function criarCerebroBot({
         if (estado.acumPensamento >= 0.30) {
             estado.acumPensamento = 0;
             pensar(ctx);
+            if (ctx.navGrid && !estado.parado && estado.caminho.length === 0) {
+                registrarTravamento(eu.x, eu.z, eu, ctx.navGrid);
+            }
         }
 
-        // Segue o waypoint atual do caminho A* suavizado (sem bater em prédios ou vãos!)
-        while (
-            estado.waypointIdx < estado.caminho.length - 1 &&
-            Math.hypot(estado.caminho[estado.waypointIdx].x - eu.x, estado.caminho[estado.waypointIdx].z - eu.z) < 1.35
-        ) {
+        const navGrid = ctx.navGrid;
+        while (estado.waypointIdx < estado.caminho.length - 1) {
+            const atual = estado.caminho[estado.waypointIdx];
+            const proximo = estado.caminho[estado.waypointIdx + 1];
+            if (Math.hypot(atual.x - eu.x, atual.z - eu.z) >= 1.35) break;
+            if (navGrid && (!navGrid.linhaLivreNoGrid(eu.x, eu.z, proximo.x, proximo.z) ||
+                !navGrid.linhaEvitaZonas(eu.x, eu.z, proximo.x, proximo.z, estado.zonasTravadas) &&
+                Math.hypot(atual.x - eu.x, atual.z - eu.z) > 0.10)) break;
             estado.waypointIdx++;
         }
 
-        const wp = estado.caminho[estado.waypointIdx] || { x: estado.destinoFinalX, z: estado.destinoFinalZ };
-        const dx = wp.x - eu.x;
-        const dz = wp.z - eu.z;
+        const wp = estado.caminho[estado.waypointIdx];
+        const dx = wp ? wp.x - eu.x : 0;
+        const dz = wp ? wp.z - eu.z : 0;
         const dist = Math.hypot(dx, dz);
-        const margemParada = estado.modo === 'perseguir' ? 0.22 : 0.65;
+        let margemParada = estado.modo === 'perseguir' || estado.fugaTrava ? 0.22 : 0.65;
+        if (estado.waypointIdx < estado.caminho.length - 1) margemParada = 0.05;
         const movendo = !estado.parado && dist > margemParada;
 
         atualizarRecursos(dt, movendo);

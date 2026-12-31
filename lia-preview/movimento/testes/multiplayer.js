@@ -1,7 +1,11 @@
 import { animacaoHumana } from '../personagens/animacao.js';
 import { personalizarLia, coresPadrao } from '../personagens/personalizacao.js';
 import { criarCerebroBot } from '../ia/cerebroBot.js';
-import { criarNavGridCidade } from '../ia/navGridCidade.js';
+import {
+    ALTURA_MINIMA_OBSTACULO_BOT,
+    criarNavGridCidade,
+    RAIO_NAVEGACAO_BOT,
+} from '../ia/navGridCidade.js';
 
 // 3 Bots com personalidades únicas e pontos de nascimento em ruas reais da Cidade (cruzamentos livres!)
 const perfisBots = [
@@ -50,7 +54,7 @@ const perfisBots = [
 const DISTANCIA_SOMBRA_INICIO_FADE = 18;
 const DISTANCIA_SOMBRA_FIM_FADE = 27;
 const DISTANCIA_MAXIMA_VISIVEL = 78;
-const RAIO_BOT_COLISAO = 0.54;
+const RAIO_BOT_COLISAO = RAIO_NAVEGACAO_BOT;
 const RAIO_SEPARACAO_PERSONAGEM = 0.78;
 
 // Teste 2D rápido (segmento vs AABB) para detectar se um prédio bloqueia a linha de visão.
@@ -103,7 +107,7 @@ function pontoBloqueado(x, z, obstaculos, margem = RAIO_BOT_COLISAO + 0.14) {
     if (!obstaculos || !obstaculos.length) return false;
     for (let i = 0; i < obstaculos.length; i++) {
         const b = obstaculos[i];
-        if (!b || b.height < 0.45) continue;
+        if (!b || b.height < ALTURA_MINIMA_OBSTACULO_BOT) continue;
         if (Math.abs(x - b.x) < b.w * 0.5 + margem && Math.abs(z - b.z) < b.d * 0.5 + margem) {
             return true;
         }
@@ -146,7 +150,7 @@ function resolverColisaoBot(x, z, obstaculos) {
 
     for (let i = 0; i < obstaculos.length; i++) {
         const b = obstaculos[i];
-        if (!b || b.height < 0.45) continue;
+        if (!b || b.height < ALTURA_MINIMA_OBSTACULO_BOT) continue;
         const hw = b.w * 0.5 + RAIO_BOT_COLISAO;
         const hd = b.d * 0.5 + RAIO_BOT_COLISAO;
         const dx = rx - b.x;
@@ -529,6 +533,7 @@ export function criarTesteMultiplayer(
 
             // Se o bot fugitivo foi capturado, fica oculto/espectador durante o Limbo de 10s
             if (capturado) {
+                bot.amostraTravamento = null;
                 if (bot.visivel) {
                     bot.visivel = false;
                     bot.root.setEnabled(false);
@@ -604,23 +609,31 @@ export function criarTesteMultiplayer(
                     }
                 }
                 prox = resolverColisaoBot(prox.x, prox.z, obstaculos);
+                if (navGrid && !navGrid.linhaLivreNoGrid(xAntes, zAntes, prox.x, prox.z)) {
+                    const xMov = xAntes + acao.vx * dtBot;
+                    const zMov = zAntes + acao.vz * dtBot;
+                    if (navGrid.linhaLivreNoGrid(xAntes, zAntes, xMov, zMov)) {
+                        prox = { x: xMov, z: zMov };
+                    } else {
+                        prox = { x: xAntes, z: zAntes };
+                    }
+                }
 
-                // Memória anti-travamento: se ficar preso (> 0.65s) entre árvore e prédio, registra a zona e sai da armadilha!
-                const deslocReal = Math.hypot(prox.x - xAntes, prox.z - zAntes);
-                if (acao.velocidade > 0.4 && deslocReal < acao.velocidade * dt * 0.22) {
-                    bot.tempoTravado = (bot.tempoTravado || 0) + dt;
-                    if (bot.tempoTravado > 0.65) {
-                        bot.tempoTravado = 0;
-                        if (typeof bot.cerebro.registrarTravamento === 'function') {
-                            bot.cerebro.registrarTravamento(prox.x, prox.z, eu, navGrid);
-                        } else {
-                            bot.cerebro.estado.caminho = [];
-                            bot.cerebro.estado.waypointIdx = 0;
-                            bot.cerebro.estado.tempoDesdeRecalculoRota = 99;
+                // Uma janela de movimento distingue o avanço real da oscilação contra uma quina.
+                const deslocamentoDesejado = Math.hypot(acao.vx, acao.vz) * dtBot;
+                if (deslocamentoDesejado > 0.4 * dtBot) {
+                    const amostra = bot.amostraTravamento ??= { x: xAntes, z: zAntes, tempo: 0, distancia: 0 };
+                    amostra.tempo += dt;
+                    amostra.distancia += deslocamentoDesejado;
+                    if (amostra.tempo >= 0.75) {
+                        const avancou = Math.hypot(prox.x - amostra.x, prox.z - amostra.z);
+                        if (avancou < amostra.distancia * 0.27) {
+                            bot.cerebro.registrarTravamento(prox.x, prox.z, { ...eu, x: prox.x, z: prox.z }, navGrid);
                         }
+                        bot.amostraTravamento = null;
                     }
                 } else {
-                    bot.tempoTravado = 0;
+                    bot.amostraTravamento = null;
                 }
 
                 // Se o bot Caçador entrar no Portal Vermelho do Juiz, teleporta para a parede oposta e ativa missão de varredura!

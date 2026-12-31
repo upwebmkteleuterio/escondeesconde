@@ -104,8 +104,8 @@ class HidefallAudioEngine {
     private ultimoFrenteZ = NaN;
     private contagemFonte: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
     private contagemAtiva = false;
-    private poderEfeitoAtivo: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
-    private poderTimerId: number | null = null;
+    private poderEfeitoAtivo: { source: AudioBufferSourceNode; gain: GainNode; inicio: number } | null = null;
+    private versaoEfeitoPoder = 0;
     private ultimoIndicePasso = -1;
 
     constructor() {
@@ -1139,10 +1139,12 @@ class HidefallAudioEngine {
         }
     }
 
-    /**
-     * Toca uma camada atmosférica exclusiva do poder ativado (ex.: distorção temporal ou invisibilidade)
-     * com atraso exato após o clique do botão e parada suave se o jogador for capturado ou sair da partida.
-     */
+    tocarSupervelocidade(tempoRestanteMs: number): void {
+        // Ponto no arquivo em que começa o fechamento do portal.
+        const fechamentoPortalMs = 7720;
+        this.tocarEfeitoPoder('poder-supervelocidade', tempoRestanteMs - fechamentoPortalMs, 0.22);
+    }
+
     tocarEfeitoPoder(
         id: 'poder-supervelocidade' | 'poder-invisibilidade',
         atrasoMs: number,
@@ -1151,79 +1153,54 @@ class HidefallAudioEngine {
         this.pararEfeitoPoder();
         if (!this.somAtivo) return;
         const ctx = this.garantirContexto();
-        if (!ctx || !this.masterGain) return;
-        if (ctx.state === 'suspended') {
-            ctx.resume().catch(() => {});
-        }
-        // Já garante o buffer em memória durante o atraso (1.0s ou 0.5s)
-        const promessaBuf = this.carregarBuffer(id);
-        this.poderTimerId = window.setTimeout(() => {
-            this.poderTimerId = null;
-            promessaBuf
-                .then(buf => {
-                    if (!buf || !this.ctx || !this.masterGain || !this.somAtivo) return;
-                    const iniciar = () => {
-                        if (!this.ctx || !this.masterGain || !this.somAtivo) return;
-                        const agora = this.ctx.currentTime;
-                        const source = this.ctx.createBufferSource();
-                        source.buffer = buf;
+        const master = this.masterGain;
+        if (!ctx || !master) return;
 
-                        const gain = this.ctx.createGain();
-                        gain.gain.setValueAtTime(0.001, agora);
-                        gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, volume)), agora + 0.12);
+        const versao = this.versaoEfeitoPoder;
+        const inicioPrevistoMs = performance.now() + atrasoMs;
+        const retomar = ctx.state === 'running' ? Promise.resolve() : ctx.resume();
+        Promise.all([this.carregarBuffer(id), retomar]).then(([buf]) => {
+            if (!buf || versao !== this.versaoEfeitoPoder || !this.somAtivo) return;
 
-                        source.connect(gain);
-                        gain.connect(this.masterGain);
-                        const handle = { source, gain };
-                        this.poderEfeitoAtivo = handle;
+            const espera = (inicioPrevistoMs - performance.now()) / 1000;
+            const inicio = ctx.currentTime + Math.max(0, espera);
+            const offset = Math.max(0, -espera);
+            if (offset >= buf.duration) return;
 
-                        source.onended = () => {
-                            if (this.poderEfeitoAtivo === handle) {
-                                this.poderEfeitoAtivo = null;
-                            }
-                            try {
-                                source.disconnect();
-                                gain.disconnect();
-                            } catch {
-                                // já desconectado
-                            }
-                        };
-                        source.start(agora);
-                    };
-                    if (this.ctx.state !== 'running') {
-                        this.ctx.resume().then(iniciar).catch(() => {});
-                    } else {
-                        iniciar();
-                    }
-                })
-                .catch(() => {});
-        }, Math.max(0, atrasoMs));
+            const source = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            source.buffer = buf;
+            gain.gain.setValueAtTime(0.001, inicio);
+            gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, volume)), inicio + 0.12);
+            source.connect(gain);
+            gain.connect(master);
+
+            const handle = { source, gain, inicio };
+            this.poderEfeitoAtivo = handle;
+            source.onended = () => {
+                if (this.poderEfeitoAtivo === handle) this.poderEfeitoAtivo = null;
+                source.disconnect();
+                gain.disconnect();
+            };
+            source.start(inicio, offset);
+        }).catch(() => {});
     }
 
     pararEfeitoPoder(): void {
-        if (this.poderTimerId !== null) {
-            window.clearTimeout(this.poderTimerId);
-            this.poderTimerId = null;
-        }
-        if (!this.poderEfeitoAtivo) return;
+        this.versaoEfeitoPoder++;
         const ativo = this.poderEfeitoAtivo;
         this.poderEfeitoAtivo = null;
-        try {
-            if (this.ctx) {
-                ativo.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
-            }
-            window.setTimeout(() => {
-                try {
-                    ativo.source.stop();
-                    ativo.source.disconnect();
-                    ativo.gain.disconnect();
-                } catch {
-                    // já desconectado
-                }
-            }, 180);
-        } catch {
-            // ignora cleanup
+        if (!this.ctx || !ativo) return;
+
+        const agora = this.ctx.currentTime;
+        if (agora < ativo.inicio) {
+            ativo.source.stop(agora);
+            return;
         }
+        const volume = ativo.gain.gain;
+        volume.cancelScheduledValues(agora);
+        volume.setTargetAtTime(0, agora, 0.06);
+        ativo.source.stop(agora + 0.18);
     }
 
     pararTodosLoops(): void {

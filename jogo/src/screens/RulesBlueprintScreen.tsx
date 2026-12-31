@@ -220,6 +220,18 @@ export default function RulesBlueprintScreen() {
                             </div>
                         </div>
 
+                        <article className="rounded-3xl border border-emerald-300/25 bg-white/5 p-5">
+                            <h2 className="mb-3 text-base font-bold text-emerald-300">Navegação e recuperação dos bots</h2>
+                            <dl className="space-y-3 text-sm text-slate-200">
+                                {GAME_RULES.inteligenciaBots.navegacaoERecuperacao.map(({ titulo, regra }) => (
+                                    <div key={titulo}>
+                                        <dt className="font-semibold text-white">{titulo}</dt>
+                                        <dd className="mt-0.5">{regra}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </article>
+
                         {/* INTELIGÊNCIA DO CAÇADOR */}
                         <div className="space-y-3">
                             <div className="flex items-center gap-2">
@@ -493,7 +505,7 @@ export default function RulesBlueprintScreen() {
                                         </p>
                                     </div>
                                     <p className="mt-1.5 text-slate-300">
-                                        Ser visto (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>) e <strong className="text-white">escapar + regenerar sem morrer</strong> (estritamente 1 por fuga).
+                                        Ser visto (vida &lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaRestauracaoVidaAbaixoDe}%</span>) e <strong className="text-white">escapar e regenerar até 100%</strong> (estritamente 1 por fuga).
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
@@ -504,7 +516,7 @@ export default function RulesBlueprintScreen() {
                                         </p>
                                     </div>
                                     <p className="mt-1.5 text-slate-300">
-                                        Ser visto até vida crítica (&lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaNoLimiteVidaAbaixoDe}%</span>) e escapar + regenerar sem ser capturado.
+                                        Ser visto até vida crítica (&lt; <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.fugaNoLimiteVidaAbaixoDe}%</span>) e escapar e regenerar até 100% sem ser capturado.
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
@@ -534,7 +546,7 @@ export default function RulesBlueprintScreen() {
                                         </p>
                                     </div>
                                     <p className="mt-1.5 text-slate-300">
-                                        Avistar um fugitivo a longa distância (<span className="font-mono text-white">&ge;{REGRAS_JUIZ_PADRAO.medalhas.visaoAguiaDistMinMetros}m</span>). Cooldown de <span className="font-mono text-white">{REGRAS_JUIZ_PADRAO.medalhas.visaoAguiaCooldownPorAlvoSeg}s</span> por alvo.
+                                        Capturar um fugitivo avistado a longa distância (<span className="font-mono text-white">&ge;{REGRAS_JUIZ_PADRAO.medalhas.visaoAguiaDistMinMetros}m</span>).
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-rose-400/20 bg-black/25 p-3">

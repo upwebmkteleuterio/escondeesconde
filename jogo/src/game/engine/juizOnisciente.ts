@@ -9,7 +9,7 @@
  * 3. Rastreia Medalhas de Mérito por jogador:
  *    - Furtividade Ativa (movimento contínuo sem ser visto)
  *    - Fuga com Restauração / Fuga no Limite (foi visto, vida caiu < 75% ou < 30%, e REGENEROU sem morrer!)
- *    - Rastreador (3 capturas) e Predador Alfa (6 capturas) para o Caçador.
+ *    - Visão de Águia (captura após avistamento de longe) para o Caçador.
  */
 
 import { REGRAS_JUIZ_PADRAO, type RegrasJuizOnisciente } from '@/game/engine/regrasJuiz';
@@ -67,9 +67,9 @@ export interface EstadoJuizParticipante {
     tempoMovendoSemSerVistoSeg: number;
     imunidadePortalRestanteSeg: number;
     // Rastreio de Fuga com Restauração (só valida se regenerou SEM morrer!)
-    emPerseguicaoAtiva: boolean;
     menorVidaNaPerseguicao: number;
-    aguardandoFimRegeneracao: boolean;
+    avistadoDeLongePor: string | null;
+    ultimaCapturaProcessada: number;
     // Medalhas conquistadas na rodada
     medalhas: Record<MedalhaId, number>;
     totalMedalhasMerito: number;
@@ -113,7 +113,7 @@ const TITULOS_MEDALHA: Record<MedalhaId, { titulo: string; subtitulo: string }> 
     },
     visao_de_aguia: {
         titulo: 'VISÃO DE ÁGUIA',
-        subtitulo: 'Avistou um fugitivo a longa distância',
+        subtitulo: 'Capturou um fugitivo avistado de longe',
     },
     golpe_de_poder: {
         titulo: 'GOLPE DE PODER',
@@ -156,7 +156,6 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
     };
 
     const mapaEstados = new Map<string, EstadoJuizParticipante>();
-    const cooldownVisaoAguia = new Map<string, number>();
     let acumTick = 0;
     let periodoAtual: 'dia' | 'noite' = 'dia';
     let cooldownGlobalPortal = 25; // pequeno respiro inicial no começo da partida
@@ -180,9 +179,9 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
                 tempoEstagnadoSeg: 0,
                 tempoMovendoSemSerVistoSeg: 0,
                 imunidadePortalRestanteSeg: 0,
-                emPerseguicaoAtiva: false,
                 menorVidaNaPerseguicao: 100,
-                aguardandoFimRegeneracao: false,
+                avistadoDeLongePor: null,
+                ultimaCapturaProcessada: 0,
                 medalhas: {
                     furtividade_ativa: 0,
                     fuga_restauracao: 0,
@@ -253,6 +252,32 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
             }
         }
 
+        const cacador = participantes.find(p => p.papel === 'cacador') || null;
+        for (const p of participantes) {
+            if (p.papel !== 'fugitivo' || p.capturado) continue;
+            const st = obterOuCriarEstado(p);
+            st.menorVidaNaPerseguicao = Math.min(st.menorVidaNaPerseguicao, p.vida);
+
+            if (p.sendoVisto) {
+                if (cacador && Math.hypot(p.x - cacador.x, p.z - cacador.z) >= regras.medalhas.visaoAguiaDistMinMetros) {
+                    st.avistadoDeLongePor = cacador.id;
+                }
+                continue;
+            }
+            if (p.vida < 100) continue;
+
+            const menorVida = st.menorVidaNaPerseguicao;
+            st.menorVidaNaPerseguicao = 100;
+            st.avistadoDeLongePor = null;
+            if (menorVida <= regras.medalhas.fugaNoLimiteVidaAbaixoDe) {
+                concederMedalha(p, st, 'fuga_no_limite');
+                registrarEventoEnergia('fuga');
+            } else if (menorVida <= regras.medalhas.fugaRestauracaoVidaAbaixoDe) {
+                concederMedalha(p, st, 'fuga_restauracao');
+                registrarEventoEnergia('fuga');
+            }
+        }
+
         acumTick += dt;
         if (acumTick < 1.0) return;
         const passo = acumTick;
@@ -264,13 +289,6 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
         if (janelaEmboscadaRestanteSeg > 0) {
             janelaEmboscadaRestanteSeg = Math.max(0, janelaEmboscadaRestanteSeg - passo);
         }
-        for (const [alvoId, cd] of cooldownVisaoAguia.entries()) {
-            const novo = cd - passo;
-            if (novo <= 0) cooldownVisaoAguia.delete(alvoId);
-            else cooldownVisaoAguia.set(alvoId, novo);
-        }
-
-        const cacador = participantes.find(p => p.papel === 'cacador') || null;
         let algumVisto = false;
 
         for (let i = 0; i < participantes.length; i++) {
@@ -288,10 +306,8 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
 
             // === FUGITIVO ===
             if (p.capturado) {
-                // Morreu durante perseguição -> zera estado de fuga (tempo visto conta negativamente, zero medalha!)
-                st.emPerseguicaoAtiva = false;
                 st.menorVidaNaPerseguicao = 100;
-                st.aguardandoFimRegeneracao = false;
+                st.avistadoDeLongePor = null;
                 st.tempoEstagnadoSeg = 0;
                 st.tempoMovendoSemSerVistoSeg = 0;
                 st.ancoraX = p.x;
@@ -307,46 +323,11 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
 
             if (p.sendoVisto) {
                 algumVisto = true;
-                // Visão de Águia (+1 pt): Caçador avistou um fugitivo a longa distância (>= 22m)
-                if (cacador && !cooldownVisaoAguia.has(p.id)) {
-                    const distAvist = Math.hypot(p.x - cacador.x, p.z - cacador.z);
-                    if (distAvist >= regras.medalhas.visaoAguiaDistMinMetros) {
-                        cooldownVisaoAguia.set(p.id, regras.medalhas.visaoAguiaCooldownPorAlvoSeg);
-                        const stCac = obterOuCriarEstado(cacador);
-                        concederMedalha(cacador, stCac, 'visao_de_aguia');
-                    }
-                }
-                st.aguardandoFimRegeneracao = false;
-                st.emPerseguicaoAtiva = true;
-                st.menorVidaNaPerseguicao = Math.min(st.menorVidaNaPerseguicao, p.vida);
                 st.tempoMovendoSemSerVistoSeg = 0;
                 st.tempoEstagnadoSeg = 0;
                 st.ancoraX = p.x;
                 st.ancoraZ = p.z;
                 continue;
-            }
-
-            // Captura dano de perseguição entre ticks SOMENTE se não estiver em regeneração já premiada!
-            if (p.vida < 99 && !p.regenerando && !st.aguardandoFimRegeneracao) {
-                st.emPerseguicaoAtiva = true;
-                st.menorVidaNaPerseguicao = Math.min(st.menorVidaNaPerseguicao, p.vida);
-            }
-
-            // Validou FUGA LIMPA ou FUGA NO LIMITE: estritamente 1 única medalha por perseguição!
-            if (st.emPerseguicaoAtiva && (p.regenerando || p.vida >= 99.5)) {
-                const menorVida = st.menorVidaNaPerseguicao;
-                st.emPerseguicaoAtiva = false;
-                st.menorVidaNaPerseguicao = 100;
-                st.aguardandoFimRegeneracao = p.vida < 99.5;
-                if (menorVida <= regras.medalhas.fugaNoLimiteVidaAbaixoDe) {
-                    concederMedalha(p, st, 'fuga_no_limite');
-                    registrarEventoEnergia('fuga');
-                } else if (menorVida <= regras.medalhas.fugaRestauracaoVidaAbaixoDe) {
-                    concederMedalha(p, st, 'fuga_restauracao');
-                    registrarEventoEnergia('fuga');
-                }
-            } else if (st.aguardandoFimRegeneracao && p.vida >= 99.5) {
-                st.aguardandoFimRegeneracao = false;
             }
 
             // 1) Estagnação por raio (6.5m) para o Portal Vermelho do Caçador
@@ -509,16 +490,26 @@ export function criarJuizOnisciente(opcoes: OpcoesJuizOnisciente) {
     }
 
     function registrarCapturaCacador(
-        participantes: ParticipanteSnapshotJuiz[],
+        cacador: ParticipanteSnapshotJuiz | null,
+        vitima: ParticipanteSnapshotJuiz,
         contexto: {
             cacadorComPoderAtivo?: boolean;
             vitimaInvisivel?: boolean;
             vitimaComClonesAtivos?: boolean;
         } = {}
     ): void {
-        const cacador = participantes.find(p => p.papel === 'cacador');
-        if (!cacador) return;
+        if (cacador?.papel !== 'cacador' || vitima.papel !== 'fugitivo' || !vitima.capturado) return;
+
+        const stVitima = obterOuCriarEstado(vitima);
+        if (vitima.capturasSofridas <= stVitima.ultimaCapturaProcessada) return;
+        stVitima.ultimaCapturaProcessada = vitima.capturasSofridas;
+
         const st = obterOuCriarEstado(cacador);
+        if (stVitima.avistadoDeLongePor === cacador.id) {
+            concederMedalha(cacador, st, 'visao_de_aguia');
+        }
+        stVitima.avistadoDeLongePor = null;
+        stVitima.menorVidaNaPerseguicao = 100;
 
         // 1. Sexto Sentido (+4 pts): capturou fugitivo invisível ou o fugitivo real em meio aos clones dele
         if (contexto.vitimaInvisivel || contexto.vitimaComClonesAtivos) {

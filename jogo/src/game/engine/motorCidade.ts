@@ -19,10 +19,9 @@ import {
     type PlayerQuickSettings,
 } from '@/services/settingsService';
 import { audioEngine } from '@/game/audio/audioEngine';
-import { criarJuizOnisciente } from '@/game/engine/juizOnisciente';
+import { criarJuizOnisciente, type ParticipanteSnapshotJuiz } from '@/game/engine/juizOnisciente';
 import { criarHudJuiz } from '@/game/engine/hudJuiz';
 import { criarEfeitosJuiz3D } from '@/game/engine/efeitosJuiz3D';
-import { criarPowerAbsorptionVfx } from '@/game/engine/powerAbsorptionVfx';
 import { criarPlaygroundGym } from '@/game/engine/playgroundGym';
 import { sessionLeaderService } from '@/services/sessionLeaderService';
 
@@ -272,6 +271,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     let asfalto: any;
     let floorHeight: any;
     let limitesMundo: any;
+    let atualizarHorizonte: ((ehNoite: boolean) => void) | undefined;
     let atualizarPenumbra: ((pos: any, ehNoite: boolean) => void) | undefined;
     let atualizarArvores: ((...args: any[]) => void) | undefined;
     let spawnX = 0;
@@ -284,6 +284,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         floorHeight = fase.floorHeight;
         limitesMundo = fase.limites;
         atualizarPenumbra = fase.atualizarPenumbra;
+        atualizarHorizonte = fase.atualizarHorizonte;
         atualizarArvores = fase.atualizarArvores;
         if (emPartida) {
             spawnsPolarizados = sortearSpawnsPolarizados(papelParam);
@@ -543,9 +544,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         sistemaEstamina.adicionarAgua?.(3);
     }
 
-    let powerAbsorptionVfx: ReturnType<typeof criarPowerAbsorptionVfx> | null = null;
-    let usarVfxAbsorcaoNovo = modoCena === 'playground';
-
     const suportaSistemasJogo = modoCena === 'cidade' || modoCena === 'playground';
 
     sistemaPoderes =
@@ -576,30 +574,19 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onEncerrarClones: () => {
                       sistemaClones?.desativar(true);
                   },
-                  onSomColetaPoder: (poderId?: string, posCard?: { x: number; y: number; z: number }) => {
+                  onSomColetaPoder: () => {
                       audioEngine.tocarSfx('poder-coleta', 0.34);
                       juizOnisciente?.registrarColetaItem('voce', motorPartida?.obterTodos?.() || []);
-                      if (usarVfxAbsorcaoNovo && powerAbsorptionVfx) {
-                          powerAbsorptionVfx.disparar(
-                              posCard || {
-                                  x: playerRoot.position.x,
-                                  y: playerRoot.position.y,
-                                  z: playerRoot.position.z,
-                              },
-                              poderId
-                          );
-                      }
                   },
                   onSomAbsorverPoder: () => {
                       audioEngine.tocarSfx('poder-absorver', 0.45);
                   },
-                  onSomAtivarPoder: (poderId?: string) => {
+                  onSomAtivarPoder: (poderId: string, tempoRestanteMs: number) => {
                       // Som do botão de poder em patamar discreto (abaixo do portal/travessia/coleta)
                       audioEngine.tocarSfx('poder-ativar', 0.45);
                       juizOnisciente?.registrarEventoEnergia('poder');
                       if (poderId === 'supervelocidade') {
-                          // Entra 0,5s após o clique para sincronizar a camada temporal com os 10s do poder
-                          audioEngine.tocarEfeitoPoder('poder-supervelocidade', 500, 0.22);
+                          audioEngine.tocarSupervelocidade(tempoRestanteMs);
                       } else if (poderId === 'invisibilidade') {
                           // Entra 0,5s após o clique como camada atmosférica suave de translúcido
                           audioEngine.tocarEfeitoPoder('poder-invisibilidade', 500, 0.28);
@@ -651,7 +638,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
               })
             : null;
     if (juizOnisciente) (window as any).__hidefallJuiz = juizOnisciente;
-    let acumuladorJuiz = 0;
 
     let painelCtrlRef: ReturnType<typeof criarPainelECache> | null = null;
 
@@ -688,13 +674,13 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   papelJogador: papelParam,
                   servidorId: servidorParam,
                   obstaculos: buildingData,
-                  onJogadorCapturado: (fug: any) => {
+                  onJogadorCapturado: (fug: ParticipanteSnapshotJuiz & { invisivel?: boolean }, cacador: ParticipanteSnapshotJuiz | null) => {
                       const cacadorComPoderAtivo =
-                          papelParam === 'cacador'
+                          cacador?.ehLocal
                               ? Boolean(sistemaPoderes?.estado?.slots?.some((s: any) => s.ativo))
                               : Boolean(
                                     multiplayerTeste?.bots?.some(
-                                        (b: any) => b.papel === 'cacador' && Boolean(b.poderAtivo)
+                                        (b: any) => b.id === cacador?.id && Boolean(b.poderAtivo)
                                     )
                                 );
                       const vitimaInvisivel = Boolean(
@@ -712,7 +698,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                                       !sistemaClones?.ehDoJogadorLocal &&
                                       sistemaClones?.papelAtual === 'fugitivo'))
                       );
-                      juizOnisciente?.registrarCapturaCacador(motorPartida?.obterTodos?.() || [], {
+                      juizOnisciente?.registrarCapturaCacador(cacador, fug, {
                           cacadorComPoderAtivo,
                           vitimaInvisivel,
                           vitimaComClonesAtivos,
@@ -793,10 +779,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         sistemaClones.preparar?.();
     }
 
-    if (modoCena === 'playground') {
-        powerAbsorptionVfx = criarPowerAbsorptionVfx(BABYLON, scene, playerRoot);
-    }
-
     const playgroundGym =
         modoCena === 'playground'
             ? criarPlaygroundGym({
@@ -815,21 +797,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   definirClima: (modo) => {
                       clima.setModo(modo);
                       painelCtrlRef?.atualizarUIClima();
-                  },
-                  obterUsarVfxNovo: () => usarVfxAbsorcaoNovo,
-                  definirUsarVfxNovo: (ativo) => {
-                      usarVfxAbsorcaoNovo = ativo;
-                  },
-                  dispararVfxAbsorcaoNovo: (poderId) => {
-                      audioEngine.tocarSfx('poder-coleta', 0.34);
-                      powerAbsorptionVfx?.disparar(
-                          {
-                              x: playerRoot.position.x,
-                              y: playerRoot.position.y,
-                              z: playerRoot.position.z,
-                          },
-                          poderId
-                      );
                   },
               })
             : null;
@@ -986,7 +953,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     // 4. CÂMERA CINEMATOGRÁFICA UE5, ATMOSFERA, VENTO, PÓS-PROCESSO, NPC E CONTROLES
     // ============================================================================
     const camera = new BABYLON.FreeCamera('SpringArmCam', new BABYLON.Vector3(0, 3, -10), scene);
-    const atmosfera = criarSistemaAtmosfera(scene, { dirLight, hemiLight, camera });
+    const atmosfera = criarSistemaAtmosfera(scene, {
+        dirLight, hemiLight, camera,
+        diametroCeu: modoCena === 'cidade' ? 640 : 240,
+    });
     const vento = criarSistemaVento();
     camera.minZ = 0.15;
 
@@ -1456,6 +1426,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         // Mundo 3D desacelera 3x (dtMundo) durante Supervelocidade enquanto jogador e relógio oficial seguem em tempo real!
         postes.atualizar(playerRoot.position, ehNoite);
         atmosfera.atualizar(dtMundo, playerRoot.position, ehNoite, estadoVento);
+        atualizarHorizonte?.(ehNoite);
         torreSpawn.atualizar(dtMundo);
         torreSalve.atualizar(dtMundo);
         fumacaCaptura.atualizar(dtMundo);
@@ -1589,21 +1560,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         if (efeitosJuiz3D) {
             efeitosJuiz3D.atualizar(dt);
         }
-        if (powerAbsorptionVfx) {
-            const velNormVfx = Math.min(1.2, actualSpeed / Math.max(1, playerState.runSpeed));
-            powerAbsorptionVfx.atualizar(dt, nowSec, velNormVfx);
-        }
 
         if (motorPartida && !motorPartida.encerrada) {
             motorPartida.atualizar(dt);
-            if (juizOnisciente) {
-                acumuladorJuiz += dt;
-                if (acumuladorJuiz >= 1.0) {
-                    const dtJuiz = acumuladorJuiz;
-                    acumuladorJuiz = 0;
-                    juizOnisciente.atualizar(dtJuiz, motorPartida.obterTodos());
-                }
-            }
+            juizOnisciente?.atualizar(dt, motorPartida.obterTodos());
             if (efeitosJuiz3D) {
                 const posPortal = efeitosJuiz3D.obterPosicaoPortalVermelho();
                 if (posPortal && papelParam === 'cacador') {
@@ -1986,7 +1946,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             try {
                 motorPartida?.destruir?.();
                 playgroundGym?.destruir();
-                powerAbsorptionVfx?.destruir();
                 hudJuiz?.destruir();
                 efeitosJuiz3D?.destruir();
                 sistemaClones?.dispose?.();

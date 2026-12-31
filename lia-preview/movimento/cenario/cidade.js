@@ -5,6 +5,7 @@
 // tudo mesclado por quarteirão (Chunk) p/ Frustum Culling + Fog Culling (penumbra) no celular.
 
 import { criarCachePredios, criarBlocoPredios, encaixarPredio } from './predios.js';
+import { criarMontanhasHorizonte } from './montanhas.js';
 import { criarCacheArvores, criarBlocoArvores } from './arvores.js';
 import {
     criarMaterialCalcadaBlocos,
@@ -538,6 +539,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         spawn: { x: 0, z: -11 },
         limites: { tipo: 'retangulo', xMax: 49, zMax: 46 },
         atualizarPenumbra,
+        atualizarHorizonte: criarMontanhasHorizonte(scene),
         atualizarArvores: cacheArvores.atualizarInteracao,
     };
 }

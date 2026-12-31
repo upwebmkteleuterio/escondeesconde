@@ -137,7 +137,7 @@ function criarTexturaPoeira(scene) {
     return tex;
 }
 
-export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camera }) {
+export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camera, diametroCeu = 240 }) {
     const { MeshBuilder, ShaderMaterial, StandardMaterial, Color3, Vector3, Mesh } = BABYLON;
 
     registrarShaderCeuAtmosferico();
@@ -202,7 +202,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
     skyMat.fogEnabled = false;
 
     const skyDome = MeshBuilder.CreateSphere('AbobadaAtmosfera', {
-        diameter: 240,
+        diameter: diametroCeu,
         segments: 14,
         sideOrientation: Mesh.BACKSIDE,
     }, scene);

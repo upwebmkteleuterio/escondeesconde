@@ -515,7 +515,7 @@ export function criarSistemaPoderes(scene, {
                 position: fixed;
                 left: max(16px, env(safe-area-inset-left));
                 top: max(66px, calc(env(safe-area-inset-top) + 56px));
-                z-index: 20;
+                z-index: 31;
                 display: flex;
                 align-items: center;
                 gap: 8px;
@@ -556,10 +556,10 @@ export function criarSistemaPoderes(scene, {
             #hfWaterHud.pulso-agua .hf-drop:nth-child(2) { animation-delay: 0.06s; }
             #hfWaterHud.pulso-agua .hf-drop:nth-child(3) { animation-delay: 0.12s; }
             #hfWaterToast {
-                position: fixed;
-                left: max(16px, env(safe-area-inset-left));
-                top: max(104px, calc(env(safe-area-inset-top) + 94px));
-                z-index: 30;
+                position: absolute;
+                left: calc(100% + 8px);
+                top: 50%;
+                white-space: nowrap;
                 pointer-events: none;
                 padding: 4px 10px;
                 border-radius: 9999px;
@@ -571,12 +571,12 @@ export function criarSistemaPoderes(scene, {
                 font-weight: 800;
                 letter-spacing: 0.04em;
                 opacity: 0;
-                transform: translateY(-6px) scale(0.92);
+                transform: translate(4px, -50%) scale(0.92);
                 transition: opacity 240ms ease, transform 240ms ease;
             }
             #hfWaterToast.visivel {
                 opacity: 1;
-                transform: translateY(0) scale(1);
+                transform: translateY(-50%) scale(1);
             }
             #hfWaterFly {
                 position: fixed;
@@ -669,8 +669,8 @@ export function criarSistemaPoderes(scene, {
                 <span class="hf-drop cheia" data-drop="2"></span>
                 <span class="hf-drop cheia" data-drop="3"></span>
             </div>
+            <div id="hfWaterToast" aria-live="polite"></div>
         </div>
-        <div id="hfWaterToast" aria-live="polite"></div>
         <div id="hfWaterFly" aria-hidden="true"></div>
 
         <div id="hfXrayLens" aria-hidden="true"></div>
@@ -1530,7 +1530,7 @@ export function criarSistemaPoderes(scene, {
         estado.tempoRestante = info.duracaoSegundos;
         estado.expiraEmMs = agoraMs() + info.duracaoSegundos * 1000;
         estado.cargasRestantes = slot.cargasRestantes;
-        onSomAtivarPoder?.(info.id);
+        onSomAtivarPoder?.(info.id, estado.expiraEmMs - agoraMs());
 
         if (info.id === 'adrenalina') {
             estado.multiplicadorVelocidade = 1.4;
