@@ -34,6 +34,7 @@ export interface ControladorEntrada {
     };
     keyState: Record<string, boolean>;
     setPlayerSprintingState: (active: boolean) => void;
+    limparEntrada: () => void;
     aplicarAlturaDoPulo: () => void;
     restaurarAlturaDoPulo: () => void;
     dispose: () => void;
@@ -227,6 +228,7 @@ export function criarControlesEntrada(ctx: ContextoControles): ControladorEntrad
         lookInput,
         keyState,
         setPlayerSprintingState,
+        limparEntrada: aoPerderFoco,
         aplicarAlturaDoPulo,
         restaurarAlturaDoPulo,
         dispose: () => {

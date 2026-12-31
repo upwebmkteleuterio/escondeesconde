@@ -13,3 +13,7 @@ Importe o repositório e mantenha o diretório raiz em `.`. O `vercel.json` conf
 O roteamento usa fragmentos (`#/` e `#/playground`). Recarregar o app volta à seleção da Lia e mantém as cores salvas no navegador.
 
 A Vercel publica `dist/index.html` em `/`. As pastas de código `jogo/` e `lia-preview/` não viram prefixos da URL do jogo. Para notas internas que devem ficar fora do repositório, use `.local/`, já incluída no `.gitignore`.
+
+## Multiplayer
+
+O [Blueprint multiplayer](docs/BLUEPRINT_MULTIPLAYER.md) define a autoridade da partida, os eventos Realtime, a persistência, a reconexão e os testes para a futura integração com Supabase.

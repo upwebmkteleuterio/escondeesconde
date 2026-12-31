@@ -8,6 +8,7 @@
 import { carregarBabylon, importarModuloMovimento } from './babylonLoader';
 import { criarPosProcessoUE5 } from './posProcesso';
 import { criarControlesEntrada } from './controlesEntrada';
+import { criarRelogioSimulacao } from './relogioSimulacao';
 import { criarSistemaNpcEAudicao } from './npcEAudicao';
 import { criarPainelECache } from './painelECache';
 import type { InstanciaMotorCidade, OpcoesMotorCidade } from './tipos';
@@ -533,6 +534,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     let sistemaClones: any = null;
     let motorPartida: any = null;
     const sistemaEstamina = criarSistemaEstamina({
+        usarTempoSimulacao: true,
         onAguaMudou: (gotas: number) => {
             sistemaPoderes?.definirAguaGotas(gotas);
         },
@@ -1204,10 +1206,20 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         supervelocidadeEscalaMundo: 0.20,
     };
 
-    scene.onBeforeRenderObservable.add(() => {
-        const dt = Math.min(engine.getDeltaTime() * 0.001, 0.05);
-        const nowSec = performance.now() * 0.001;
+    const relogioSimulacao = criarRelogioSimulacao();
+    const posicaoAnterior = playerRoot.position.clone();
+    const posicaoSimulada = playerRoot.position.clone();
+    const posicaoApresentada = playerRoot.position.clone();
+    let reiniciarDeltaDoQuadro = false;
+    let moveXApresentado = 0;
+    let moveYApresentado = 0;
+    let velocidadeAnimacao = 0;
+    let freandoApresentacao = true;
+    let contextualApresentado: any = null;
+    let locomocaoApresentada: any = null;
 
+    function simularPasso(dt: number, ehNoite: boolean, dtMundo: number, camYawAtual: number) {
+        posicaoAnterior.copyFrom(playerRoot.position);
         const { joyInput, lookInput, keyState, setPlayerSprintingState } = controles;
 
         // Entrada combinada (Joystick Touch ou WASD/Setas no PC)
@@ -1228,7 +1240,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         });
         const podeCorrerAgora = querCorrer && !estadoEstamina.recuperandoFolego && !estadoEstamina.bloqueiaMovimento;
         setPlayerSprintingState(podeCorrerAgora);
-        const controleManual = seguimento.temControleManual(nowSec, lookInput.active);
 
         const onSteps = floorHeight.nearSteps(playerRoot.position.x, playerRoot.position.z);
         const targetHeading = seguimento.direcao(moveX, moveY);
@@ -1240,8 +1251,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         const multPoder = sistemaPoderes?.estado.multiplicadorVelocidade ?? 1;
         const desiredSpeed = playerState.moveSpeed * multEstamina * multPoder * inputMag;
         const targetSpeed = onSteps && !playerState.isRunningMode ? Math.min(1.65, desiredSpeed) : desiredSpeed;
-        camera.getDirectionToRef(BABYLON.Vector3.Forward(), camForwardLoco);
-        const camYawAtual = Math.atan2(camForwardLoco.x, camForwardLoco.z);
         const estadoLoco = locomocaoAvancada.atualizar(dt, {
             grounded: playerState.isGrounded,
             rolling: salto.roll !== null,
@@ -1415,41 +1424,13 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         }
         salto.update(dt);
 
-        const ehNoite = clima.modo === 'noite';
-        const escalaTempoMundo = sistemaPoderes?.estado.escalaTempoMundo ?? 1;
-        const dtMundo = dt * escalaTempoMundo;
-        const estadoVento = vento.atualizar(dtMundo);
 
-        // Animação procedural dos braços, pernas, inclinação e cabelo em camadas (quem ativou Supervelocidade roda em dt normal!)
-        const speedRatio = velAnimacao / playerState.moveSpeed;
-        poseLia(
-            dt,
-            velAnimacao,
-            playerState.isGrounded,
-            BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1),
-            salto.roll,
-            freandoAnimacao,
-            salto.numeroPulos,
-            {
-                contextual: contextualAtivo,
-                locomocao: contextualAtivo ? null : estadoLoco,
-                velocityY: playerState.velocityY,
-                vento: estadoVento,
-            }
-        );
-
-        // Pose rápida de puxar o fôlego (inclina levemente para frente respirando fundo; cancela na hora ao andar!)
-        const alvoFolegoX = estadoEstamina.puxandoFolegoAnim ? 0.34 + Math.sin(nowSec * 7.5) * 0.055 : 0;
-        playerVisual.rotation.x = BABYLON.Scalar.Lerp(playerVisual.rotation.x, alvoFolegoX, Math.min(1, dt * 10));
-
-        // Mundo 3D desacelera 3x (dtMundo) durante Supervelocidade enquanto jogador e relógio oficial seguem em tempo real!
-        postes.atualizar(playerRoot.position, ehNoite);
-        atmosfera.atualizar(dtMundo, playerRoot.position, ehNoite, estadoVento);
-        atualizarHorizonte?.(ehNoite);
-        torreSpawn.atualizar(dtMundo);
-        torreSalve.atualizar(dtMundo);
-        fumacaCaptura.atualizar(dtMundo);
-        for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dtMundo);
+        moveXApresentado = moveX;
+        moveYApresentado = moveY;
+        velocidadeAnimacao = velAnimacao;
+        freandoApresentacao = freandoAnimacao;
+        contextualApresentado = contextualAtivo;
+        locomocaoApresentada = estadoLoco;
 
         // Regra oficial: APENAS Fugitivos VIVOS (fora do Limbo) podem teletransportar na Torre do Salve (o Caçador passa direto!)
         if (modoCena === 'cidade' && !noLimboLocal && papelParam !== 'cacador' && torreSalve.estaAtiva()) {
@@ -1470,44 +1451,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 torreSalve.posicionar(prox.x, prox.y, prox.z);
             }
         }
-
-        atualizarPenumbra?.(playerRoot.position, ehNoite);
-        atualizarArvores?.(
-            dtMundo,
-            playerRoot.position,
-            playerState.velocityX,
-            playerState.velocityZ,
-            !playerState.isGrounded,
-            floorHeight,
-            estadoVento,
-            bolhaSecundaria
-        );
-
-        const tipoPisoJogador = floorHeight.surfaceType
-            ? floorHeight.surfaceType(playerRoot.position.x, playerRoot.position.z)
-            : 'concreto';
-        if (!noLimboLocal) {
-            particulasSolo.atualizarPersonagem(
-                'player',
-                dt,
-                playerRoot.position,
-                playerState.velocityX,
-                playerState.velocityZ,
-                playerState.isGrounded,
-                playerState.isRunningMode,
-                salto.roll !== null,
-                tipoPisoJogador
-            );
-        }
-        particulasSolo.atualizar(dtMundo);
-
-        if (sistemaPoderes) {
-            sistemaPoderes.atualizar(dtMundo, playerRoot.position);
-            bolhaSecundaria.raioXAtivo = Boolean(sistemaPoderes.estado.raioXAtivo);
-        }
-        // Relógio oficial de Dia/Noite sempre conta em tempo real (não desacelera!)
-        cronometroCiclo?.atualizar(dt);
-        if (npcCtrl.isEnabled()) npcCtrl.atualizar(dtMundo, nowSec);
 
         if (motorPartida) {
             motorPartida.atualizarEstadoParticipante('voce', {
@@ -1567,20 +1510,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         );
         sistemaClones?.atualizar(dtMundo, playerRoot.position, ehNoite, velocidadesPadraoTmp);
 
-        // Efeito visual "Flash" (Supervelocidade): distorção radial forte no shader + abertura cinematográfica do FOV!
-        const alvoFlash = superVelAtiva ? 0.55 + Math.min(0.45, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.45) : 0;
-        (camConfig as any).superSpeedFactor = BABYLON.Scalar.Lerp((camConfig as any).superSpeedFactor || 0, alvoFlash, Math.min(1, dt * 8));
-        const lenteBaseMm = Number(camLensSliderEl?.value || enquadramentoPadrao.lenteMm);
-        const fovAlvoFlash = calcularFov(lenteBaseMm) + ((camConfig as any).superSpeedFactor || 0) * 0.25;
-        if (superVelAtiva || Math.abs(camera.fov - fovAlvoFlash) > 0.002) {
-            camera.fov = BABYLON.Scalar.Lerp(camera.fov, fovAlvoFlash, Math.min(1, dt * 8));
-        }
-
-        if (efeitosJuiz3D) {
-            efeitosJuiz3D.atualizar(dt);
-        }
-
-        bombaFumaca?.atualizar(dt, estadoVento, camera.position, obterPersonagensNaFumaca);
         if (motorPartida && !motorPartida.encerrada) {
             motorPartida.atualizar(dt);
             juizOnisciente?.atualizar(dt, motorPartida.obterTodos());
@@ -1599,11 +1528,150 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     }
                 }
             }
-            if (emPartida && cronometroCiclo && cronometroCiclo.estado.ciclosCompletos >= 1) {
-                motorPartida.encerrar('time_up');
-            }
         }
 
+
+        // Renascimentos e portais devem aparecer de imediato, sem interpolar através da cidade.
+        if (BABYLON.Vector3.DistanceSquared(posicaoAnterior, playerRoot.position) > 1) {
+            posicaoAnterior.copyFrom(playerRoot.position);
+        }
+        posicaoSimulada.copyFrom(playerRoot.position);
+    }
+
+    scene.onBeforeRenderObservable.add(() => {
+        const deltaQuadro = reiniciarDeltaDoQuadro ? 0 : engine.getDeltaTime() * 0.001;
+        reiniciarDeltaDoQuadro = false;
+        const dt = Math.min(deltaQuadro, 0.05);
+        const nowSec = performance.now() * 0.001;
+        const ehNoite = clima.modo === 'noite';
+        const controleManual = seguimento.temControleManual(nowSec, controles.lookInput.active);
+        camera.getDirectionToRef(BABYLON.Vector3.Forward(), camForwardLoco);
+        const camYawAtual = Math.atan2(camForwardLoco.x, camForwardLoco.z);
+
+        // Os prazos absolutos são avaliados no começo do quadro para valer em todos os passos.
+        cronometroCiclo?.atualizar(dt);
+        sistemaPoderes?.atualizarDuracaoPoder();
+        const dtMundo = dt * (sistemaPoderes?.estado.escalaTempoMundo ?? 1);
+        const estadoVento = vento.atualizar(dtMundo);
+        bolhaSecundaria.raioXAtivo = Boolean(sistemaPoderes?.estado.raioXAtivo);
+        if (emPartida && cronometroCiclo && cronometroCiclo.estado.ciclosCompletos >= 1 && !motorPartida?.encerrada) {
+            motorPartida?.encerrar('time_up');
+        }
+
+        bombaFumaca?.atualizar(dt, estadoVento, camera.position, obterPersonagensNaFumaca);
+        if (!posicaoSimulada.equals(playerRoot.position)) {
+            posicaoAnterior.copyFrom(playerRoot.position);
+            posicaoSimulada.copyFrom(playerRoot.position);
+        }
+        const alfa = relogioSimulacao.avancar(deltaQuadro, passo => {
+            const escalaMundo = sistemaPoderes?.estado.escalaTempoMundo ?? 1;
+            simularPasso(passo, ehNoite, passo * escalaMundo, camYawAtual);
+        });
+        BABYLON.Vector3.LerpToRef(posicaoAnterior, posicaoSimulada, alfa, posicaoApresentada);
+
+        const visualX = posicaoApresentada.x - playerRoot.position.x;
+        const visualZ = posicaoApresentada.z - playerRoot.position.z;
+        const cosHeading = Math.cos(playerState.heading);
+        const sinHeading = Math.sin(playerState.heading);
+        playerVisual.position.set(
+            cosHeading * visualX - sinHeading * visualZ,
+            posicaoApresentada.y - playerRoot.position.y,
+            sinHeading * visualX + cosHeading * visualZ
+        );
+
+        const moveX = moveXApresentado;
+        const moveY = moveYApresentado;
+        const noLimboLocal = Boolean(motorPartida?.estaNoLimboLocal?.());
+        const movendo = Math.hypot(moveX, moveY) > 0 && !noLimboLocal;
+        const actualSpeed = noLimboLocal ? 0 : Math.hypot(playerState.velocityX, playerState.velocityZ);
+        const estadoEstamina = sistemaEstamina.estado;
+        const velAnimacao = noLimboLocal ? 0 : velocidadeAnimacao;
+        const freandoAnimacao = freandoApresentacao;
+        const contextualAtivo = contextualApresentado;
+        const estadoLoco = locomocaoApresentada;
+        const superVelAtiva = Boolean(sistemaPoderes?.estado.supervelocidadeAtiva);
+
+        // Animação procedural dos braços, pernas, inclinação e cabelo em camadas (quem ativou Supervelocidade roda em dt normal!)
+        const speedRatio = velAnimacao / playerState.moveSpeed;
+        poseLia(
+            dt,
+            velAnimacao,
+            playerState.isGrounded,
+            BABYLON.Scalar.Clamp((velAnimacao - playerState.walkSpeed) / (playerState.runSpeed - playerState.walkSpeed), 0, 1),
+            salto.roll,
+            freandoAnimacao,
+            salto.numeroPulos,
+            {
+                contextual: contextualAtivo,
+                locomocao: contextualAtivo ? null : estadoLoco,
+                velocityY: playerState.velocityY,
+                vento: estadoVento,
+            }
+        );
+
+        // Pose rápida de puxar o fôlego (inclina levemente para frente respirando fundo; cancela na hora ao andar!)
+        const alvoFolegoX = estadoEstamina.puxandoFolegoAnim ? 0.34 + Math.sin(nowSec * 7.5) * 0.055 : 0;
+        playerVisual.rotation.x = BABYLON.Scalar.Lerp(playerVisual.rotation.x, alvoFolegoX, Math.min(1, dt * 10));
+
+        // Mundo 3D desacelera 3x (dtMundo) durante Supervelocidade enquanto jogador e relógio oficial seguem em tempo real!
+        postes.atualizar(playerRoot.position, ehNoite);
+        atmosfera.atualizar(dtMundo, playerRoot.position, ehNoite, estadoVento);
+        atualizarHorizonte?.(ehNoite);
+        torreSpawn.atualizar(dtMundo);
+        torreSalve.atualizar(dtMundo);
+        fumacaCaptura.atualizar(dtMundo);
+        for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dtMundo);
+
+        atualizarPenumbra?.(playerRoot.position, ehNoite);
+        atualizarArvores?.(
+            dtMundo,
+            playerRoot.position,
+            playerState.velocityX,
+            playerState.velocityZ,
+            !playerState.isGrounded,
+            floorHeight,
+            estadoVento,
+            bolhaSecundaria
+        );
+
+        const tipoPisoJogador = floorHeight.surfaceType
+            ? floorHeight.surfaceType(playerRoot.position.x, playerRoot.position.z)
+            : 'concreto';
+        if (!noLimboLocal) {
+            particulasSolo.atualizarPersonagem(
+                'player',
+                dt,
+                playerRoot.position,
+                playerState.velocityX,
+                playerState.velocityZ,
+                playerState.isGrounded,
+                playerState.isRunningMode,
+                salto.roll !== null,
+                tipoPisoJogador
+            );
+        }
+        particulasSolo.atualizar(dtMundo);
+
+        if (sistemaPoderes) {
+            sistemaPoderes.atualizar(dtMundo, playerRoot.position, { atualizarDuracao: false });
+            bolhaSecundaria.raioXAtivo = Boolean(sistemaPoderes.estado.raioXAtivo);
+        }
+        if (npcCtrl.isEnabled()) npcCtrl.atualizar(dtMundo, nowSec);
+
+        // Efeito visual "Flash" (Supervelocidade): distorção radial forte no shader + abertura cinematográfica do FOV!
+        const alvoFlash = superVelAtiva ? 0.55 + Math.min(0.45, (actualSpeed / Math.max(1, playerState.runSpeed)) * 0.45) : 0;
+        (camConfig as any).superSpeedFactor = BABYLON.Scalar.Lerp((camConfig as any).superSpeedFactor || 0, alvoFlash, Math.min(1, dt * 8));
+        const lenteBaseMm = Number(camLensSliderEl?.value || enquadramentoPadrao.lenteMm);
+        const fovAlvoFlash = calcularFov(lenteBaseMm) + ((camConfig as any).superSpeedFactor || 0) * 0.25;
+        if (superVelAtiva || Math.abs(camera.fov - fovAlvoFlash) > 0.002) {
+            camera.fov = BABYLON.Scalar.Lerp(camera.fov, fovAlvoFlash, Math.min(1, dt * 8));
+        }
+
+        if (efeitosJuiz3D) {
+            efeitosJuiz3D.atualizar(dt);
+        }
+
+        bombaFumaca?.atualizar(dt, estadoVento, camera.position, obterPersonagensNaFumaca);
         sombras.atualizar(playerRoot.position, ehNoite);
         if (modoCena === 'cidade') {
             ouvintePosTmp.x = playerRoot.position.x;
@@ -1758,9 +1826,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         camConfig.lookAheadOffset.z = BABYLON.Scalar.Lerp(camConfig.lookAheadOffset.z, desiredLookAheadZ, Math.min(1.0, dt * 4.5));
 
         idealPivotTmp.set(
-            playerRoot.position.x + camConfig.lookAheadOffset.x,
-            playerRoot.position.y + 1.55,
-            playerRoot.position.z + camConfig.lookAheadOffset.z
+            posicaoApresentada.x + camConfig.lookAheadOffset.x,
+            posicaoApresentada.y + 1.55,
+            posicaoApresentada.z + camConfig.lookAheadOffset.z
         );
         const followFactor = Math.min(1.0, dt * camConfig.followSmoothSpeed);
         BABYLON.Vector3.LerpToRef(camConfig.smoothTarget, idealPivotTmp, followFactor, camConfig.smoothTarget);
@@ -1879,6 +1947,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         (e: Event) => {
             e.preventDefault();
             contextoPerdido = true;
+            relogioSimulacao.resetar();
+            posicaoAnterior.copyFrom(playerRoot.position);
+            reiniciarDeltaDoQuadro = true;
             notificarRecuperacaoContexto();
         },
         false
@@ -1896,6 +1967,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     );
 
     on(document, 'visibilitychange', () => {
+        if (document.hidden) controles.limparEntrada();
+        relogioSimulacao.resetar();
+        posicaoAnterior.copyFrom(playerRoot.position);
+        reiniciarDeltaDoQuadro = true;
         if (!document.hidden && !disposed) {
             if (contextoPerdido) notificarRecuperacaoContexto();
             else engine.resize();

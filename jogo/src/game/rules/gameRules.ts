@@ -33,7 +33,7 @@ export interface TabelaBlueprint {
 export const GAME_RULES = {
     meta: {
         nomeJogo: 'HIDEFALL',
-        versaoBlueprint: '1.1',
+        versaoBlueprint: '1.2',
         cicloDiaNoiteMinutos: 7,
         vocabulario: {
             papelBusca: 'Caçador',
@@ -43,6 +43,12 @@ export const GAME_RULES = {
             rankingBusca: 'Melhor Caçador',
             rankingFuga: 'Melhor Fugitivo',
         },
+    },
+
+    simulacaoLocal: {
+        resumo: 'Movimento, colisões e estamina avançam em passos fixos. A Cidade continua desenhando na frequência disponível, e a posição visual da Lia é suavizada entre passos.',
+        clocks: 'O relógio da rodada e os prazos dos poderes seguem o tempo oficial. A Supervelocidade só desacelera os sistemas previstos pela regra do poder.',
+        retomada: 'A recuperação de passos é limitada. Ao voltar de uma tela bloqueada ou perda de contexto, o jogo retoma sem executar retroativamente as entradas da pausa.',
     },
 
     vidaECaptura: {
@@ -475,8 +481,17 @@ export const GAME_RULES = {
     },
 
     supabaseBlueprint: {
-        camadaTempoReal: 'Supabase Realtime (Presence + Broadcast) no canal privado servidor:<id> com Host Migration automática (se o anfitrião cair, o 2º jogador online assume como Juiz). Não grava posição por frame no Postgres.',
-        camadaPersistencia: 'Persistência Híbrida já pré-preparada em /services (matchesService.ts): 1) Gravação IMEDIATA a cada captura (`match_events` INSERT + `match_results` UPSERT); 2) Checkpoint periódico automático a cada 60s (e virada Dia→Noite) gravando os totais acumulados (`seconds_spotted`, `survival_seconds`, `hunter_spotting_seconds`); 3) Futuro Modo Offline no PWA comparando `updated_at` do cache local com o banco ao reconectar.',
+        status: 'Contrato planejado. A Cidade atual roda com bots locais. O transporte online, a reconexão e a troca de anfitrião ainda serão integrados.',
+        camadaTempoReal: 'Canal privado por sala e partida. Presence sinaliza disponibilidade. Broadcast transporta comandos, snapshots e eventos validados em uma cadência independente dos FPS.',
+        camadaPersistencia: 'O Postgres guarda membros, dados da partida, capturas, checkpoints e resultados. As posições fluem pelo Realtime. Os serviços atuais preparam a estrutura de persistência local.',
+        contratoOnline: [
+            { titulo: 'Movimento online', regra: 'Entrada numerada, resposta local imediata, confirmação pelo anfitrião e reaplicação das entradas pendentes. Os participantes remotos são suavizados entre snapshots ordenados.' },
+            { titulo: 'Autoridade e regras', regra: 'O anfitrião valida posições, colisões, captura, vida, inventário, poderes e energia do Juiz. Cada evento aceito tem ID e horário para evitar execução em duplicidade.' },
+            { titulo: 'Poderes e relógio', regra: 'Eventos transitórios incluem início, fim e dados do efeito. Na Bomba de Fumaça, incluem o ator e o ponto de impacto. Quem voltar à partida recebe os efeitos ainda ativos e as recargas vigentes.' },
+            { titulo: 'Ausência e retomada', regra: 'Sem comandos por tempo suficiente, o jogador para e permanece capturável durante a tolerância. Ao voltar, recebe o estado completo da rodada e retoma sem reproduzir entradas vencidas.' },
+            { titulo: 'Troca de anfitrião', regra: 'O backend confirma uma única autoridade e incrementa o epoch. Clientes descartam mensagens do anfitrião anterior. O relógio, a janela de ausência do Caçador e os eventos da partida são preservados.' },
+            { titulo: 'Aceitação', regra: 'Testar dois celulares, atraso, perda, duplicação, mensagens fora de ordem, tela bloqueada e troca de anfitrião. O documento docs/BLUEPRINT_MULTIPLAYER.md detalha mensagens e critérios de verificação.' },
+        ],
         tabelas: [
             {
                 nome: 'profiles',

@@ -3,6 +3,7 @@ import BotaoVoltar from '@/components/BotaoVoltar';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { GAME_RULES } from '@/game/rules/gameRules';
 import { REGRAS_JUIZ_PADRAO } from '@/game/engine/regrasJuiz';
+import { MAX_PASSOS_POR_QUADRO, SIMULACAO_HZ } from '@/game/engine/relogioSimulacao';
 
 type AbaRegras = 'vida' | 'estamina' | 'poderes' | 'bots' | 'juiz' | 'ranking' | 'supabase';
 
@@ -66,6 +67,12 @@ export default function RulesBlueprintScreen() {
                 {/* ABA 1: VIDA & CAPTURA */}
                 {aba === 'vida' && (
                     <section className="grid gap-4 sm:grid-cols-2">
+                        <article className="rounded-3xl border border-sky-400/25 bg-sky-500/10 p-5 text-sm text-slate-200">
+                            <h2 className="mb-2 font-bold text-sky-200">Simulação e relógio da partida</h2>
+                            <p>{GAME_RULES.simulacaoLocal.resumo}</p>
+                            <p className="mt-2 text-xs">{SIMULACAO_HZ} passos por segundo, com recuperação de até {MAX_PASSOS_POR_QUADRO} passos por quadro.</p>
+                            <p className="mt-2 text-xs">{GAME_RULES.simulacaoLocal.clocks} {GAME_RULES.simulacaoLocal.retomada}</p>
+                        </article>
                         <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
                             <h2 className="mb-3 text-base font-bold text-rose-300">❤️ Decaimento &amp; Regeneração</h2>
                             <ul className="space-y-2.5 text-sm text-slate-200">
@@ -813,7 +820,7 @@ export default function RulesBlueprintScreen() {
                     <section className="space-y-4">
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="rounded-2xl border border-cyan-400/25 bg-cyan-500/10 p-4 text-xs text-cyan-100">
-                                <strong className="mb-1 block uppercase tracking-wider text-cyan-300">Tempo Real (30–60 FPS)</strong>
+                                <strong className="mb-1 block uppercase tracking-wider text-cyan-300">Tempo Real (Realtime)</strong>
                                 {GAME_RULES.supabaseBlueprint.camadaTempoReal}
                             </div>
                             <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-4 text-xs text-emerald-100">
@@ -821,6 +828,19 @@ export default function RulesBlueprintScreen() {
                                 {GAME_RULES.supabaseBlueprint.camadaPersistencia}
                             </div>
                         </div>
+
+                        <article className="rounded-3xl border border-cyan-400/25 bg-white/5 p-5">
+                            <h2 className="mb-2 font-bold text-cyan-200">Contrato multiplayer</h2>
+                            <p className="mb-4 text-xs text-slate-300">{GAME_RULES.supabaseBlueprint.status}</p>
+                            <dl className="grid gap-4 text-sm text-slate-200 sm:grid-cols-2">
+                                {GAME_RULES.supabaseBlueprint.contratoOnline.map(({ titulo, regra }) => (
+                                    <div key={titulo}>
+                                        <dt className="font-semibold text-white">{titulo}</dt>
+                                        <dd className="mt-1 text-xs leading-relaxed">{regra}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </article>
 
                         <div className="space-y-4">
                             {GAME_RULES.supabaseBlueprint.tabelas.map(tab => (

@@ -31,7 +31,7 @@ export const REGRAS_ESTAMINA = {
     delayRecargaNormalSegundos: 0.6,
 };
 
-export function criarSistemaEstamina({ onAguaMudou } = {}) {
+export function criarSistemaEstamina({ onAguaMudou, usarTempoSimulacao = false } = {}) {
     const barFill = document.getElementById('staminaBarFill');
 
     const estado = {
@@ -113,10 +113,13 @@ export function criarSistemaEstamina({ onAguaMudou } = {}) {
         return true;
     }
 
-    function atualizar(_dtFrame, { tentandoCorrer, movendo }) {
-        const agora = agoraMs();
-        const dt = Math.min(Math.max(0, (agora - ultimoTickMs) / 1000), 0.25);
-        ultimoTickMs = agora;
+    function atualizar(dtPasso, { tentandoCorrer, movendo }) {
+        let dt = dtPasso;
+        if (!usarTempoSimulacao) {
+            const agora = agoraMs();
+            dt = Math.min(Math.max(0, (agora - ultimoTickMs) / 1000), 0.25);
+            ultimoTickMs = agora;
+        }
 
         if (estado.recuperandoFolego) {
             // 1. Primeiros 2.0 segundos após zerar: descanso FORÇADO (para de andar e correr obrigatoriamente!)

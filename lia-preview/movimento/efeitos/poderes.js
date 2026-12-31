@@ -1656,7 +1656,7 @@ export function criarSistemaPoderes(scene, {
 
     let tempo = 0;
     let ultimoSegRecargaFumaca = 0;
-    function atualizar(dt, playerPosRaw) {
+    function atualizar(dt, playerPosRaw, { atualizarDuracao = true } = {}) {
         tempo += dt;
         const agora = agoraMs();
         const playerPos = estaNoLimbo?.() ? null : playerPosRaw;
@@ -1746,10 +1746,14 @@ export function criarSistemaPoderes(scene, {
             }
         }
 
-        // 3. Atualiza shaders GLSL reais (Predador + Raio-X Lente Circular) e temporizador de 10s por Timestamp real
+        // 3. Atualiza shaders GLSL (Predador + Raio-X) e os prazos reais dos slots.
         estado.progressoInvisibilidade = controladorPredador.atualizar(dt, playerPos);
         controladorRaioX.atualizar(dt, playerPos);
+        if (atualizarDuracao) atualizarDuracaoPoder();
+    }
 
+    function atualizarDuracaoPoder() {
+        const agora = agoraMs();
         if (!estado.ativo && estado.bombaFumacaDisponivelEmMs > 0) {
             const recarga = Math.max(0, Math.ceil((estado.bombaFumacaDisponivelEmMs - agora) / 1000));
             if (recarga !== ultimoSegRecargaFumaca) {
@@ -1943,6 +1947,7 @@ export function criarSistemaPoderes(scene, {
     return {
         estado,
         atualizar,
+        atualizarDuracaoPoder,
         ativarPoder,
         coletarPoderMisterioso,
         limparSlots,
