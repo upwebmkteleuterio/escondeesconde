@@ -17,6 +17,10 @@ const ESTILOS_CIDADE_HUD = `
     box-sizing: border-box;
     user-select: none;
     -webkit-user-select: none;
+}
+.cidade-stage-root #renderCanvas,
+.cidade-stage-root #leftTouchZone,
+.cidade-stage-root #rightTouchZone {
     -webkit-touch-callout: none;
     touch-action: none;
 }
@@ -25,7 +29,6 @@ const ESTILOS_CIDADE_HUD = `
     height: 100%;
     display: block;
     outline: none;
-    touch-action: none;
 }
 .cidade-stage-root #joystickBase.em-corrida {
     border-color: #f6cf7a;
@@ -70,14 +73,14 @@ const ESTILOS_CIDADE_HUD = `
     max-height: calc(100dvh - 76px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    touch-action: pan-y !important;
+    touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
 }
 .cidade-stage-root .scrollable-menu * {
     touch-action: pan-y;
 }
 .cidade-stage-root .scrollable-menu input[type="range"] {
-    touch-action: pan-x !important;
+    touch-action: pan-x;
 }
 .cidade-stage-root .scrollable-menu::-webkit-scrollbar {
     width: 5px;
@@ -201,13 +204,19 @@ export default function CidadeHudOverlay({
             </div>
 
             {/* MODAL RÁPIDO CASO O CELULAR BLOQUEIE CÓPIA AUTOMÁTICA */}
-            <div id="copyModal" className="fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4">
-                <div className="glass-hud rounded-2xl p-4 w-full max-w-md space-y-2.5">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-sky-300">📋 Todas as Configurações (JSON)</span>
+            <div
+                id="copyModal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="copyModalTitle"
+                className="fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4"
+            >
+                <div className="glass-hud flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col gap-2.5 rounded-2xl p-4">
+                    <div className="flex shrink-0 items-center justify-between">
+                        <span id="copyModalTitle" className="text-xs font-bold uppercase tracking-wider text-sky-300">📋 Todas as Configurações (JSON)</span>
                         <button id="closeCopyModalBtn" type="button" className="text-xs px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">Fechar</button>
                     </div>
-                    <textarea id="copyModalTextarea" readOnly rows={10} className="w-full rounded-xl bg-slate-950/90 border border-white/15 p-2.5 text-[11px] font-mono text-sky-100" />
+                    <textarea id="copyModalTextarea" readOnly rows={10} className="min-h-0 w-full resize-none touch-pan-y overscroll-contain rounded-xl bg-slate-950/90 border border-white/15 p-2.5 text-[11px] font-mono text-sky-100" />
                 </div>
             </div>
 

@@ -120,13 +120,13 @@ export default function HidefallModal({
                 )}
 
                 {/* Conteúdo rolável para caber sempre no celular na horizontal */}
-                <div className={`relative overflow-y-auto px-4 ${titulo ? 'py-3.5 sm:px-6 sm:py-4' : 'pt-4 pb-3.5 sm:px-5 sm:pt-4.5 sm:pb-4'}`}>
+                <div className={`relative min-h-0 touch-pan-y overflow-y-auto overscroll-contain px-4 ${titulo ? 'py-3.5 sm:px-6 sm:py-4' : 'pt-4 pb-3.5 sm:px-5 sm:pt-4.5 sm:pb-4'}`}>
                     {children}
                 </div>
 
                 {/* Rodapé opcional */}
                 {rodape && (
-                    <div className="relative flex items-center justify-between gap-3 border-t border-[#f5c451]/15 px-5 py-3 sm:px-6">
+                    <div className="relative flex shrink-0 items-center justify-between gap-3 border-t border-[#f5c451]/15 px-5 py-3 sm:px-6">
                         {rodape}
                     </div>
                 )}
