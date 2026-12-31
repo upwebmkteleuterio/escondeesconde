@@ -189,7 +189,7 @@ export const GAME_RULES = {
                 cargasMaximas: 3,
                 resumo: 'Cria uma cortina de fumaça de cerca de 8 m de diâmetro por 6 segundos.',
                 detalhes: [
-                    'Uma carga por ativação. O intervalo de 15 segundos começa no lançamento, com cerca de 9 segundos de espera após a fumaça dissipar.',
+                    'Uma carga por ativação. O contador de 5 segundos começa no lançamento, e o próximo poder já pode ser ativado quando ele zerar. A fumaça anterior dura 6 segundos após o impacto.',
                     'O trecho denso da nuvem interrompe a visão do caçador e a perda de vida por avistamento. A captura por toque continua valendo.',
                     'O vento desloca a nuvem de leve, e quem corre através dela arrasta um breve rastro visual.',
                     'A ativação conta para a energia do Juiz como os demais poderes. Disponível para o jogador com três cargas, inclusive quando é líder.',

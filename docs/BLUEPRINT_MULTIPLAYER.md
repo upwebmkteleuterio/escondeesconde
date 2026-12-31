@@ -30,7 +30,7 @@ Todo evento carrega matchId e epoch de autoridade. Snapshots carregam tick do an
 | resync_request / full_state | Pedido após reconexão. A resposta inclui relógio, posições, capturas, vida, inventário, recargas, efeitos ativos, energia do Juiz e tick confirmado. | Jogador para autoridade atual. Autoridade para jogador. |
 | authority_changed | hostId confirmado, novo epoch e referência para recuperar o último estado aceito. | Mudança confirmada pelo backend e anunciada à sala. |
 
-Exemplo de poder transitório: Bomba de Fumaça. O anfitrião valida carga, recarga e ponto de impacto. Informa quem ativou, eventId, posição, instante de início e de fim da nuvem. A autoridade usa o volume de fumaça para julgar a visão. Cada cliente desenha o efeito e seu rastro localmente. Num retorno durante o efeito, o estado completo inclui as nuvens ainda ativas e o prazo restante.
+Exemplo de poder transitório: Bomba de Fumaça. O anfitrião valida carga, recarga de 5 segundos e ponto de impacto. A nuvem dura 6 segundos após o impacto e continua ativa após o desbloqueio do próximo poder. Informa quem ativou, eventId, posição, instante de início e de fim da nuvem. A autoridade usa o volume de fumaça para julgar a visão. Cada cliente desenha o efeito e seu rastro localmente. Num retorno durante o efeito, o estado completo inclui as nuvens ainda ativas e o prazo restante.
 
 ## Desconexão, retorno e mudança de anfitrião
 

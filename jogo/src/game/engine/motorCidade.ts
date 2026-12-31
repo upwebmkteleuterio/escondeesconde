@@ -675,7 +675,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         audioEngine.tocarFumaca3D(pos, 0.48);
     };
     const bombaFumaca = suportaSistemasJogo
-        ? criarBombaFumaca(scene, BABYLON, { onImpacto: fumacaCaptura.estourar })
+        ? criarBombaFumaca(scene, BABYLON, {
+              onImpacto: (pos: { x: number; y: number; z: number }) => audioEngine.tocarFumaca3D(pos, 0.48),
+          })
         : null;
     const atorFumacaPlayground = { id: 'voce', x: 0, z: 0, capturado: false };
     const obterPersonagensNaFumaca = () => {
@@ -696,9 +698,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onJogadorCapturado: (fug: ParticipanteSnapshotJuiz & { invisivel?: boolean }, cacador: ParticipanteSnapshotJuiz | null) => {
                       const cacadorComPoderAtivo =
                           cacador?.ehLocal
-                              ? Boolean(sistemaPoderes?.estado?.ativo && (
-                                  sistemaPoderes.estado.poderId !== 'bomba_fumaca' || bombaFumaca?.efeitoAtivo()
-                              ))
+                              ? Boolean(sistemaPoderes?.estado?.ativo || bombaFumaca?.efeitoAtivo())
                               : Boolean(
                                     multiplayerTeste?.bots?.some(
                                         (b: any) => b.id === cacador?.id && Boolean(b.poderAtivo)
@@ -1671,7 +1671,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             efeitosJuiz3D.atualizar(dt);
         }
 
-        bombaFumaca?.atualizar(dt, estadoVento, camera.position, obterPersonagensNaFumaca);
         sombras.atualizar(playerRoot.position, ehNoite);
         if (modoCena === 'cidade') {
             ouvintePosTmp.x = playerRoot.position.x;
