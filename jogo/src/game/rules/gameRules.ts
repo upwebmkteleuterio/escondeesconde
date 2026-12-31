@@ -7,7 +7,7 @@
  */
 
 export interface RegraPoder {
-    id: 'adrenalina' | 'invisibilidade' | 'raio_x' | 'clones' | 'supervelocidade';
+    id: 'adrenalina' | 'invisibilidade' | 'raio_x' | 'clones' | 'supervelocidade' | 'bomba_fumaca';
     nome: string;
     icone: string;
     corHex: string;
@@ -100,7 +100,7 @@ export const GAME_RULES = {
         duracaoPadraoSegundos: 10,
         cargasPadrao: 3,
         bloqueioDuploCliqueEnquantoAtivo: true,
-        hudDescricao: 'Nasce e renasce SEM poderes (0/3). 3 bolinhas (slots independentes) em arco ao redor do pulo, cada uma com 1 linha fina dividida em 3 arcos (3 usos de 10s). Só preenche slot vazio; com os 3 cheios, passa direto.',
+        hudDescricao: 'Nasce e renasce SEM poderes (0/3). 3 bolinhas (slots independentes) em arco ao redor do pulo, cada uma com 3 arcos para indicar cargas e descarregamento. Só preenche slot vazio; com os 3 cheios, passa direto.',
         coletaDescricao: 'Cards hexagonais misteriosos (?) flutuando na rua. Ao encostar, revela o poder e faz animação sendo sugado para dentro da bolinha.',
         lista: [
             {
@@ -172,6 +172,21 @@ export const GAME_RULES = {
                     'Durante 10s, todo o mundo 3D (outros jogadores/bots, clones, vento, árvores, folhas, cards e partículas) roda a 20% da velocidade normal (5× mais lento).',
                     'Quem ativou o poder se move em tempo real com +18% de velocidade, abertura dinâmica do FOV e efeito radial ciano-elétrico estilo Flash nas bordas da tela.',
                     'O relógio oficial da partida (07:00 Dia/Noite) continua contando em tempo real normal para manter todos os celulares sincronizados.',
+                ],
+            },
+            {
+                id: 'bomba_fumaca',
+                nome: 'Bomba de Fumaça',
+                icone: '🌫️',
+                corHex: '#94a8c3',
+                duracaoSegundos: 6,
+                cargasMaximas: 3,
+                resumo: 'Cria uma cortina de fumaça de cerca de 8 m de diâmetro por 6 segundos.',
+                detalhes: [
+                    'Uma carga por ativação. O intervalo de 15 segundos começa no lançamento, com cerca de 9 segundos de espera após a fumaça dissipar.',
+                    'O trecho denso da nuvem interrompe a visão do caçador e a perda de vida por avistamento. A captura por toque continua valendo.',
+                    'O vento desloca a nuvem de leve, e quem corre através dela arrasta um breve rastro visual.',
+                    'A ativação conta para a energia do Juiz como os demais poderes. Disponível para o jogador com três cargas, inclusive quando é líder.',
                 ],
             },
         ] as RegraPoder[],

@@ -69,7 +69,7 @@ export function segmentoBloqueadoPorPredio(ax, az, bx, bz, obstaculos) {
     return false;
 }
 
-export function avaliarVisaoCacador(cacador, alvo, obstaculos) {
+export function avaliarVisaoCacador(cacador, alvo, obstaculos, fumacaBloqueiaVisao) {
     if (!cacador || !alvo || alvo.capturado || (alvo.protecaoRespawn || 0) > 0) {
         return { vendo: false, distancia: Infinity, atravesDeParede: false, toque: false };
     }
@@ -96,6 +96,9 @@ export function avaliarVisaoCacador(cacador, alvo, obstaculos) {
         return { vendo: false, distancia: dist, atravesDeParede: false, toque: false };
     }
 
+    if (fumacaBloqueiaVisao?.(cacador, alvo)) {
+        return { vendo: false, distancia: dist, atravesDeParede: false, toque: false };
+    }
     const bloqueado = segmentoBloqueadoPorPredio(cacador.x, cacador.z, alvo.x, alvo.z, obstaculos);
     if (!bloqueado) {
         return { vendo: true, distancia: dist, atravesDeParede: false, toque: false };
@@ -115,6 +118,7 @@ export function criarMotorPartida({
     onEncerrarPartida,
     onJogadorCapturado,
     onJogadorRenascer,
+    fumacaBloqueiaVisao,
 } = {}) {
     const participantes = new Map();
     let encerrada = false;
@@ -573,7 +577,7 @@ export function criarMotorPartida({
             vivosCount++;
             fug.survivalSeconds += dt;
 
-            const vis = avaliarVisaoCacador(cacador, fug, obstaculos);
+            const vis = avaliarVisaoCacador(cacador, fug, obstaculos, fumacaBloqueiaVisao);
             if (vis.vendo) {
                 cacadorVendoAlguem = true;
                 fug.sendoVisto = true;

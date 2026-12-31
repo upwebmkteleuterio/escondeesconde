@@ -246,6 +246,7 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
                     <button class="hf-qa-btn cyan" data-qa="poder-raio_x">Dar Raio-X</button>
                     <button class="hf-qa-btn cyan" data-qa="poder-clones">Dar Clones</button>
                     <button class="hf-qa-btn cyan" data-qa="poder-supervelocidade">Dar Parar Tempo</button>
+                    <button class="hf-qa-btn cyan" data-qa="poder-bomba_fumaca">Dar Bomba de Fumaça</button>
                     <button class="hf-qa-btn" data-qa="poder-limpar">Limpar Slots</button>
                     <button class="hf-qa-btn gold" data-qa="spawn-card">Trazer Card ? à Frente</button>
                     <button class="hf-qa-btn cyan" data-qa="spawn-agua">Trazer Água à Frente</button>

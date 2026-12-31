@@ -172,9 +172,9 @@ export default function RulesBlueprintScreen() {
                 {aba === 'poderes' && (
                     <section className="space-y-4">
                         <div className="rounded-3xl border border-amber-300/25 bg-amber-400/10 p-4 text-sm text-amber-100">
-                            <strong>Regra global dos poderes:</strong> todos duram{' '}
-                            <span className="font-mono font-bold">{GAME_RULES.poderes.duracaoPadraoSegundos}s</span>, possuem{' '}
-                            <span className="font-mono font-bold">{GAME_RULES.poderes.cargasPadrao} cargas</span> (3 arcos em volta do botão) e bloqueiam duplo clique acidental enquanto ativos. {GAME_RULES.poderes.coletaDescricao}
+                            <strong>Regra dos poderes.</strong> Cada poder tem sua duração e quantidade de cargas.
+                            A interface mostra os usos nos arcos em volta do botão e bloqueia uma nova ativação durante
+                            o descarregamento. {GAME_RULES.poderes.coletaDescricao}
                         </div>
 
                         <div className="grid gap-4 md:grid-cols-3">

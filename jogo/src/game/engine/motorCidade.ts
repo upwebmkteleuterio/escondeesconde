@@ -141,6 +141,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         { criarParticulasSolo },
         { criarTorreEnergia },
         { criarFumacaCaptura },
+        { criarBombaFumaca },
         { criarSistemaPoderes },
         { criarSistemaClones },
         { criarCronometroCiclo },
@@ -176,6 +177,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         importarModuloMovimento('efeitos/particulasSolo.js'),
         importarModuloMovimento('efeitos/torreEnergia.js'),
         importarModuloMovimento('efeitos/fumacaCaptura.js'),
+        importarModuloMovimento('efeitos/bombaFumaca.js'),
         importarModuloMovimento('efeitos/poderes.js'),
         importarModuloMovimento('efeitos/clones.js'),
         importarModuloMovimento('cenario/cronometroCiclo.js'),
@@ -571,6 +573,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   onAtivarClones: (duracaoSegundos: number) => {
                       sistemaClones?.ativar(playerRoot.position, playerState.heading, duracaoSegundos);
                   },
+                  onAtivarBombaFumaca: () => {
+                      const { x, y, z } = playerRoot.position;
+                      bombaFumaca?.disparar({ x, y: y + 0.9, z }, { x, y: floorHeight(x, z) + 0.08, z });
+                  },
                   onEncerrarClones: () => {
                       sistemaClones?.desativar(true);
                   },
@@ -666,6 +672,16 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         estourarFumacaBase(pos);
         audioEngine.tocarFumaca3D(pos, 0.48);
     };
+    const bombaFumaca = suportaSistemasJogo
+        ? criarBombaFumaca(scene, BABYLON, { onImpacto: fumacaCaptura.estourar })
+        : null;
+    const atorFumacaPlayground = { id: 'voce', x: 0, z: 0, capturado: false };
+    const obterPersonagensNaFumaca = () => {
+        if (motorPartida) return motorPartida.obterTodos();
+        atorFumacaPlayground.x = playerRoot.position.x;
+        atorFumacaPlayground.z = playerRoot.position.z;
+        return [atorFumacaPlayground];
+    };
     let indiceTorreRespawnBot = 0;
 
     motorPartida =
@@ -674,10 +690,13 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   papelJogador: papelParam,
                   servidorId: servidorParam,
                   obstaculos: buildingData,
+                  fumacaBloqueiaVisao: bombaFumaca?.bloqueiaVisao,
                   onJogadorCapturado: (fug: ParticipanteSnapshotJuiz & { invisivel?: boolean }, cacador: ParticipanteSnapshotJuiz | null) => {
                       const cacadorComPoderAtivo =
                           cacador?.ehLocal
-                              ? Boolean(sistemaPoderes?.estado?.slots?.some((s: any) => s.ativo))
+                              ? Boolean(sistemaPoderes?.estado?.ativo && (
+                                  sistemaPoderes.estado.poderId !== 'bomba_fumaca' || bombaFumaca?.efeitoAtivo()
+                              ))
                               : Boolean(
                                     multiplayerTeste?.bots?.some(
                                         (b: any) => b.id === cacador?.id && Boolean(b.poderAtivo)
@@ -1561,6 +1580,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             efeitosJuiz3D.atualizar(dt);
         }
 
+        bombaFumaca?.atualizar(dt, estadoVento, camera.position, obterPersonagensNaFumaca);
         if (motorPartida && !motorPartida.encerrada) {
             motorPartida.atualizar(dt);
             juizOnisciente?.atualizar(dt, motorPartida.obterTodos());
@@ -1943,6 +1963,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             controles.dispose();
             npcCtrl.dispose();
             posProcesso.dispose();
+            bombaFumaca?.destruir();
             try {
                 motorPartida?.destruir?.();
                 playgroundGym?.destruir();
