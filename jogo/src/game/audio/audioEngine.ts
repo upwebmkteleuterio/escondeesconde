@@ -1140,8 +1140,8 @@ class HidefallAudioEngine {
     }
 
     tocarSupervelocidade(tempoRestanteMs: number): void {
-        // Ponto no arquivo em que começa o fechamento do portal.
-        const fechamentoPortalMs = 7720;
+        // A abertura restaurada ocupa os primeiros 2,28 s e o fechamento entra aos 10 s.
+        const fechamentoPortalMs = 10_000;
         this.tocarEfeitoPoder('poder-supervelocidade', tempoRestanteMs - fechamentoPortalMs, 0.22);
     }
 
@@ -1171,7 +1171,8 @@ class HidefallAudioEngine {
             const gain = ctx.createGain();
             source.buffer = buf;
             gain.gain.setValueAtTime(0.001, inicio);
-            gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, volume)), inicio + 0.12);
+            const ataque = id === 'poder-supervelocidade' ? 0.025 : 0.12;
+            gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, volume)), inicio + ataque);
             source.connect(gain);
             gain.connect(master);
 
