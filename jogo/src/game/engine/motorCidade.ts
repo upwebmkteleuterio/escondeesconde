@@ -19,7 +19,7 @@ import {
     type GameSettingsJson,
     type PlayerQuickSettings,
 } from '@/services/settingsService';
-import { audioEngine } from '@/game/audio/audioEngine';
+import { ALCANCE_PASSO_3D, audioEngine, volumeBasePasso3D } from '@/game/audio/audioEngine';
 import { criarJuizOnisciente, type ParticipanteSnapshotJuiz } from '@/game/engine/juizOnisciente';
 import { criarHudJuiz } from '@/game/engine/hudJuiz';
 import { criarEfeitosJuiz3D } from '@/game/engine/efeitosJuiz3D';
@@ -143,6 +143,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         { criarTorreEnergia },
         { criarFumacaCaptura },
         { criarBombaFumaca },
+        { criarAudicaoPassos },
         { criarSistemaPoderes },
         { criarSistemaClones },
         { criarCronometroCiclo },
@@ -179,6 +180,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         importarModuloMovimento('efeitos/torreEnergia.js'),
         importarModuloMovimento('efeitos/fumacaCaptura.js'),
         importarModuloMovimento('efeitos/bombaFumaca.js'),
+        importarModuloMovimento('ia/audicaoPassos.js'),
         importarModuloMovimento('efeitos/poderes.js'),
         importarModuloMovimento('efeitos/clones.js'),
         importarModuloMovimento('cenario/cronometroCiclo.js'),
@@ -577,7 +579,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   },
                   onAtivarBombaFumaca: () => {
                       const { x, y, z } = playerRoot.position;
-                      bombaFumaca?.disparar({ x, y: y + 0.9, z }, { x, y: floorHeight(x, z) + 0.08, z });
+                      return bombaFumaca?.disparar({ x, y: y + 0.9, z }, { x, y: floorHeight(x, z) + 0.08, z });
                   },
                   onEncerrarClones: () => {
                       sistemaClones?.desativar(true);
@@ -679,6 +681,11 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
               onImpacto: (pos: { x: number; y: number; z: number }) => audioEngine.tocarFumaca3D(pos, 0.48),
           })
         : null;
+    const audicaoPassos = modoCena === 'cidade' && papelParam === 'fugitivo'
+        ? criarAudicaoPassos(volumeBasePasso3D, () => performance.now())
+        : null;
+    let cadenciaPassosLocal = 0.2;
+    let tempoSemApoioPassos = 0;
     const atorFumacaPlayground = { id: 'voce', x: 0, z: 0, capturado: false };
     const obterPersonagensNaFumaca = () => {
         if (motorPartida) return motorPartida.obterTodos();
@@ -1462,6 +1469,25 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             });
         }
 
+        if (modoCena === 'cidade') {
+            const pulos = Number(salto.numeroPulos || 0);
+            tempoSemApoioPassos = playerState.isGrounded ? 0 : tempoSemApoioPassos + dt;
+            const apoiadoOuDegrau = playerState.isGrounded || (pulos === 0 && tempoSemApoioPassos < 0.15);
+            if (!noLimboLocal && apoiadoOuDegrau && actualSpeed > 0.55 && salto.roll === null) {
+                const intervalo = Math.max(0.14, Math.min(0.46, 1.18 / Math.max(1.5, actualSpeed)));
+                cadenciaPassosLocal += dt;
+                if (cadenciaPassosLocal >= intervalo) {
+                    cadenciaPassosLocal %= intervalo;
+                    const pos = playerRoot.position;
+                    const piso = floorHeight.surfaceType?.(pos.x, pos.z) === 'grama' ? 'grama' : 'concreto';
+                    audioEngine.tocarPassoLocal(playerState.isRunningMode, piso);
+                    audicaoPassos?.registrar('voce', pos, playerState.isRunningMode);
+                }
+            } else if (pulos > 0 || actualSpeed <= 0.35) {
+                cadenciaPassosLocal = 0.2;
+            }
+        }
+
         velocidadesPadraoTmp.walkSpeed = playerState.walkSpeed;
         velocidadesPadraoTmp.runSpeed = playerState.runSpeed;
         velocidadesPadraoTmp.exhaustedSpeed = playerState.walkSpeed * 0.65;
@@ -1476,6 +1502,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             {
                 dtReal: dt,
                 clonesAtivos: sistemaClones?.obterClonesAtivos?.() || [],
+                fumaca: bombaFumaca,
+                ouvirPasso: audicaoPassos?.ouvir,
                 supervelocidadeAtiva: superVelAtiva,
                 velocidadesPadrao: velocidadesPadraoTmp,
                 portalVermelhoPos: efeitosJuiz3D?.obterPosicaoPortalVermelho() || null,
@@ -1499,10 +1527,11 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                         });
                     }
                 },
-                onPassoBot: (posBot: { x: number; y: number; z: number }, correndoBot: boolean) => {
+                onPassoBot: (posBot: { x: number; y: number; z: number }, correndoBot: boolean, id: string, papel: string) => {
+                    if (papel === 'fugitivo') audicaoPassos?.registrar(id, posBot, correndoBot);
                     const dxB = posBot.x - playerRoot.position.x;
                     const dzB = posBot.z - playerRoot.position.z;
-                    if (dxB * dxB + dzB * dzB >= 23.04) return; // >= 4.8m: ignora sem consultar surfaceType!
+                    if (dxB * dxB + dzB * dzB >= ALCANCE_PASSO_3D ** 2) return;
                     const supBot = floorHeight.surfaceType?.(posBot.x, posBot.z) === 'grama' ? 'grama' : 'concreto';
                     audioEngine.tocarPasso3D(posBot, correndoBot, supBot);
                 },
@@ -1700,20 +1729,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             (playerState as any)._ultimosPulos = pulosAgora;
             (playerState as any)._estavaNoAr = !playerState.isGrounded;
             (playerState as any)._tempoNoAr = tempoNoAr;
-
-            // Passos do jogador por cadência fiel a qualquer velocidade (andar, correr, Adrenalina e Supervelocidade!)
-            // Tolerância de 150ms no ar (degrau da calçada -> grama) evita qualquer "buraco sem som" na transição!
-            const apoiadoOuDegrau = playerState.isGrounded || (pulosAgora === 0 && tempoNoAr < 0.15);
-            if (!noLimboLocal && apoiadoOuDegrau && actualSpeed > 0.55 && salto.roll === null) {
-                const intervaloPasso = Math.max(0.14, Math.min(0.46, 1.18 / Math.max(1.5, actualSpeed)));
-                (playerState as any)._passoAcum = ((playerState as any)._passoAcum ?? intervaloPasso * 0.85) + dt;
-                if ((playerState as any)._passoAcum >= intervaloPasso) {
-                    (playerState as any)._passoAcum %= intervaloPasso;
-                    audioEngine.tocarPassoLocal(playerState.isRunningMode, supLocal);
-                }
-            } else if (pulosAgora > 0 || actualSpeed <= 0.35) {
-                (playerState as any)._passoAcum = 0.2;
-            }
 
             // Relógio cinemático de urgência: toca só quando sendo visto e com vida < 60% (últimos ~5-6s)
             const euPartida = motorPartida?.obterParticipante?.('voce');

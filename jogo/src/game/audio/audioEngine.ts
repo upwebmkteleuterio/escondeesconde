@@ -7,6 +7,13 @@
  * - Pausa automaticamente quando o celular apaga a tela / aba vai para segundo plano.
  */
 
+export const ALCANCE_PASSO_3D = 4.8;
+
+export function volumeBasePasso3D(distancia: number, correndo: boolean): number {
+    const intensidade = Math.max(0, Math.min(1, 1 - (distancia - 0.9) / (ALCANCE_PASSO_3D - 0.9)));
+    return intensidade ** 1.35 * (correndo ? 0.38 : 0.2);
+}
+
 export type SomId =
     | 'portal-loop'
     | 'portal-travessia'
@@ -896,8 +903,7 @@ class HidefallAudioEngine {
         const dx = pos.x - this.ouvinteX;
         const dz = pos.z - this.ouvinteZ;
         const distSq = dx * dx + dz * dz;
-        const maxDist = 4.8;
-        if (distSq >= maxDist * maxDist) return;
+        if (distSq >= ALCANCE_PASSO_3D ** 2) return;
 
         const ctx = this.ctx;
         if (!ctx || !this.masterGain || ctx.state !== 'running') return;
@@ -906,9 +912,7 @@ class HidefallAudioEngine {
         if (!buf) return;
 
         const dist = Math.sqrt(distSq);
-        const t = Math.max(0, Math.min(1, 1 - (dist - 0.9) / (maxDist - 0.9)));
-        const volBase = correndo ? 0.38 : 0.2;
-        const vol = Math.pow(t, 1.35) * volBase * (0.9 + Math.random() * 0.2);
+        const vol = volumeBasePasso3D(dist, correndo) * (0.9 + Math.random() * 0.2);
         if (vol < 0.02) return;
 
         // Pan estéreo esquerda (-1) / direita (+1) em relação à direção da câmera (zero convolução HRTF!)

@@ -838,12 +838,9 @@ export function criarSistemaPoderes(scene, {
                     }
                 }
 
-                const recarga = infoVisivel?.id === 'bomba_fumaca'
-                    ? Math.max(0, Math.ceil((estado.bombaFumacaDisponivelEmMs - agoraMs()) / 1000))
-                    : 0;
                 alvo.timer.textContent = slot.ativo
                     ? `${Math.ceil(slot.tempoRestante)}s`
-                    : recarga > 0 ? `${recarga}s` : (infoVisivel ? `${slot.cargasRestantes}/3` : '');
+                    : (infoVisivel ? `${slot.cargasRestantes}/3` : '');
 
                 for (let i = 0; i < 3; i++) {
                     const bg = alvo.arcsBg[i];
@@ -1092,7 +1089,7 @@ export function criarSistemaPoderes(scene, {
                 <img src="${info.imagem}" alt="" draggable="false" />
             </div>
             <div class="hf-fly-nome">${info.nome}</div>
-            <div class="hf-fly-sub">${obterCargasMaximas(info)} ${obterCargasMaximas(info) === 1 ? 'uso' : 'usos'} · ${info.duracaoSegundos}s${info.intervaloSegundos ? ` · recarga ${info.intervaloSegundos}s` : ''}</div>
+            <div class="hf-fly-sub">${obterCargasMaximas(info)} ${obterCargasMaximas(info) === 1 ? 'uso' : 'usos'} · ${info.duracaoSegundos}s</div>
         `;
         void flyCard.offsetWidth;
 
@@ -1539,8 +1536,19 @@ export function criarSistemaPoderes(scene, {
 
         const info = CATALOGO_PODERES[slot.poderId];
         const agora = agoraMs();
-        if (info.id === 'bomba_fumaca' && agora < estado.bombaFumacaDisponivelEmMs) return;
-        const intervalo = info.intervaloSegundos ?? info.duracaoSegundos;
+        if (info.id === 'bomba_fumaca') {
+            if (agora < estado.bombaFumacaDisponivelEmMs || !onAtivarBombaFumaca?.()) return;
+
+            estado.bombaFumacaDisponivelEmMs = agora + info.intervaloDisparoMs;
+            slot.animacaoPendente = false;
+            slot.cargasRestantes--;
+            if (slot.cargasRestantes === 0) slot.poderId = null;
+            onSomAtivarPoder?.(info.id, 0);
+            atualizarArcosUI();
+            return;
+        }
+
+        const intervalo = info.duracaoSegundos;
         slot.animacaoPendente = false;
         slot.ativo = true;
         slot.duracaoAtual = intervalo;
@@ -1563,9 +1571,6 @@ export function criarSistemaPoderes(scene, {
         } else if (info.id === 'raio_x') {
             controladorRaioX.definirAtivo(true);
             sincronizarLenteRaioXOverlay(true);
-        } else if (info.id === 'bomba_fumaca') {
-            estado.bombaFumacaDisponivelEmMs = estado.expiraEmMs;
-            onAtivarBombaFumaca?.();
         } else if (info.id === 'clones') {
             estado.clonesAtivo = true;
             onAtivarClones?.(info.duracaoSegundos);
@@ -1655,7 +1660,6 @@ export function criarSistemaPoderes(scene, {
     }
 
     let tempo = 0;
-    let ultimoSegRecargaFumaca = 0;
     function atualizar(dt, playerPosRaw, { atualizarDuracao = true } = {}) {
         tempo += dt;
         const agora = agoraMs();
@@ -1754,14 +1758,6 @@ export function criarSistemaPoderes(scene, {
 
     function atualizarDuracaoPoder() {
         const agora = agoraMs();
-        if (!estado.ativo && estado.bombaFumacaDisponivelEmMs > 0) {
-            const recarga = Math.max(0, Math.ceil((estado.bombaFumacaDisponivelEmMs - agora) / 1000));
-            if (recarga !== ultimoSegRecargaFumaca) {
-                ultimoSegRecargaFumaca = recarga;
-                atualizarArcosUI();
-            }
-            if (recarga === 0) estado.bombaFumacaDisponivelEmMs = 0;
-        }
         if (estado.ativo && estado.slotAtivoIdx >= 0) {
             const slot = estado.slots[estado.slotAtivoIdx];
             const restanteSeg = Math.max(0, (estado.expiraEmMs - agora) / 1000);

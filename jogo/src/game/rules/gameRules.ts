@@ -189,8 +189,9 @@ export const GAME_RULES = {
                 cargasMaximas: 3,
                 resumo: 'Cria uma cortina de fumaça de cerca de 8 m de diâmetro por 6 segundos.',
                 detalhes: [
-                    'Uma carga por ativação. O contador de 5 segundos começa no lançamento, e o próximo poder já pode ser ativado quando ele zerar. A fumaça anterior dura 6 segundos após o impacto.',
+                    'Cada disparo consome uma carga na hora. O intervalo mínimo entre disparos é de 250 ms. A nuvem dura 6 segundos a partir do impacto, e outro poder pode ser ativado enquanto ela se dissipa.',
                     'O trecho denso da nuvem interrompe a visão do caçador e a perda de vida por avistamento. A captura por toque continua valendo.',
+                    'Até três lançamentos ficam em curso ao mesmo tempo. Se todos estiverem ocupados, um novo disparo aguarda a liberação de um espaço, sem consumir carga.',
                     'O vento desloca a nuvem de leve, e quem corre através dela arrasta um breve rastro visual.',
                     'A ativação conta para a energia do Juiz como os demais poderes. Disponível para o jogador com três cargas, inclusive quando é líder.',
                 ],
@@ -250,6 +251,15 @@ export const GAME_RULES = {
                     'Multiclone (Clones): ativado quando estava perto de um fugitivo e ele fica invisível na rua aberta — os 5 clones se dispersam em estrela tentando esbarrar e capturar o invisível.',
                 ],
                 logicaValidacao: 'supervelocidade: (visiveis >= 2 && dist >= 9m) || (16m..42m) | invisibilidade: 8m..22m && nota > 58 | adrenalina: 5m..24m && nota > 68 | raio_x: perdeu alvo atrás de prédio (<= 22m) | clones: alvo ficou invisível sem parede (<= 18m) -> spawna 5 clones reais com captura por esbarrão (<= 1.35m).',
+            },
+            {
+                titulo: 'Reação do Caçador à Bomba de Fumaça',
+                regras: [
+                    'A nuvem afeta a visão do bot pelas mesmas regras da partida. O bot reage ao perceber a nuvem perto de si ou ao perder a última posição vista atrás dela. A captura por toque continua valendo.',
+                    'Durante a perda de visão, usa somente a última pista visual e passos próximos. O som fornece uma pista de esquerda, centro ou direita, sem revelar quem pisou ou sua posição.',
+                    'Conforme a distância e a personalidade, pode manter o impulso por um instante, contornar a fumaça ou vigiar a saída. Retoma a perseguição ao avistar um fugitivo.',
+                ],
+                logicaValidacao: 'Nuvem perceptível até 10 m ou ao obstruir a última pista visual, com teste de parede. Passos de até 650 ms, atenuados por distância com a mesma regra do áudio 3D. IA em movimento/testes/multiplayer.js, movimento/ia/cerebroBot.js e movimento/ia/audicaoPassos.js.',
             },
             {
                 titulo: '3. Dedução Humana de Clones',

@@ -565,6 +565,8 @@ export function criarTesteMultiplayer(
                     participantes: listaParticipantes,
                     clonesAtivos: extras?.clonesAtivos || [],
                     supervelocidadeAtiva: Boolean(extras?.supervelocidadeAtiva),
+                    fumaca: extras.fumaca,
+                    ouvirPasso: extras.ouvirPasso,
                     velocidadesPadrao: extras?.velocidadesPadrao || null,
                     obstaculos,
                     torreSalvePos,
@@ -704,7 +706,7 @@ export function criarTesteMultiplayer(
                     bot.passoAcum = (bot.passoAcum || 0) + dtBot;
                     if (bot.passoAcum >= intervaloPasso) {
                         bot.passoAcum -= intervaloPasso;
-                        extras.onPassoBot(bot.root.position, corrida > 0.5);
+                        extras.onPassoBot(bot.root.position, corrida > 0.5, bot.id, bot.papel);
                     }
                 } else {
                     bot.passoAcum = 0.14;

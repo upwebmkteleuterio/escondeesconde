@@ -152,6 +152,7 @@ export function criarCerebroBot({
         alvoAvistadoId: null,
         ultimaObsAlvo: null, // { id, x, z, tempo }
         ultimaPista: null, // { x, z, dirX, dirZ, tempoRestante, faseBusca }
+        reacaoFumaca: null,
         clonesDesmascarados: new Map(), // idClone -> { tempoSemVer }
         tempoEscondido: 0,
         planoPosRaioX: null, // 'clones_emboscada' | 'fuga_oposta' | null
@@ -191,6 +192,8 @@ export function criarCerebroBot({
         estado.waypointIdx = 0;
         estado.fugaTrava = null;
         estado.ultimaPista = null;
+        estado.ultimaObsAlvo = null;
+        estado.reacaoFumaca = null;
         estado.alvoAvistadoId = null;
         estado.clonesDesmascarados.clear();
         estado.tempoEscondido = 0;
@@ -502,6 +505,66 @@ export function criarCerebroBot({
         return null;
     }
 
+    function reagirAFumaca(ctx) {
+        const { eu, navGrid, obstaculos, fumaca, ouvirPasso } = ctx;
+        const pista = estado.ultimaPista;
+        const nuvem = fumaca?.obterNuvemPerceptivel(
+            eu, pista, ponto => segmentoBloqueadoPorPredio(eu.x, eu.z, ponto.x, ponto.z, obstaculos)
+        );
+        if (!nuvem) {
+            estado.reacaoFumaca = null;
+            return false;
+        }
+
+        const distancia = Math.hypot(eu.x - nuvem.x, eu.z - nuvem.z);
+        const dentro = distancia < nuvem.raio;
+        const ouviu = ouvirPasso?.(eu) ?? null;
+        const temPistaNaNuvem = pista && Math.hypot(pista.x - nuvem.x, pista.z - nuvem.z) < nuvem.raio + 3;
+        let reacao = estado.reacaoFumaca;
+        if (!reacao || reacao.inicioNuvem !== nuvem.inicio) {
+            const rumoNuvem = Math.atan2(nuvem.x - eu.x, nuvem.z - eu.z);
+            const rumoPista = temPistaNaNuvem ? Math.atan2(pista.dirX, pista.dirZ) : rumoNuvem;
+            reacao = {
+                inicioNuvem: nuvem.inicio,
+                inicioReacao: estado.tempoRelogio,
+                rumoPista,
+                lado: Math.sin(rumoPista - rumoNuvem) < 0 ? -1 : 1,
+                rumoVigia: rumoNuvem,
+            };
+            estado.reacaoFumaca = reacao;
+        }
+
+        const primeiroImpulso = dentro && temPistaNaNuvem && perfil.coragemRisco >= 0.7 &&
+            estado.tempoRelogio - reacao.inicioReacao < 0.4;
+        const vigiar = !dentro && ouviu === null && perfil.coragemRisco < 0.5;
+        const tangente = reacao.rumoVigia + reacao.lado * 1.35;
+        const rumoSaida = primeiroImpulso ? reacao.rumoPista
+            : dentro && distancia > 0.55 ? Math.atan2(eu.x - nuvem.x, eu.z - nuvem.z)
+            : dentro ? reacao.rumoPista : tangente;
+        const raioSaida = nuvem.raio + 1.2;
+        let x = nuvem.x + Math.sin(rumoSaida) * raioSaida;
+        let z = nuvem.z + Math.cos(rumoSaida) * raioSaida;
+
+        if (ouviu !== null && !primeiroImpulso) {
+            // O som estéreo indica um lado. A direção para frente/trás continua sendo uma inferência.
+            const rumoBusca = (eu.heading || 0) + ouviu * Math.PI / 3;
+            x = eu.x + Math.sin(rumoBusca) * 2.8;
+            z = eu.z + Math.cos(rumoBusca) * 2.8;
+        }
+        if (vigiar) {
+            x = nuvem.x - Math.sin(reacao.rumoVigia) * raioSaida;
+            z = nuvem.z - Math.cos(reacao.rumoVigia) * raioSaida;
+        }
+
+        estado.modo = ouviu !== null && !primeiroImpulso ? 'fumaca_ouvir'
+            : primeiroImpulso ? 'fumaca_avancar' : vigiar ? 'fumaca_vigiar' : 'fumaca_contornar';
+        estado.parado = Math.hypot(x - eu.x, z - eu.z) <= 0.85;
+        estado.correndo = primeiroImpulso && estado.estamina > 8;
+        reacao.rumoVigia = Math.atan2(nuvem.x - eu.x, nuvem.z - eu.z);
+        if (!estado.parado) definirDestino(x, z, eu, navGrid);
+        return true;
+    }
+
     function pensar(ctx) {
         const {
             eu,
@@ -583,7 +646,8 @@ export function criarCerebroBot({
                 const vis = avaliarVisaoCacador(
                     { x: eu.x, z: eu.z, heading: eu.heading, raioXAtivo: estado.poderAtivo === 'raio_x' },
                     p,
-                    obstaculos
+                    obstaculos,
+                    ctx.fumaca?.bloqueiaVisao
                 );
                 if (!vis.vendo) continue;
                 visiveisIds.add(p.id);
@@ -624,6 +688,7 @@ export function criarCerebroBot({
             }
 
             if (alvoMaisPerto) {
+                estado.reacaoFumaca = null;
                 if (estado.alvoAvistadoId !== alvoMaisPerto.id) {
                     // Se estava perseguindo um clone que acabou de desmascarar, troca de alvo imediatamente (reflexo já alerta!)
                     const jaEmPerseguicao = estado.modo === 'perseguir' && clonesFugitivoAtivos.length > 0;
@@ -766,6 +831,8 @@ export function criarCerebroBot({
                 em.impatience = Math.min(1, em.impatience + 0.045);
                 em.confidence = Math.max(0.15, em.confidence - 0.015);
             }
+
+            if (reagirAFumaca(ctx)) return;
 
             // Reação tática imediata ao perder o alvo (Zero Trapaça: deduz pelo que acabou de acontecer!)
             if (alvoPerdidoId && !estado.poderAtivo && estado.ultimaPista) {
@@ -1212,7 +1279,7 @@ export function criarCerebroBot({
         }
 
         // Inércia humana de aceleração e curva (igual à locomocaoAvancada do jogador: sem arrancada instantânea robótica!)
-        const headingAlvo = movendo ? Math.atan2(dx, dz) : eu.heading;
+        const headingAlvo = movendo ? Math.atan2(dx, dz) : (estado.reacaoFumaca?.rumoVigia ?? eu.heading);
         if (movendo) {
             let diffCurva = Math.abs(((headingAlvo - (eu.heading || 0) + Math.PI) % (Math.PI * 2)) - Math.PI);
             if (diffCurva > Math.PI) diffCurva = Math.PI * 2 - diffCurva;
