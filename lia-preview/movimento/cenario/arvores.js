@@ -119,6 +119,59 @@ const TRIPLA_ALTURA_CENTRAL = 2.05;
 const TRIPLA_GALHO1 = { x: 0.72, y: 1.76, z: 0 };
 const TRIPLA_GALHO2 = { x: TRIPLA_COS2 * 0.68, y: 1.54, z: TRIPLA_SIN2 * 0.68 };
 
+// Centros relativos ao pivô, usados tanto na malha quanto na folga de implantação.
+const COPAS_TRIPLAS = [
+    { x: 0, y: 0.44, z: 0, raio: 0.86 },
+    { x: TRIPLA_GALHO1.x + 0.02, y: TRIPLA_GALHO1.y - TRIPLA_ALTURA_CENTRAL + 0.08, z: 0, raio: 0.56 },
+    { x: TRIPLA_GALHO2.x + TRIPLA_COS2 * 0.02, y: TRIPLA_GALHO2.y - TRIPLA_ALTURA_CENTRAL + 0.08,
+        z: TRIPLA_GALHO2.z + TRIPLA_SIN2 * 0.02, raio: 0.48 },
+];
+
+function ajustarTripla(spec, rotacao, predios, gramado) {
+    if (!predios?.length) return { x: spec.x, z: spec.z, rotacao };
+    const escala = spec.escala || 1;
+    const vizinhos = predios.filter(p => Math.abs(spec.x - p.x) <= p.w / 2 + 3 &&
+        Math.abs(spec.z - p.z) <= p.d / 2 + 3);
+    const folgaBalanco = 0.21;
+    const posicaoLivre = (x, z, rot) => COPAS_TRIPLAS.every(copa => {
+        const centro = rotacionarLocalY(copa.x * escala, copa.z * escala, rot);
+        const cx = x + centro.x;
+        const cz = z + centro.z;
+        const raio = copa.raio * escala + folgaBalanco;
+        return vizinhos.every(p => {
+            const dx = Math.max(0, Math.abs(cx - p.x) - p.w / 2);
+            const dz = Math.max(0, Math.abs(cz - p.z) - p.d / 2);
+            return dx * dx + dz * dz >= raio * raio;
+        });
+    });
+    const orientacaoLivre = (x, z) => {
+        if (posicaoLivre(x, z, rotacao)) return rotacao;
+        for (let graus = 10; graus <= 180; graus += 10) {
+            const ajuste = graus * Math.PI / 180;
+            if (posicaoLivre(x, z, rotacao + ajuste)) return rotacao + ajuste;
+            if (posicaoLivre(x, z, rotacao - ajuste)) return rotacao - ajuste;
+        }
+        return null;
+    };
+    const giro = orientacaoLivre(spec.x, spec.z);
+    if (giro !== null) return { x: spec.x, z: spec.z, rotacao: giro };
+
+    // Se a copa maior encostar, girar o tronco sozinho não resolve.
+    // Procura o primeiro ponto livre próximo, dentro do gramado da própria quadra.
+    for (let passo = 1; passo <= 12; passo++) {
+        const distancia = passo * 0.08;
+        for (let i = 0; i < 12; i++) {
+            const angulo = i * Math.PI / 6;
+            const x = spec.x + Math.cos(angulo) * distancia;
+            const z = spec.z + Math.sin(angulo) * distancia;
+            if (gramado && (Math.abs(x - gramado.x) > gramado.rx || Math.abs(z - gramado.z) > gramado.rz)) continue;
+            const orientacao = orientacaoLivre(x, z);
+            if (orientacao !== null) return { x, z, rotacao: orientacao };
+        }
+    }
+    return { x: spec.x, z: spec.z, rotacao };
+}
+
 function rotacionarLocalY(lx, lz, rot) {
     // Mesma matriz RotationY (left-handed) usada pelo Babylon em inst.rotation.y = rot
     const c = Math.cos(rot);
@@ -133,23 +186,11 @@ function criarMestreCopa(scene, modelo, cor, material) {
         mestre = criarCopaPontuda(scene, `mestre_copa_${modelo}_${cor}`);
     } else if (modelo === 'tripla') {
         // Pivô na altura do topo do tronco central (y = 0 local = TRIPLA_ALTURA_CENTRAL no mundo)
-        const pecas = [];
-        const copaMaior = MeshBuilder.CreateIcoSphere('t_m', { radius: 0.86, subdivisions: 2, flat: true }, scene);
-        copaMaior.position.set(0, 0.44, 0);
-        pecas.push(copaMaior);
-
-        // Cada bola menor fica encaixada firme na ponta do seu galho correspondente
-        const copa1 = MeshBuilder.CreateIcoSphere('t_1', { radius: 0.56, subdivisions: 2, flat: true }, scene);
-        copa1.position.set(TRIPLA_GALHO1.x + 0.02, (TRIPLA_GALHO1.y - TRIPLA_ALTURA_CENTRAL) + 0.08, TRIPLA_GALHO1.z);
-        pecas.push(copa1);
-
-        const copa2 = MeshBuilder.CreateIcoSphere('t_2', { radius: 0.48, subdivisions: 2, flat: true }, scene);
-        copa2.position.set(
-            TRIPLA_GALHO2.x + TRIPLA_COS2 * 0.02,
-            (TRIPLA_GALHO2.y - TRIPLA_ALTURA_CENTRAL) + 0.08,
-            TRIPLA_GALHO2.z + TRIPLA_SIN2 * 0.02
-        );
-        pecas.push(copa2);
+        const pecas = COPAS_TRIPLAS.map(({ x, y, z, raio }, i) => {
+            const copa = MeshBuilder.CreateIcoSphere(`tripla_${i}`, { radius: raio, subdivisions: 2, flat: true }, scene);
+            copa.position.set(x, y, z);
+            return copa;
+        });
 
         mestre = Mesh.MergeMeshes(pecas, true, true, undefined, false, false);
         mestre.name = `mestre_copa_${modelo}_${cor}`;
@@ -546,7 +587,7 @@ export function criarCacheArvores(scene) {
 /**
  * Monta um bloco de árvores: troncos/galhos mesclados + copas instanciadas interativas.
  */
-export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
+export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco', { predios, gramado } = {}) {
     const { Mesh, MeshBuilder, Vector3 } = BABYLON;
     const troncos = [];
     const instanciasCopa = [];
@@ -560,7 +601,10 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
         const cor = cache.copas[s.cor] ? s.cor : 'verdeEscuro';
         const esc = s.escala || 1;
         const baseY = s.y || 0;
-        const rot = s.rotacao ?? ((i * 1.7) % (Math.PI * 2));
+        const rotPadrao = s.rotacao ?? ((i * 1.7) % (Math.PI * 2));
+        const { x, z, rotacao: rot } = modelo === 'tripla'
+            ? ajustarTripla(s, rotPadrao, predios, gramado)
+            : { x: s.x, z: s.z, rotacao: rotPadrao };
 
         let alturaPivoCopa = baseY + 1.65 * esc;
         let raioCopa = 1.15 * esc;
@@ -575,14 +619,14 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
                 diameterBottom: 0.25 * esc,
                 tessellation: 7,
             }, scene);
-            tronco.position.set(s.x, baseY + alturaTronco * 0.5, s.z);
+            tronco.position.set(x, baseY + alturaTronco * 0.5, z);
             troncos.push(tronco);
 
             alturaPivoCopa = baseY + alturaTronco - 0.14 * esc;
             raioCopa = 1.05 * esc;
             minY = alturaPivoCopa;
             maxY = alturaPivoCopa + 2.42 * esc;
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.40 * esc, d: 0.40 * esc, baseY, height: alturaTronco });
+            obstaculosTronco.push({ x, z, w: 0.40 * esc, d: 0.40 * esc, baseY, height: alturaTronco });
         } else if (modelo === 'tripla') {
             const alturaCentral = TRIPLA_ALTURA_CENTRAL * esc;
             const tronco = MeshBuilder.CreateCylinder(`${prefixo}_tr_${i}`, {
@@ -591,17 +635,17 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
                 diameterBottom: 0.26 * esc,
                 tessellation: 7,
             }, scene);
-            tronco.position.set(s.x, baseY + alturaCentral * 0.5, s.z);
+            tronco.position.set(x, baseY + alturaCentral * 0.5, z);
             troncos.push(tronco);
 
             const g1 = rotacionarLocalY(TRIPLA_GALHO1.x * esc, TRIPLA_GALHO1.z * esc, rot);
-            const ramo1Origem = new Vector3(s.x, baseY + 1.15 * esc, s.z);
-            const ramo1Fim = new Vector3(s.x + g1.x, baseY + TRIPLA_GALHO1.y * esc, s.z + g1.z);
+            const ramo1Origem = new Vector3(x, baseY + 1.15 * esc, z);
+            const ramo1Fim = new Vector3(x + g1.x, baseY + TRIPLA_GALHO1.y * esc, z + g1.z);
             troncos.push(criarGalho(scene, `${prefixo}_g1_${i}`, ramo1Origem, ramo1Fim, 0.13 * esc, 0.08 * esc));
 
             const g2 = rotacionarLocalY(TRIPLA_GALHO2.x * esc, TRIPLA_GALHO2.z * esc, rot);
-            const ramo2Origem = new Vector3(s.x, baseY + 0.95 * esc, s.z);
-            const ramo2Fim = new Vector3(s.x + g2.x, baseY + TRIPLA_GALHO2.y * esc, s.z + g2.z);
+            const ramo2Origem = new Vector3(x, baseY + 0.95 * esc, z);
+            const ramo2Fim = new Vector3(x + g2.x, baseY + TRIPLA_GALHO2.y * esc, z + g2.z);
             troncos.push(criarGalho(scene, `${prefixo}_g2_${i}`, ramo2Origem, ramo2Fim, 0.12 * esc, 0.08 * esc));
 
             alturaPivoCopa = baseY + alturaCentral;
@@ -609,7 +653,7 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             minY = baseY + 1.25 * esc;
             maxY = alturaPivoCopa + 1.40 * esc;
             const corFolha = (PALETAS_COPA[cor] || PALETAS_COPA.verdeEscuro).medio;
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.44 * esc, d: 0.44 * esc, baseY, height: alturaCentral, tipo: 'arvore', corFolha });
+            obstaculosTronco.push({ x, z, w: 0.44 * esc, d: 0.44 * esc, baseY, height: alturaCentral, tipo: 'arvore', corFolha });
         } else {
             const alturaTronco = 1.65 * esc;
             const tronco = MeshBuilder.CreateCylinder(`${prefixo}_tr_${i}`, {
@@ -618,7 +662,7 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
                 diameterBottom: 0.26 * esc,
                 tessellation: 7,
             }, scene);
-            tronco.position.set(s.x, baseY + alturaTronco * 0.5, s.z);
+            tronco.position.set(x, baseY + alturaTronco * 0.5, z);
             troncos.push(tronco);
 
             alturaPivoCopa = baseY + alturaTronco;
@@ -626,13 +670,13 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             minY = baseY + 1.35 * esc;
             maxY = alturaPivoCopa + 1.55 * esc;
             const corFolha = (PALETAS_COPA[cor] || PALETAS_COPA.verdeEscuro).medio;
-            obstaculosTronco.push({ x: s.x, z: s.z, w: 0.42 * esc, d: 0.42 * esc, baseY, height: alturaTronco, tipo: 'arvore', corFolha });
+            obstaculosTronco.push({ x, z, w: 0.42 * esc, d: 0.42 * esc, baseY, height: alturaTronco, tipo: 'arvore', corFolha });
         }
 
         // Instância leve de copa com rotação independente para balançar ao ser tocada no ar
         const mestre = cache.mestres[modelo][cor];
         const inst = mestre.createInstance(`${prefixo}_copa_${cor}_${i}`);
-        inst.position.set(s.x, alturaPivoCopa, s.z);
+        inst.position.set(x, alturaPivoCopa, z);
         inst.scaling.set(esc, esc, esc);
         inst.rotation.set(0, rot, 0);
         inst.isPickable = false;
@@ -643,9 +687,9 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
 
         cache.copasInterativas.push({
             mesh: inst,
-            x: s.x,
+            x,
             y: alturaPivoCopa,
-            z: s.z,
+            z,
             cor,
             raioSq: (raioCopa + 0.34) * (raioCopa + 0.34),
             minY,
@@ -658,8 +702,8 @@ export function criarBlocoArvores(scene, specs, cache, prefixo = 'bloco') {
             balancando: false,
             rotY: rot,
             modelo,
-            faseVento: (s.x * 0.19 + s.z * 0.27) % (Math.PI * 2),
-            acumuloFolhas: ((Math.abs(s.x * 0.31 + s.z * 0.47 + i * 0.37)) % 0.95),
+            faseVento: (x * 0.19 + z * 0.27) % (Math.PI * 2),
+            acumuloFolhas: ((Math.abs(x * 0.31 + z * 0.47 + i * 0.37)) % 0.95),
         });
     }
 

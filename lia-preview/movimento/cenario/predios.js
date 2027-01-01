@@ -515,6 +515,38 @@ function coletarIconeCobertura(scene, tipo, frente, spec, yTopo, materiais, grup
     ancora.dispose();
 }
 
+function prepararRodapes(specs) {
+    const saliencia = 0.10;
+    const meiaJunta = 0.001;
+    const bases = specs.map(({ x, z, w, d }) => ({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 }));
+    const rodapes = bases.map(({ minX, maxX, minZ, maxZ }) => ({
+        minX: minX - saliencia, maxX: maxX + saliencia,
+        minZ: minZ - saliencia, maxZ: maxZ + saliencia,
+    }));
+
+    for (let i = 0; i < specs.length; i++) {
+        for (let j = i + 1; j < specs.length; j++) {
+            const a = bases[i];
+            const b = bases[j];
+            const sobreX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+            const sobreZ = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+            if (sobreX <= -2 * saliencia || sobreZ <= -2 * saliencia) continue;
+
+            // Particiona os volumes na junta entre os prédios. Só o lado em
+            // contato perde a saliência; as demais faces mantêm o acabamento.
+            const separarEmX = sobreX < sobreZ;
+            const max = separarEmX ? 'maxX' : 'maxZ';
+            const min = separarEmX ? 'minX' : 'minZ';
+            const primeiro = a[min] <= b[min] ? i : j;
+            const segundo = primeiro === i ? j : i;
+            const junta = (bases[primeiro][max] + bases[segundo][min]) / 2;
+            rodapes[primeiro][max] = Math.min(rodapes[primeiro][max], junta - meiaJunta);
+            rodapes[segundo][min] = Math.max(rodapes[segundo][min], junta + meiaJunta);
+        }
+    }
+    return rodapes;
+}
+
 /**
  * Monta um grupo/quarteirão de prédios modulares e MESCLA todas as malhas estáticas
  * que compartilham o mesmo material (reduzindo dezenas de draw calls para ~10 no total),
@@ -558,7 +590,8 @@ export function criarBlocoPredios(scene, specs, cacheTemas) {
     const colisores = [];
     const dadosPredios = [];
 
-    for (const spec of specs) {
+    const rodapes = prepararRodapes(specs);
+    for (const [indice, spec] of specs.entries()) {
         const tema = spec.tema === 'branco' ? 'branco' : 'escuro';
         const paleta = PALETAS[tema];
         const ct = cacheTemas[tema];
@@ -572,12 +605,13 @@ export function criarBlocoPredios(scene, specs, cacheTemas) {
 
         // Rodapé arquitetônico saliente em volta da base do prédio (dá acabamento de chão)
         const alturaRodape = 0.42;
+        const { minX, maxX, minZ, maxZ } = rodapes[indice];
         const rodape = MeshBuilder.CreateBox(`${spec.nome}_rodape`, {
-            width: spec.w + 0.20,
+            width: maxX - minX,
             height: alturaRodape,
-            depth: spec.d + 0.20,
+            depth: maxZ - minZ,
         }, scene);
-        rodape.position.set(spec.x, alturaRodape * 0.5, spec.z);
+        rodape.position.set((minX + maxX) / 2, alturaRodape / 2, (minZ + maxZ) / 2);
         grupos.get(ct.cobertura.rodape).push(rodape);
 
         let yAtual = 0;

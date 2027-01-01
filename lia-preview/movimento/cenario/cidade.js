@@ -554,7 +554,10 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                 sombras?.registrar(blocoPred.malhasComSombra, true);
                 malhasBloco.push(...blocoPred.todasMalhas);
 
-                const blocoArv = criarBlocoArvores(scene, specsArvores, cacheArvores, idBloco);
+                const blocoArv = criarBlocoArvores(scene, specsArvores, cacheArvores, idBloco, {
+                    predios: blocoPred.dadosPredios,
+                    gramado: { x: qx, z: qz, rx: (col.w - 3.2) / 2, rz: (dQuadra - 3.2) / 2 },
+                });
                 sombras?.registrar(blocoArv.malhasSombra, true);
                 for (const m of blocoArv.todasMalhas) {
                     if (m.name.includes('_copa_')) m.receiveShadows = false;
