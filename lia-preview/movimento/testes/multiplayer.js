@@ -58,52 +58,6 @@ const DISTANCIA_MAXIMA_VISIVEL = 78;
 const RAIO_BOT_COLISAO = RAIO_NAVEGACAO_BOT;
 const RAIO_SEPARACAO_PERSONAGEM = 0.78;
 
-// Teste 2D rápido (segmento vs AABB) para detectar se um prédio bloqueia a linha de visão.
-function segmentoInterceptaCaixa(ax, az, bx, bz, b) {
-    const dx = bx - ax;
-    const dz = bz - az;
-    const minX = b.x - b.w * 0.5;
-    const maxX = b.x + b.w * 0.5;
-    const minZ = b.z - b.d * 0.5;
-    const maxZ = b.z + b.d * 0.5;
-    let tMin = 0;
-    let tMax = 1;
-
-    if (Math.abs(dx) < 1e-6) {
-        if (ax < minX || ax > maxX) return false;
-    } else {
-        let t1 = (minX - ax) / dx;
-        let t2 = (maxX - ax) / dx;
-        if (t1 > t2) [t1, t2] = [t2, t1];
-        tMin = Math.max(tMin, t1);
-        tMax = Math.min(tMax, t2);
-        if (tMin > tMax) return false;
-    }
-
-    if (Math.abs(dz) < 1e-6) {
-        if (az < minZ || az > maxZ) return false;
-    } else {
-        let t1 = (minZ - az) / dz;
-        let t2 = (maxZ - az) / dz;
-        if (t1 > t2) [t1, t2] = [t2, t1];
-        tMin = Math.max(tMin, t1);
-        tMax = Math.min(tMax, t2);
-        if (tMin > tMax) return false;
-    }
-    return tMax >= 0 && tMin <= 1;
-}
-
-function estaOcluido(ax, az, bx, bz, obstaculos) {
-    if (!obstaculos || !obstaculos.length) return false;
-    for (let i = 0; i < obstaculos.length; i++) {
-        const b = obstaculos[i];
-        // APENAS prédios reais ocultam personagens (árvores, postes, bancos e cercas NUNCA fazem o bot sumir!)
-        if (!b || b.height < 3.0 || b.w < 4.0 || b.d < 4.0) continue;
-        if (segmentoInterceptaCaixa(ax, az, bx, bz, b)) return true;
-    }
-    return false;
-}
-
 function pontoBloqueado(x, z, obstaculos, margem = RAIO_BOT_COLISAO + 0.14) {
     if (!obstaculos || !obstaculos.length) return false;
     for (let i = 0; i < obstaculos.length; i++) {
@@ -304,8 +258,6 @@ export function criarTesteMultiplayer(
     let papelJogadorAtual = opcoes.papelJogador || 'fugitivo';
     let motorPartidaRef = opcoes.motorPartida || null;
     const sistemaPoderesRef = opcoes.sistemaPoderes || null;
-
-    const camForwardTemp = new BABYLON.Vector3();
 
     function criarDiscoSombra(indice) {
         if (!texSombraCircular) texSombraCircular = criarTexturaSombraCircular(scene);
@@ -512,21 +464,10 @@ export function criarTesteMultiplayer(
 
     const detalhesBot = { ik: false, balanco: false, qualidadeBalanco: 'off' };
 
-    function atualizar(dt, referencia = null, ehNoite = false, camera = null, bolhaSecundaria = null, torreSalvePos = null, extras = {}) {
+    function atualizar(dt, referencia = null, ehNoite = false, _camera = null, bolhaSecundaria = null, torreSalvePos = null, extras = {}) {
         const raioBolha = Math.max(6, bolhaSecundaria?.raio ?? DISTANCIA_SOMBRA_INICIO_FADE);
         const fadeBolha = Math.max(2, bolhaSecundaria?.fade ?? (DISTANCIA_SOMBRA_FIM_FADE - DISTANCIA_SOMBRA_INICIO_FADE));
         const raioFimFade = raioBolha + fadeBolha;
-
-        let camPos = null;
-        let camFwdX = 0;
-        let camFwdZ = 0;
-        if (camera) {
-            camPos = camera.globalPosition || camera.position;
-            camera.getDirectionToRef(BABYLON.Axis.Z, camForwardTemp);
-            const len = Math.hypot(camForwardTemp.x, camForwardTemp.z) || 1;
-            camFwdX = camForwardTemp.x / len;
-            camFwdZ = camForwardTemp.z / len;
-        }
 
         const listaParticipantes = motorPartidaRef ? motorPartidaRef.obterTodos() : [];
         const coletaveisAtivos = sistemaPoderesRef?.listarColetaveisAtivos?.() || [];
@@ -750,29 +691,10 @@ export function criarTesteMultiplayer(
             const bz = bot.root.position.z;
             const dist = referencia ? Math.hypot(bx - referencia.x, bz - referencia.z) : 0;
 
-            // 1. Frustum + Occlusion Culling REAL + Invisibilidade 100% remota
-            //    (Testa a partir do OLHO DA CÂMERA e do corpo da Lia: só oculta se AMBOS estiverem atrás de parede!)
-            let atrasDaCamera = false;
-            if (camPos && dist > 4.0) {
-                const toX = bx - camPos.x;
-                const toZ = bz - camPos.z;
-                const toLen = Math.hypot(toX, toZ) || 1;
-                const dot = (toX * camFwdX + toZ * camFwdZ) / toLen;
-                atrasDaCamera = dot < -0.35;
-            }
-            const ignorarOclusao = Boolean(bolhaSecundaria?.raioXAtivo);
-            let ocluido = false;
-            if (referencia) {
-                if (dist > DISTANCIA_MAXIMA_VISIVEL) {
-                    ocluido = true;
-                } else if (!ignorarOclusao) {
-                    const bloqCorpo = estaOcluido(referencia.x, referencia.z, bx, bz, obstaculos);
-                    const bloqCamera = camPos ? estaOcluido(camPos.x, camPos.z, bx, bz, obstaculos) : bloqCorpo;
-                    ocluido = bloqCorpo && bloqCamera;
-                }
-            }
+            // O teste de profundidade do renderizador oculta o corpo atrás de paredes.
+            // O teste 2D não considerava altura nem encobrimento parcial e sumia com bots visíveis.
             const completamenteInvisivel = bot.invisivelProgresso >= 0.98;
-            const deveMostrar = !atrasDaCamera && !ocluido && !completamenteInvisivel;
+            const deveMostrar = dist <= DISTANCIA_MAXIMA_VISIVEL && !completamenteInvisivel;
 
             if (bot.visivel !== deveMostrar) {
                 bot.visivel = deveMostrar;
@@ -866,6 +788,8 @@ export function criarTesteMultiplayer(
         bot.root.position.set(pos.x, y, pos.z);
         if (bot.sombraDisco) bot.sombraDisco.position.set(pos.x, y + 0.025, pos.z);
         bot.visivel = true;
+        bot.invisivelProgresso = 0;
+        for (const material of bot.materiais) material.alpha = 1;
         bot.root.setEnabled(true);
         bot.cerebro?.resetarInventario?.();
         if (motorPartidaRef) {

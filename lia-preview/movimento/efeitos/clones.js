@@ -13,6 +13,9 @@
  * - Ao fim dos 15s (ou respawn), todos os 5 clones desaparecem com efeito de fumaça (`fumacaCaptura`).
  */
 
+import { limitarPontoAoMundo } from '../fisica/limitesMundo.js';
+import { segmentoBloqueadoPorPredio } from '../fisica/partidaMotor.js';
+import { resolverMovimentoClone } from './movimentoClones.js';
 import { animacaoHumana } from '../personagens/animacao.js';
 import { personalizarLia, aplicarEstiloAnime } from '../personagens/personalizacao.js';
 
@@ -113,6 +116,8 @@ export function criarSistemaClones(scene, {
             );
         }
         const container = await containerPromessa;
+        // A preparação e um disparo podem aguardar o mesmo arquivo.
+        if (poolClones || scene.isDisposed) return poolClones;
         const lista = [];
 
         for (let i = 0; i < TOTAL_CLONES; i++) {
@@ -181,10 +186,11 @@ export function criarSistemaClones(scene, {
     function escolherDestinoSetor(clone, origemX, origemZ, headingBase) {
         const angSetor = headingBase + clone.anguloEstrela + (Math.random() - 0.5) * 0.55;
         const dist = 16 + Math.random() * 18;
-        const limX = (limitesMundo?.xMax ?? 46) - 4;
-        const limZ = (limitesMundo?.zMax ?? 43) - 4;
-        clone.alvoX = Math.max(-limX, Math.min(limX, origemX + Math.sin(angSetor) * dist));
-        clone.alvoZ = Math.max(-limZ, Math.min(limZ, origemZ + Math.cos(angSetor) * dist));
+        const destino = limitarPontoAoMundo(
+            origemX + Math.sin(angSetor) * dist, origemZ + Math.cos(angSetor) * dist, limitesMundo, 4
+        );
+        clone.alvoX = destino.x;
+        clone.alvoZ = destino.z;
         clone.timerAlvo = 2.2 + Math.random() * 2.0;
     }
 
@@ -219,8 +225,10 @@ export function criarSistemaClones(scene, {
                 c.velX = Math.sin(ang) * c.velocidade;
                 c.velZ = Math.cos(ang) * c.velocidade;
                 c.dtAnimAcum = 0;
-                const sx = posOrigem.x + Math.sin(ang) * 0.75;
-                const sz = posOrigem.z + Math.cos(ang) * 0.75;
+                const { x: sx, z: sz } = resolverMovimentoClone(
+                    posOrigem.x, posOrigem.z, posOrigem.x + Math.sin(ang) * 0.75,
+                    posOrigem.z + Math.cos(ang) * 0.75, limitesMundo, buildingData
+                );
                 const y0 = floorHeight(sx, sz);
                 c.root.position.set(sx, y0, sz);
                 c.root.rotation.y = ang;
@@ -259,36 +267,6 @@ export function criarSistemaClones(scene, {
                 c.root.setEnabled(false);
             }
         }
-    }
-
-    function resolverColisaoPredios(x, z, prevX, prevZ) {
-        const limX = (limitesMundo?.xMax ?? 48) - 1.2;
-        const limZ = (limitesMundo?.zMax ?? 45) - 1.2;
-        let nx = Math.max(-limX, Math.min(limX, x));
-        let nz = Math.max(-limZ, Math.min(limZ, z));
-        let bateu = false;
-        const raio = 0.36;
-
-        for (let i = 0; i < buildingData.length; i++) {
-            const b = buildingData[i];
-            if ((b.height || 0) < 0.6) continue;
-            const halfW = b.w * 0.5 + raio;
-            const halfD = b.d * 0.5 + raio;
-            const dx = nx - b.x;
-            const dz = nz - b.z;
-            if (Math.abs(dx) >= halfW || Math.abs(dz) >= halfD) continue;
-            const penX = halfW - Math.abs(dx);
-            const penZ = halfD - Math.abs(dz);
-            if (penX < penZ) {
-                const ladoX = Math.sign(prevX - b.x) || Math.sign(dx) || 1;
-                nx = b.x + ladoX * halfW;
-            } else {
-                const ladoZ = Math.sign(prevZ - b.z) || Math.sign(dz) || 1;
-                nz = b.z + ladoZ * halfD;
-            }
-            bateu = true;
-        }
-        return { x: nx, z: nz, bateu };
     }
 
     function atualizar(dtMundo, posJogador, ehNoite, velocidadesPadrao = null) {
@@ -368,7 +346,8 @@ export function criarSistemaClones(scene, {
                     const fug = fugitivosAtivos[f];
                     const d = Math.hypot(fug.x - px, fug.z - pz);
                     // Esbarrão físico captura mesmo se o fugitivo estiver invisível!
-                    if (d <= DIST_CAPTURA_CLONE) {
+                    if (d <= DIST_CAPTURA_CLONE &&
+                        !segmentoBloqueadoPorPredio(px, pz, fug.x, fug.z, buildingData)) {
                         motorPartida?.capturarPorClone?.(fug.id);
                         continue;
                     }
@@ -416,11 +395,9 @@ export function criarSistemaClones(scene, {
 
             c.heading += shortestAngleDiff(c.heading, angAlvo) * Math.min(1, dtMundo * 7.5);
             const passo = c.velocidade * dtMundo;
-            const res = resolverColisaoPredios(
-                px + Math.sin(c.heading) * passo,
-                pz + Math.cos(c.heading) * passo,
-                px,
-                pz
+            const res = resolverMovimentoClone(
+                px, pz, px + Math.sin(c.heading) * passo, pz + Math.cos(c.heading) * passo,
+                limitesMundo, buildingData
             );
 
             if (res.bateu) {
