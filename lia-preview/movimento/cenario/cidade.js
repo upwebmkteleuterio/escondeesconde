@@ -518,8 +518,8 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     const floorHeight = criarSuperficieAndavel(quadrasAndaveis, superficiesMob);
 
     // Desliga quarteirões além da penumbra (Fog Culling por bloco sem cortar Sol, Lua ou Estrelas!)
-    function atualizarPenumbra(pos, ehNoite) {
-        const raioCorte = ehNoite ? 50 : 80;
+    function atualizarPenumbra(pos) {
+        const raioCorte = 80;
         const raioSq = raioCorte * raioCorte;
         for (let i = 0; i < blocosCidade.length; i++) {
             const b = blocosCidade[i];

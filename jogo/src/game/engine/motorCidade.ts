@@ -277,7 +277,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     let floorHeight: any;
     let limitesMundo: any;
     let atualizarHorizonte: ((ehNoite: boolean, intensidadeNoite: number) => void) | undefined;
-    let atualizarPenumbra: ((pos: any, ehNoite: boolean) => void) | undefined;
+    let atualizarPenumbra: ((pos: any) => void) | undefined;
     let atualizarArvores: ((...args: any[]) => void) | undefined;
     let spawnX = 0;
     let spawnZ = -4;
@@ -1653,7 +1653,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         fumacaCaptura.atualizar(dtMundo);
         for (let i = 0; i < torresBots.length; i++) torresBots[i].atualizar(dtMundo);
 
-        atualizarPenumbra?.(playerRoot.position, ehNoite);
+        atualizarPenumbra?.(playerRoot.position);
         atualizarArvores?.(
             dtMundo,
             playerRoot.position,
