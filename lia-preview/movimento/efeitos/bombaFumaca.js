@@ -232,7 +232,7 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, onImpacto) {
                 sprite.position.set(x + perturbacao.vx * deslocamento, y, z + perturbacao.vz * deslocamento);
                 sprite.size = (0.25 + centro.raio * (0.49 + (i % 4) * 0.045));
                 sprite.angle = angulo * 0.18;
-                sprite.color.a = escalaOpacidade * centro.densidade * (0.9 - (i % 4) * 0.06);
+                sprite.color.a = escalaOpacidade * centro.densidade * (0.97 - (i % 4) * 0.06);
             } else {
                 if (p.fim <= agora) {
                     sprite.isVisible = false;
@@ -252,7 +252,7 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, onImpacto) {
         const dentroCamera = cameraPos.y >= centro.y && cameraPos.y <= centro.y + centro.altura
             ? Math.max(0, 1 - distanciaCamera / Math.max(0.01, centro.raio))
             : 0;
-        return dentroCamera * centro.densidade * 0.58;
+        return dentroCamera * centro.densidade * 0.63;
     }
 
     return {
