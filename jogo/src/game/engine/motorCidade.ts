@@ -376,7 +376,8 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         if (limitesMundo?.tipo === 'retangulo') {
             const limX = limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49;
             const limZ = limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46;
-            if (Math.abs(x) > limX - 4.5 || Math.abs(z) > limZ - 4.5) {
+            const minZ = limitesMundo.zMin ?? -limZ;
+            if (Math.abs(x) > limX - 4.5 || z < minZ + 4.5 || z > limZ - 4.5) {
                 return false;
             }
         }
@@ -396,9 +397,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         let czBase = zAlvo;
         if (limitesMundo?.tipo === 'retangulo') {
             const limX = (limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49) - 5.0;
-            const limZ = (limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46) - 5.0;
+            const limZ = limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46;
+            const minZ = limitesMundo.zMin ?? -limZ;
             cxBase = Math.max(-limX, Math.min(limX, xAlvo));
-            czBase = Math.max(-limZ, Math.min(limZ, zAlvo));
+            czBase = Math.max(minZ + 5, Math.min(limZ - 5, zAlvo));
         }
         if (estaNaRuaLimpa(cxBase, czBase)) return { x: cxBase, y: floorHeight(cxBase, czBase), z: czBase };
         for (let raio = 2; raio <= 36; raio += 2) {
@@ -1309,7 +1311,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
 
         if (limitesMundo.tipo === 'retangulo') {
             nextX = BABYLON.Scalar.Clamp(nextX, -limitesMundo.xMax, limitesMundo.xMax);
-            nextZ = BABYLON.Scalar.Clamp(nextZ, -limitesMundo.zMax, limitesMundo.zMax);
+            nextZ = BABYLON.Scalar.Clamp(nextZ, limitesMundo.zMin ?? -limitesMundo.zMax, limitesMundo.zMax);
         } else {
             const proposedRadius = Math.hypot(nextX, nextZ);
             if (proposedRadius > limitesMundo.raio) {

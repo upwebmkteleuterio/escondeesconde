@@ -5,6 +5,7 @@ import {
     ALTURA_MINIMA_OBSTACULO_BOT,
     criarNavGridCidade,
     RAIO_NAVEGACAO_BOT,
+    LIMITES_NAVEGACAO_CIDADE,
 } from '../ia/navGridCidade.js';
 
 // 3 Bots com personalidades únicas e pontos de nascimento em ruas reais da Cidade (cruzamentos livres!)
@@ -144,8 +145,9 @@ function desviarObstaculosFrente(x, z, vx, vz, obstaculos, ladoPreferido = 1) {
 }
 
 function resolverColisaoBot(x, z, obstaculos) {
-    let rx = Math.max(-47, Math.min(47, x));
-    let rz = Math.max(-44, Math.min(44, z));
+    const { minX, maxX, minZ, maxZ } = LIMITES_NAVEGACAO_CIDADE;
+    let rx = Math.max(minX, Math.min(maxX, x));
+    let rz = Math.max(minZ, Math.min(maxZ, z));
     if (!obstaculos || !obstaculos.length) return { x: rx, z: rz };
 
     for (let i = 0; i < obstaculos.length; i++) {

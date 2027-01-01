@@ -6,6 +6,9 @@
 
 import { criarCachePredios, criarBlocoPredios, encaixarPredio } from './predios.js';
 import { criarMontanhasHorizonte } from './montanhas.js';
+import { criarEntradaCidade } from './entradaCidade.js';
+import { criarTerminaisCidade } from './terminaisCidade.js';
+import { LIMITES_CIDADE, BOCA_RUA_SEM_SAIDA, RUAS_SEM_SAIDA, ROTATORIA, COMPRIMENTO_VIA_EXTERIOR, desvioViaExterior } from './layoutCidade.js';
 import { criarCacheArvores, criarBlocoArvores } from './arvores.js';
 import {
     criarMaterialCalcadaBlocos,
@@ -29,7 +32,9 @@ function criarTexturaAsfaltoBase(scene, nome) {
 
 function criarSuperficieAndavel(quadras, superficiesExtras = []) {
     const alturaCalcada = 0.14;
-    const inset = (q, x, z) => min(q.rx - abs(x - q.x), q.rz - abs(z - q.z));
+    const inset = (q, x, z) => q.raio
+        ? q.raio - Math.hypot(x - q.x, z - q.z)
+        : min(q.rx - abs(x - q.x), q.rz - abs(z - q.z));
     const floor = (x, z) => {
         let y = 0;
         for (let i = 0; i < quadras.length; i++) {
@@ -64,7 +69,7 @@ function criarSuperficieAndavel(quadras, superficiesExtras = []) {
     // ignorando quando está em cima de banco ou cerca viva.
     floor.surfaceType = (x, z) => {
         for (let i = 0; i < superficiesExtras.length; i++) {
-            if (inset(superficiesExtras[i], x, z) >= 0.02) return 'concreto';
+            if (inset(superficiesExtras[i], x, z) >= 0.02) return superficiesExtras[i].tipo || 'concreto';
         }
         for (let i = 0; i < quadras.length; i++) {
             if (inset(quadras[i], x, z) >= 1.75) return 'grama';
@@ -86,9 +91,11 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     matAsfalto.specularColor = new Color3(0.018, 0.018, 0.018);
     matAsfalto.specularPower = 16;
 
-    const larguraMundo = 124;
-    const profMundo = 116;
+    const larguraMundo = LIMITES_CIDADE.xMax * 2;
+    const fimAsfalto = 41.2;
+    const profMundo = fimAsfalto - LIMITES_CIDADE.zMin;
     const piso = MeshBuilder.CreateGround('CidadeAsfalto', { width: larguraMundo, height: profMundo }, scene);
+    piso.position.z = LIMITES_CIDADE.zMin + profMundo / 2;
     const uv = piso.getVerticesData(VertexBuffer.UVKind);
     for (let i = 0; i < uv.length; i += 2) {
         uv[i] *= larguraMundo / 4;
@@ -168,8 +175,8 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
 
     // Avenida central larga (X = 0, largura 11m: de -5.5 a +5.5), mão dupla em 1 única fita mipmapped!
     const yMarca = 0.014;
-    const malhaAmarela = MeshBuilder.CreateGround('CidadeFaixasAmarelas', { width: 0.72, height: 102 }, scene);
-    malhaAmarela.position.set(0, yMarca, 0);
+    const malhaAmarela = MeshBuilder.CreateGround('CidadeFaixasAmarelas', { width: 0.72, height: 86 }, scene);
+    malhaAmarela.position.set(0, yMarca, -3);
     malhaAmarela.material = matAmarelo;
     malhaAmarela.isPickable = false;
     malhaAmarela.receiveShadows = false;
@@ -178,7 +185,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
 
     // Faixas brancas tracejadas separando as 2 faixas de cada sentido da avenida central
     for (const xFaixa of [-2.75, 2.75]) {
-        for (let z = -48; z <= 48; z += 4.6) {
+        for (let z = -44; z <= 38; z += 4.6) {
             if (Math.abs(z) < 3.4 || Math.abs(z - 22) < 3.4 || Math.abs(z + 22) < 3.4) continue;
             const traco = MeshBuilder.CreateGround('av_traco', { width: 0.36, height: 2.45 }, scene);
             traco.position.set(xFaixa, yMarca, z);
@@ -191,7 +198,9 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     for (const zRua of zRuasLaterais) {
         // Linha central tracejada nas pistas menores (esquerda e direita)
         for (const lado of [-1, 1]) {
-            for (let x = 9.5; x <= 46; x += 4.2) {
+            const ramo = RUAS_SEM_SAIDA.find(r => r.lado === lado && r.z === zRua);
+            const fim = ramo ? ramo.fundo - 1.6 : 46;
+            for (let x = 9.5; x <= fim; x += 4.2) {
                 if (Math.abs(x - 25.5) < 3.0) continue;
                 const traco = MeshBuilder.CreateGround('rua_traco', { width: 0.32, height: 2.2 }, scene);
                 traco.rotation.y = Math.PI * 0.5;
@@ -260,9 +269,43 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     const hCalcada = 0.14;
 
     const quadrasAndaveis = [];
-    const superficiesMob = [];
+    const superficiesMob = [{ x: 0, z: ROTATORIA.z, raio: ROTATORIA.ilha, topo: 0.162, tipo: 'grama' }];
     const superficesSolo = [piso];
     const blocosCidade = []; // { x, z, malhas, ativo }
+
+    const atualizarEntrada = criarEntradaCidade(scene, buildingData, cameraObstacleMeshes, sombras);
+    criarTerminaisCidade(scene, {
+        asfalto: matAsfalto, grama: matGrama, calcada: matCalcada, meioFio: matMeioFio,
+        amarelo: matAmarelo, branco: matBrancoViario,
+    }, sombras);
+
+    const arvoresExterior = [];
+    for (const lado of [-1, 1]) {
+        for (let i = 0; i < 6; i++) {
+            const t = (2.3 + i * 3.15) / COMPRIMENTO_VIA_EXTERIOR;
+            arvoresExterior.push({
+                x: lado * (7.35 + (i % 2) * 0.65) + desvioViaExterior(t),
+                z: LIMITES_CIDADE.zMin - COMPRIMENTO_VIA_EXTERIOR * t,
+                modelo: i % 3 === 0 ? 'pontuda' : 'redonda',
+                cor: i % 3 === 1 ? 'laranja' : i % 2 ? 'verdeEscuro' : 'verdeClaro',
+                escala: 1.18 - i * 0.047,
+            });
+        }
+    }
+    const entradaArvores = criarBlocoArvores(scene, arvoresExterior, cacheArvores, 'EntradaExterior');
+    sombras?.registrar(entradaArvores.malhasSombra, true);
+
+    for (const ramo of RUAS_SEM_SAIDA) {
+        const altura = 3.6;
+        const parede = MeshBuilder.CreateBox('FundoRuaSemSaida', { width: 0.52, depth: 6.54, height: altura }, scene);
+        parede.position.set(ramo.lado * (ramo.fundo - 0.24), altura * 0.5, ramo.z);
+        parede.material = matMeioFio;
+        parede.isPickable = true;
+        parede.freezeWorldMatrix();
+        sombras?.registrar([parede], true);
+        cameraObstacleMeshes.push(parede);
+        buildingData.push({ x: parede.position.x, z: ramo.z, w: 0.52, d: 6.54, height: altura, bloqueiaVisao: true });
+    }
 
     for (const lado of [-1, 1]) {
         const prefixoLado = lado < 0 ? 'E' : 'D';
@@ -444,6 +487,19 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                         icone: null,
                         frente: frenteAvenida,
                     };
+                    const ramo = RUAS_SEM_SAIDA.find(item => item.lado === lado && Math.abs(item.z - qz) === 11);
+                    if (ramo) {
+                        const fracaoInterior = Math.sign(qz - ramo.z);
+                        const larguraPar = (ramo.fundo - BOCA_RUA_SEM_SAIDA) / 2;
+                        const faceRua = ramo.z + fracaoInterior * 3.1;
+                        for (const [i, predio] of [p1, p2].entries()) {
+                            predio.w = larguraPar + 0.035;
+                            predio.d = 5.85;
+                            predio.x = lado * (BOCA_RUA_SEM_SAIDA + (i + 0.5) * larguraPar);
+                            predio.z = faceRua + fracaoInterior * predio.d * 0.5;
+                            predio.frente = fracaoInterior > 0 ? 'sul' : 'norte';
+                        }
+                    }
                     specsPredios.push(p1, p2);
 
                     const cores = ['verdeClaro', 'verdeEscuro', 'laranja'];
@@ -456,6 +512,7 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                         { x: qx + lado * 5.6, z: qz + 4.8 },
                     ];
                     pontosArv.forEach((pt, idx) => {
+                        if (ramo && Math.abs(pt.z - ramo.z) < 10.1) return;
                         specsArvores.push({
                             x: pt.x,
                             z: pt.z,
@@ -475,6 +532,12 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
                         { x: qx - lado * 6.4, z: qz - 2.6, y: hCalcada, rotacao: rotBancoAv },
                         { x: qx + lado * 0.2, z: qz + 6.6, y: hCalcada, rotacao: Math.PI }
                     );
+
+                    if (ramo) {
+                        for (const item of [...specsBancos, ...specsCercas]) {
+                            if (Math.sign(item.z - qz) === Math.sign(ramo.z - qz)) item.z = qz + 1.4 * Math.sign(qz - ramo.z);
+                        }
+                    }
 
                     specsPostes.push({
                         x: qx - lado * (col.w * 0.5 - 0.65),
@@ -533,13 +596,17 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
         }
     }
 
+    const atualizarMontanhas = criarMontanhasHorizonte(scene);
     return {
         asfalto: superficesSolo,
         floorHeight,
         spawn: { x: 0, z: -11 },
-        limites: { tipo: 'retangulo', xMax: 49, zMax: 46 },
+        limites: LIMITES_CIDADE,
         atualizarPenumbra,
-        atualizarHorizonte: criarMontanhasHorizonte(scene),
+        atualizarHorizonte(ehNoite, intensidadeNoite) {
+            atualizarEntrada(ehNoite);
+            atualizarMontanhas(ehNoite, intensidadeNoite);
+        },
         atualizarArvores: cacheArvores.atualizarInteracao,
     };
 }

@@ -34,7 +34,7 @@ export function segmentoBloqueadoPorPredio(ax, az, bx, bz, obstaculos) {
     const dz = bz - az;
     for (let i = 0; i < obstaculos.length; i++) {
         const b = obstaculos[i];
-        if (!b || b.height < 3.0 || b.w < 4.0 || b.d < 4.0) continue;
+        if (!b || (!b.bloqueiaVisao && (b.height < 3.0 || b.w < 4.0 || b.d < 4.0))) continue;
         const minX = b.x - b.w * 0.5;
         const maxX = b.x + b.w * 0.5;
         const minZ = b.z - b.d * 0.5;

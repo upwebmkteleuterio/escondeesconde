@@ -1,12 +1,15 @@
 /** Grade de navegação da Cidade com A* e validação contínua dos trechos. */
 
+import { LIMITES_CIDADE } from '../cenario/layoutCidade.js';
+
 export const RAIO_NAVEGACAO_BOT = 0.54;
 export const ALTURA_MINIMA_OBSTACULO_BOT = 0.45;
 
-const MIN_X = -47;
-const MAX_X = 47;
-const MIN_Z = -44;
-const MAX_Z = 44;
+const MAX_X = LIMITES_CIDADE.xMax - 2;
+const MIN_X = -MAX_X;
+const MIN_Z = LIMITES_CIDADE.zMin + 2;
+const MAX_Z = LIMITES_CIDADE.zMax - 2;
+export const LIMITES_NAVEGACAO_CIDADE = Object.freeze({ minX: MIN_X, maxX: MAX_X, minZ: MIN_Z, maxZ: MAX_Z });
 const CELL = 1.8;
 
 const COLS = Math.ceil((MAX_X - MIN_X) / CELL);
