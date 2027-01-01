@@ -281,10 +281,10 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
 
     const arvoresExterior = [];
     for (const lado of [-1, 1]) {
-        for (let i = 0; i < 6; i++) {
-            const t = (2.3 + i * 3.15) / COMPRIMENTO_VIA_EXTERIOR;
+        for (let i = 0; i < 7; i++) {
+            const t = (2.65 + i * 2.63) / COMPRIMENTO_VIA_EXTERIOR;
             arvoresExterior.push({
-                x: lado * (7.35 + (i % 2) * 0.65) + desvioViaExterior(t),
+                x: lado * (6.9 + (i % 2) * 0.68) + desvioViaExterior(t),
                 z: LIMITES_CIDADE.zMin - COMPRIMENTO_VIA_EXTERIOR * t,
                 modelo: i % 3 === 0 ? 'pontuda' : 'redonda',
                 cor: i % 3 === 1 ? 'laranja' : i % 2 ? 'verdeEscuro' : 'verdeClaro',

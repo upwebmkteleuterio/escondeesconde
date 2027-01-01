@@ -11,5 +11,5 @@ export const BOCA_RUA_SEM_SAIDA = 29;
 
 export const COMPRIMENTO_VIA_EXTERIOR = 20;
 export function desvioViaExterior(fracao) {
-    return -7.2 * fracao ** 3;
+    return -7.2 * fracao ** 4.2;
 }

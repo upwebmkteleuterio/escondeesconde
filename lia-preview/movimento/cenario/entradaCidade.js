@@ -4,7 +4,7 @@ function material(scene, nome, cor, emissiva) {
     const { StandardMaterial, Color3 } = BABYLON;
     const mat = new StandardMaterial(nome, scene);
     mat.diffuseColor = Color3.FromHexString(cor);
-    mat.specularColor = new Color3(0.06, 0.06, 0.06);
+    mat.specularColor = Color3.Black();
     if (emissiva) mat.emissiveColor = Color3.FromHexString(emissiva);
     return mat;
 }
@@ -73,6 +73,9 @@ function criarLetreiro(scene, z) {
     ctx.strokeStyle = '#fff0ca';
     ctx.lineWidth = 9;
     ctx.lineJoin = 'miter';
+    ctx.translate(512, 0);
+    ctx.scale(1.62, 1);
+    ctx.translate(-512, 0);
     for (const pontos of [
         [[386, 91], [464, 27], [518, 71], [567, 37], [638, 91]],
         [[459, 68], [512, 16], [560, 61]],
@@ -102,8 +105,8 @@ function criarLetreiro(scene, z) {
 export function criarEntradaCidade(scene, buildingData, cameraObstacleMeshes, sombras) {
     const { Mesh, MeshBuilder } = BABYLON;
     const z = LIMITES_CIDADE.zMin;
-    const pedra = material(scene, 'EntradaPedraClara', '#d5c2ab');
-    const fascia = material(scene, 'EntradaFascia', '#a89a8a');
+    const pedra = material(scene, 'EntradaPedraClara', '#cbb298');
+    const fascia = material(scene, 'EntradaFascia', '#a99987');
     const saia = material(scene, 'EntradaPerfilInferior', '#796e62');
     const rosa = material(scene, 'EntradaMuroRosa', '#cb9d92');
     const luz = material(scene, 'EntradaLinhaQuente', '#e1aa68', '#ffdd9b');
@@ -188,7 +191,7 @@ export function criarEntradaCidade(scene, buildingData, cameraObstacleMeshes, so
     return (ehNoite) => {
         if (ehNoite === noiteAnterior) return;
         noiteAnterior = ehNoite;
-        for (const [mat, intensidade] of [[pedra, 0.31], [fascia, 0.19], [saia, 0.11], [rosa, 0.25]]) {
+        for (const [mat, intensidade] of [[pedra, 0.38], [fascia, 0.19], [saia, 0.11], [rosa, 0.25]]) {
             mat.unfreeze();
             mat.emissiveColor.copyFrom(mat.diffuseColor).scaleInPlace(ehNoite ? 0.035 : intensidade);
             mat.freeze();
