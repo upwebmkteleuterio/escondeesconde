@@ -157,9 +157,11 @@ export function criarEntradaCidade(scene, buildingData, cameraObstacleMeshes, so
         const xMuro = lado * (7 + LIMITES_CIDADE.xMax + 0.6) / 2;
         const comprimento = LIMITES_CIDADE.xMax + 0.6 - 7;
         caixa(rosa, xMuro, 1.19, z, comprimento, 2.38, 0.56);
-        caixa(pedra, xMuro, 2.43, z, comprimento + 0.08, 0.14, 0.67);
+        const capaMuro = { w: comprimento + 0.08, h: 0.14, d: 0.67 };
+        caixa(pedra, xMuro, 2.43, z, capaMuro.w, capaMuro.h, capaMuro.d);
         buildingData.push({ x: xMuro, z, w: comprimento, d: 0.56, height: 2.50, bloqueiaVisao: true });
-        const colisor = criarCaixa(scene, 'EntradaColisorMuro', xMuro, 1.25, z, comprimento, 2.50, 0.56);
+        // Inclui o ressalto superior no sweep, para a lente não atravessar a borda do muro.
+        const colisor = criarCaixa(scene, 'EntradaColisorMuro', xMuro, 1.25, z, capaMuro.w, 2.50, capaMuro.d);
         colisor.isVisible = false;
         colisor.freezeWorldMatrix();
         cameraObstacleMeshes.push(colisor);
