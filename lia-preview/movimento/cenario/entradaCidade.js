@@ -16,7 +16,7 @@ function criarCaixa(scene, nome, x, y, z, w, h, d) {
 }
 
 // Perfil extrudado em tiras entre duas linhas de mesma ordem (frente, verso e bordas).
-function criarPerfil(scene, nome, superior, inferior, centroZ, profundidade) {
+function criarPerfil(scene, nome, superior, inferior, centroZ, profundidade, { topo = true, base = true } = {}) {
     const { Mesh, VertexData } = BABYLON;
     const posicoes = [];
     const indices = [];
@@ -34,8 +34,8 @@ function criarPerfil(scene, nome, superior, inferior, centroZ, profundidade) {
         const d = inferior[i - 1];
         quad([...b, frente], [...a, frente], [...d, frente], [...c, frente]);
         quad([...a, verso], [...b, verso], [...c, verso], [...d, verso]);
-        quad([...a, frente], [...b, frente], [...b, verso], [...a, verso]);
-        quad([...d, verso], [...c, verso], [...c, frente], [...d, frente]);
+        if (topo) quad([...a, frente], [...b, frente], [...b, verso], [...a, verso]);
+        if (base) quad([...d, verso], [...c, verso], [...c, frente], [...d, frente]);
     }
     const ultimo = superior.length - 1;
     quad([...superior[0], frente], [...superior[0], verso], [...inferior[0], verso], [...inferior[0], frente]);
@@ -124,9 +124,10 @@ export function criarEntradaCidade(scene, buildingData, cameraObstacleMeshes, so
     const perfilX = [-6.57, -5.55, -4.35, -3.15, -1.85, -0.7, 0.7, 1.85, 3.15, 4.35, 5.55, 6.57];
     const arco = perfilX.map(x => [x, 5.31 - 0.021 * x * x]);
     const travessa = perfilX.map(x => [x, 7.19 - 0.018 * Math.abs(x)]);
-    incluir(fascia, criarPerfil(scene, 'PortalArco', travessa, arco, z, fundo));
-    incluir(saia, criarPerfil(scene, 'PortalFrisoInferior',
-        arco.map(([x, y]) => [x, y + 0.31]), arco, z + 0.02, fundo + 0.04));
+    // A faixa escura e a fachada se encontram na mesma linha, sem faces internas ou fundos sobrepostos.
+    const juntaFriso = arco.map(([x, y]) => [x, y + 0.31]);
+    incluir(fascia, criarPerfil(scene, 'PortalArco', travessa, juntaFriso, z, fundo, { base: false }));
+    incluir(saia, criarPerfil(scene, 'PortalFrisoInferior', juntaFriso, arco, z, fundo, { topo: false }));
 
     incluir(fascia, criarPerfil(scene, 'PortalCoroamento',
         [[-6.9, 7.41], [0, 8.02], [6.9, 7.41]],
@@ -185,6 +186,9 @@ export function criarEntradaCidade(scene, buildingData, cameraObstacleMeshes, so
         mesh.isPickable = false;
         mesh.freezeWorldMatrix();
         if (mat !== luz) sombras?.registrar([mesh], true);
+        // O material escuro já diferencia as faces internas. Elas projetam sombra,
+        // mas ficam fora da própria amostragem rente à face, que gerava riscos no pilar.
+        if (mat === saia) mesh.receiveShadows = false;
         mat.freeze();
     }
 

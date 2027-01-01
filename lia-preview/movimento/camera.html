@@ -846,6 +846,7 @@
         import { criarSistemaPostes } from './cenario/postes.js';
         import { criarFaseCidade } from './cenario/cidade.js';
         import { sortearSpawnsPolarizados, encontrarSpawnMaisDistante } from './cenario/spawnsPolarizados.js';
+        import { criarSeletorRua } from './cenario/posicoesRua.js';
         import { criarAssetZoo } from './cenario/zoo.js';
         import { lerCores, personalizarLia, lerPersonagem, obterPersonagem, aplicarEstiloAnime } from './personagens/personalizacao.js';
         import { criarSeguimento } from './camera/seguimento.js';
@@ -969,6 +970,7 @@ function matte(hex){
             let asfalto, floorHeight, limitesMundo, atualizarPenumbra, atualizarArvores;
             let spawnX = 0, spawnZ = -4;
             let spawnsPolarizados = null;
+            let seletorRua;
 
             if (modoCena === 'cidade') {
                 const fase = criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, sombras, postes });
@@ -977,15 +979,15 @@ function matte(hex){
                 limitesMundo = fase.limites;
                 atualizarPenumbra = fase.atualizarPenumbra;
                 atualizarArvores = fase.atualizarArvores;
+                seletorRua = criarSeletorRua(limitesMundo, floorHeight, buildingData);
                 if (emPartidaInicial) {
-                    spawnsPolarizados = sortearSpawnsPolarizados(papelInicial);
+                    spawnsPolarizados = sortearSpawnsPolarizados(papelInicial, seletorRua.estaNaRuaLimpa);
                     window.__hidefallSpawns = spawnsPolarizados;
-                    spawnX = spawnsPolarizados.jogador.x;
-                    spawnZ = spawnsPolarizados.jogador.z;
-                } else {
-                    spawnX = fase.spawn.x;
-                    spawnZ = fase.spawn.z;
                 }
+                const destinoInicial = spawnsPolarizados?.jogador ??
+                    seletorRua.encontrarPontoNaRua(fase.spawn.x, fase.spawn.z);
+                spawnX = destinoInicial.x;
+                spawnZ = destinoInicial.z;
                 notificarProgressoCarga(46, 'Carregando personagem e animações…');
             } else if (modoCena === 'zoo') {
                 const zoo = criarAssetZoo(scene, { buildingData, cameraObstacleMeshes, sombras, postes, matte });
@@ -1046,46 +1048,8 @@ function matte(hex){
 
             // Garante que qualquer Torre (Salve ou teletransporte), Card ou Água nasça ESTRITAMENTE
             // no asfalto de uma rua DENTRO da zona jogável (nunca fora do limite invisível, nunca na calçada/grama/prédio).
-            function estaNaRuaLimpa(x, z, folgaPredio = 2.4) {
-                if (limitesMundo?.tipo === 'retangulo') {
-                    const limX = limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49;
-                    const limZ = limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46;
-                    if (Math.abs(x) > limX - 4.5 || Math.abs(z) > limZ - 4.5) {
-                        return false;
-                    }
-                }
-                // Na Fase Cidade, o asfalto fica em y <= 0.02 (calçadas/quadras/grama ficam elevados em y >= 0.10)
-                if (floorHeight(x, z) > 0.02) return false;
-                if (floorHeight.surfaceType && floorHeight.surfaceType(x, z) === 'grama') return false;
-                for (let i = 0; i < buildingData.length; i++) {
-                    const b = buildingData[i];
-                    if (Math.abs(x - b.x) < b.w * 0.5 + folgaPredio && Math.abs(z - b.z) < b.d * 0.5 + folgaPredio) {
-                        return false;
-                    }
-                }
-                return true;
-            }
-
-            function encontrarPontoNaRua(xAlvo, zAlvo) {
-                let cxBase = xAlvo;
-                let czBase = zAlvo;
-                if (limitesMundo?.tipo === 'retangulo') {
-                    const limX = (limitesMundo.xMax ?? limitesMundo.meiaLargura ?? 49) - 5.0;
-                    const limZ = (limitesMundo.zMax ?? limitesMundo.meiaProfundidade ?? 46) - 5.0;
-                    cxBase = Math.max(-limX, Math.min(limX, xAlvo));
-                    czBase = Math.max(-limZ, Math.min(limZ, zAlvo));
-                }
-                if (estaNaRuaLimpa(cxBase, czBase)) return { x: cxBase, y: floorHeight(cxBase, czBase), z: czBase };
-                for (let raio = 2; raio <= 36; raio += 2) {
-                    for (let i = 0; i < 16; i++) {
-                        const ang = (i / 16) * Math.PI * 2;
-                        const cx = cxBase + Math.cos(ang) * raio;
-                        const cz = czBase + Math.sin(ang) * raio;
-                        if (estaNaRuaLimpa(cx, cz)) return { x: cx, y: floorHeight(cx, cz), z: cz };
-                    }
-                }
-                return { x: 0, y: floorHeight(0, 0), z: 0 };
-            }
+            const { estaNaRuaLimpa, encontrarPontoNaRua } =
+                seletorRua ?? criarSeletorRua(limitesMundo, floorHeight, buildingData);
 
             // Torres de Energia 3D (teletransporte de nascimento do jogador + bots & Torre do Salve)
             const paramsUrl = new URLSearchParams(window.location.search);
@@ -1295,11 +1259,10 @@ function matte(hex){
                         }
                     },
                     onJogadorRenascer: (fug, cacador) => {
-                        const dest = encontrarSpawnMaisDistante(cacador);
-                        const yDest = floorHeight(dest.x, dest.z);
-                        const pontoDest = { x: dest.x, y: yDest, z: dest.z };
+                        const dest = encontrarSpawnMaisDistante(cacador, estaNaRuaLimpa);
+                        const pontoDest = dest ? { ...dest, y: floorHeight(dest.x, dest.z) } : encontrarPontoNaRua(spawnX, spawnZ);
                         if (fug.ehLocal) {
-                            playerRoot.position.set(dest.x, yDest, dest.z);
+                            playerRoot.position.set(pontoDest.x, pontoDest.y, pontoDest.z);
                             sistemaEstamina.resetarParaRespawn?.();
                             sistemaPoderes?.resetarParaRespawn?.();
                             for (const m of malhasLia) {
@@ -1341,6 +1304,7 @@ function matte(hex){
                     motorPartida,
                     sistemaPoderes,
                     spawnsBots: spawnsPolarizados ? spawnsPolarizados.bots : null,
+                    encontrarPontoNaRua,
                     onBotTocarTorre: () => {
                         const ang = Math.random() * Math.PI * 2;
                         const dest = encontrarPontoNaRua(spawnX + Math.cos(ang) * 28, spawnZ + Math.sin(ang) * 28);

@@ -8,7 +8,7 @@ import { criarCachePredios, criarBlocoPredios, encaixarPredio } from './predios.
 import { criarMontanhasHorizonte } from './montanhas.js';
 import { criarEntradaCidade } from './entradaCidade.js';
 import { criarTerminaisCidade } from './terminaisCidade.js';
-import { LIMITES_CIDADE, BOCA_RUA_SEM_SAIDA, RUAS_SEM_SAIDA, ROTATORIA, COMPRIMENTO_VIA_EXTERIOR, desvioViaExterior } from './layoutCidade.js';
+import { LIMITES_CIDADE, LARGURA_AVENIDA, BOCA_RUA_SEM_SAIDA, RUAS_SEM_SAIDA, ROTATORIA, COMPRIMENTO_VIA_EXTERIOR, desvioViaExterior } from './layoutCidade.js';
 import { criarCacheArvores, criarBlocoArvores } from './arvores.js';
 import {
     criarMaterialCalcadaBlocos,
@@ -579,6 +579,11 @@ export function criarFaseCidade(scene, { buildingData, cameraObstacleMeshes, som
     }
 
     const floorHeight = criarSuperficieAndavel(quadrasAndaveis, superficiesMob);
+    floorHeight.estaNoAsfalto = (x, z) => z >= LIMITES_CIDADE.zMin && (
+        (Math.abs(x) <= larguraMundo / 2 && z <= fimAsfalto) ||
+        (Math.abs(x) <= LARGURA_AVENIDA / 2 && z <= ROTATORIA.z) ||
+        Math.hypot(x, z - ROTATORIA.z) <= ROTATORIA.raio
+    );
 
     // Desliga quarteirões além da penumbra (Fog Culling por bloco sem cortar Sol, Lua ou Estrelas!)
     function atualizarPenumbra(pos) {

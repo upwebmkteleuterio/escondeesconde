@@ -382,6 +382,9 @@ export function criarTesteMultiplayer(
                 const spawnPersonalizado = Array.isArray(opcoes.spawnsBots) ? opcoes.spawnsBots[indice] : null;
                 const startX = modoCidade ? (spawnPersonalizado?.x ?? rota.spawnX) : rota.x;
                 const startZ = modoCidade ? (spawnPersonalizado?.z ?? rota.spawnZ) : rota.z;
+                const pontoInicial = modoCidade ? opcoes.encontrarPontoNaRua?.(startX, startZ) : null;
+                const xInicial = pontoInicial?.x ?? startX;
+                const zInicial = pontoInicial?.z ?? startZ;
 
                 const sombraCircular = criarDiscoSombra(indice + 1);
                 const marcadorCacador = papelBot === 'cacador' ? criarMarcadorCabecaCacador(indice + 1, root) : null;
@@ -392,8 +395,8 @@ export function criarTesteMultiplayer(
                           papel: papelBot,
                           personalidade: rota.personalidade,
                           confiancaInicial: indice === 0 ? 0.65 : indice === 1 ? 0.55 : 0.42,
-                          spawnX: startX,
-                          spawnZ: startZ,
+                          spawnX: xInicial,
+                          spawnZ: zInicial,
                       })
                     : null;
 
@@ -449,9 +452,9 @@ export function criarTesteMultiplayer(
                 personalizarLia(malhas)(cores);
 
                 if (modoCidade) {
-                    const y = chao.guide(startX, startZ);
-                    root.position.set(startX, y, startZ);
-                    if (sombraCircular.disco) sombraCircular.disco.position.set(startX, y + 0.025, startZ);
+                    const y = chao.guide(xInicial, zInicial);
+                    root.position.set(xInicial, y, zInicial);
+                    if (sombraCircular.disco) sombraCircular.disco.position.set(xInicial, y + 0.025, zInicial);
                 } else {
                     posicionarElipse(bot);
                 }

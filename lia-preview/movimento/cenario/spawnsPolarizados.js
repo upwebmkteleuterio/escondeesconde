@@ -33,7 +33,7 @@ const QUADRANTES_CIDADE = {
         oposto: 'SO',
         pontos: [
             { x: 25.5, z: 22 },
-            { x: 44, z: 22 },
+            { x: 25.5, z: 4 },
             { x: 25.5, z: 41 },
         ],
     },
@@ -42,7 +42,7 @@ const QUADRANTES_CIDADE = {
         oposto: 'NE',
         pontos: [
             { x: -25.5, z: -22 },
-            { x: -44, z: -22 },
+            { x: -25.5, z: -4 },
             { x: -25.5, z: -41 },
         ],
     },
@@ -66,13 +66,19 @@ function embaralhar(lista) {
  * - Se `papelJogador === 'cacador'`: jogador nasce no quadrante oposto; 3 bots (fugitivos) nascem separados no quadrante dos fugitivos.
  * - Se `papelJogador === 'fugitivo'`: bot 0 (BRUNO = caçador) nasce no quadrante oposto; jogador + bots 1 e 2 (fugitivos) nascem separados no quadrante dos fugitivos.
  */
-export function sortearSpawnsPolarizados(papelJogador = 'fugitivo') {
-    const chaveFugitivos = CHAVES_QUADRANTES[Math.floor(Math.random() * CHAVES_QUADRANTES.length)];
+export function sortearSpawnsPolarizados(papelJogador = 'fugitivo', estaNaRuaLimpa = () => true) {
+    const pontosLivres = ({ pontos }) => pontos.filter(({ x, z }) => estaNaRuaLimpa(x, z));
+    const elegiveis = CHAVES_QUADRANTES.filter(chave => {
+        const quad = QUADRANTES_CIDADE[chave];
+        return pontosLivres(quad).length >= 3 && pontosLivres(QUADRANTES_CIDADE[quad.oposto]).length > 0;
+    });
+    if (!elegiveis.length) return null;
+    const chaveFugitivos = elegiveis[Math.floor(Math.random() * elegiveis.length)];
     const quadFug = QUADRANTES_CIDADE[chaveFugitivos];
     const quadCac = QUADRANTES_CIDADE[quadFug.oposto];
 
-    const pontosFugitivos = embaralhar(quadFug.pontos);
-    const pontoCacador = quadCac.pontos[0]; // Cruzamento interno principal do quadrante oposto
+    const pontosFugitivos = embaralhar(pontosLivres(quadFug));
+    const pontoCacador = pontosLivres(quadCac)[0]; // Cruzamento interno principal do quadrante oposto
 
     if (papelJogador === 'cacador') {
         return {
@@ -103,16 +109,18 @@ export function sortearSpawnsPolarizados(papelJogador = 'fugitivo') {
  * Encontra o cruzamento de rua MAIS DISTANTE do Caçador para o renascimento após os 10s de Limbo.
  * Sorteia entre os 2 pontos mais distantes para não ficar 100% previsível, mas sempre longe do Caçador!
  */
-export function encontrarSpawnMaisDistante(cacadorPos) {
+export function encontrarSpawnMaisDistante(cacadorPos, estaNaRuaLimpa = () => true) {
     const cx = cacadorPos?.x ?? 0;
     const cz = cacadorPos?.z ?? 0;
     const todos = [];
     for (const chave of CHAVES_QUADRANTES) {
         for (const pt of QUADRANTES_CIDADE[chave].pontos) {
+            if (!estaNaRuaLimpa(pt.x, pt.z)) continue;
             const d2 = (pt.x - cx) * (pt.x - cx) + (pt.z - cz) * (pt.z - cz);
             todos.push({ x: pt.x, z: pt.z, d2 });
         }
     }
+    if (!todos.length) return null;
     todos.sort((a, b) => b.d2 - a.d2);
     const escolha = todos[Math.random() < 0.65 ? 0 : Math.min(1, todos.length - 1)];
     return { x: escolha.x, z: escolha.z };
