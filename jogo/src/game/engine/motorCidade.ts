@@ -276,7 +276,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     let asfalto: any;
     let floorHeight: any;
     let limitesMundo: any;
-    let atualizarHorizonte: ((ehNoite: boolean) => void) | undefined;
+    let atualizarHorizonte: ((ehNoite: boolean, intensidadeNoite: number) => void) | undefined;
     let atualizarPenumbra: ((pos: any, ehNoite: boolean) => void) | undefined;
     let atualizarArvores: ((...args: any[]) => void) | undefined;
     let spawnX = 0;
@@ -348,7 +348,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         limitesMundo = { tipo: 'circulo', raio: plazaRadius };
     }
 
-    const clima = criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes });
+    const clima = criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes, noiteUrbana: modoCena === 'cidade' });
     const escuridao = criarSistemaEscuridao(buildingData, dirLight, postes.obterIluminacao);
     const oclusao = criarOclusaoDoPiso(scene, buildingData);
     if (modoCena === 'playground') oclusao.registrar(asfalto);
@@ -984,6 +984,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     const atmosfera = criarSistemaAtmosfera(scene, {
         dirLight, hemiLight, camera,
         diametroCeu: modoCena === 'cidade' ? 640 : 240,
+        noiteUrbana: modoCena === 'cidade',
     });
     const vento = criarSistemaVento();
     camera.minZ = 0.15;
@@ -1644,8 +1645,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
 
         // Mundo 3D desacelera 3x (dtMundo) durante Supervelocidade enquanto jogador e relógio oficial seguem em tempo real!
         postes.atualizar(playerRoot.position, ehNoite);
-        atmosfera.atualizar(dtMundo, playerRoot.position, ehNoite, estadoVento);
-        atualizarHorizonte?.(ehNoite);
+        const intensidadeNoite = clima.estado.intensidadeNoite;
+        atmosfera.atualizar(dtMundo, playerRoot.position, ehNoite, estadoVento, intensidadeNoite);
+        atualizarHorizonte?.(ehNoite, intensidadeNoite);
         torreSpawn.atualizar(dtMundo);
         torreSalve.atualizar(dtMundo);
         fumacaCaptura.atualizar(dtMundo);

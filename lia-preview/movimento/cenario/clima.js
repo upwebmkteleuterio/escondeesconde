@@ -27,11 +27,11 @@ function criarSpriteFlare(scene, nome, corCentro, corMeio, anel = false) {
     return tex;
 }
 
-function criarCampoDeEstrelas(scene) {
+function criarCampoDeEstrelas(scene, noiteUrbana) {
     const { Mesh, MeshBuilder, StandardMaterial, Color3 } = BABYLON;
     const mat = new StandardMaterial('mat_estrelas_noite', scene);
     mat.diffuseColor = Color3.White();
-    mat.emissiveColor = new Color3(0.90, 0.95, 1.0);
+    mat.emissiveColor = noiteUrbana ? new Color3(0.35, 0.39, 0.44) : new Color3(0.90, 0.95, 1.0);
     mat.specularColor = Color3.Black();
     mat.disableLighting = true;
     mat.fogEnabled = false;
@@ -46,8 +46,8 @@ function criarCampoDeEstrelas(scene) {
         return (seed - 1) / 2147483646;
     };
 
-    const raio = 115;
-    const total = 160;
+    const raio = noiteUrbana ? 280 : 115;
+    const total = noiteUrbana ? 55 : 160;
     for (let i = 0; i < total; i++) {
         const azimute = rand() * Math.PI * 2;
         // Concentra acima do horizonte (elevação entre 8° e 86°)
@@ -76,7 +76,7 @@ function criarCampoDeEstrelas(scene) {
     return malha;
 }
 
-export function criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes = [] }) {
+export function criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMeshes = [], noiteUrbana = false }) {
     const { MeshBuilder, StandardMaterial, Color3, Color4, Mesh, LensFlareSystem, LensFlare, Vector3 } = BABYLON;
 
     const estado = {
@@ -160,7 +160,7 @@ export function criarSistemaClima(scene, { hemiLight, dirLight, cameraObstacleMe
     };
 
     // === LUA SÓLIDA + HALO + ESTRELAS (MODO NOITE, IMUNES À NÉVOA!) ===
-    const estrelasMesh = criarCampoDeEstrelas(scene);
+    const estrelasMesh = criarCampoDeEstrelas(scene, noiteUrbana);
 
     const luaMesh = MeshBuilder.CreateSphere('LuaVisivel', { diameter: 5.8, segments: 16 }, scene);
     luaMesh.position.copyFrom(posAstro);

@@ -4,6 +4,7 @@
 // 3. Partículas leves de Poeira / Pólen flutuando no ar ao redor do jogador (1 único draw call com InstancedMesh)
 
 import { atualizarReflexoVidrosPredios } from './predios.js';
+import { GLSL_CEU_NOTURNO } from './ceuNoturno.js';
 
 export const PRESETS_ATMOSFERA = Object.freeze({
     diaSuave: {
@@ -97,9 +98,15 @@ function registrarShaderCeuAtmosferico() {
         uniform vec3 azulHorizonte;
         uniform vec3 douradoSuave;
         uniform vec3 douradoIntenso;
+        uniform float intensidadeNoite;
+        ${GLSL_CEU_NOTURNO}
 
         void main(void) {
             vec3 dir = normalize(vDir);
+            if (intensidadeNoite >= 0.0) {
+                gl_FragColor = vec4(corCeuNoturno(dir.y, intensidadeNoite), 1.0);
+                return;
+            }
             float h = clamp(dir.y, 0.0, 1.0);
 
             // Camada 1 & 2: Degradê vertical dos 2 tons de azul
@@ -137,7 +144,7 @@ function criarTexturaPoeira(scene) {
     return tex;
 }
 
-export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camera, diametroCeu = 240 }) {
+export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camera, diametroCeu = 240, noiteUrbana = false }) {
     const { MeshBuilder, ShaderMaterial, StandardMaterial, Color3, Vector3, Mesh } = BABYLON;
 
     registrarShaderCeuAtmosferico();
@@ -194,9 +201,11 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         fragment: 'atmoSky',
     }, {
         attributes: ['position'],
-        uniforms: ['worldViewProjection', 'sunDir', 'azulTopo', 'azulHorizonte', 'douradoSuave', 'douradoIntenso'],
+        uniforms: ['worldViewProjection', 'sunDir', 'azulTopo', 'azulHorizonte', 'douradoSuave', 'douradoIntenso', 'intensidadeNoite'],
         needAlphaBlending: false,
     });
+    let intensidadeCeu = -1;
+    skyMat.setFloat('intensidadeNoite', intensidadeCeu);
     skyMat.backFaceCulling = false;
     skyMat.disableDepthWrite = true;
     skyMat.fogEnabled = false;
@@ -520,7 +529,7 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         return centro + d;
     }
 
-    function atualizar(dt, posJogador, ehNoite, vento) {
+    function atualizar(dt, posJogador, ehNoite, vento, intensidadeNoite = 0.75) {
         tempo += dt;
 
         // Aplica as 3 técnicas de Luz Dourada apenas quando algum parâmetro ou Dia/Noite mudar (0 custo por frame)
@@ -576,7 +585,13 @@ export function criarSistemaAtmosfera(scene, { dirLight, hemiLight = null, camer
         }
 
         const ceuAtivo = estado.ativo && estado.nevoaAtiva && !ehNoite;
-        skyDome.setEnabled(ceuAtivo);
+        const ceuNoturnoAtivo = noiteUrbana && ehNoite;
+        const novaIntensidade = ceuNoturnoAtivo ? intensidadeNoite : -1;
+        if (novaIntensidade !== intensidadeCeu) {
+            intensidadeCeu = novaIntensidade;
+            skyMat.setFloat('intensidadeNoite', intensidadeCeu);
+        }
+        skyDome.setEnabled(ceuAtivo || ceuNoturnoAtivo);
 
         // Atualiza névoa direcional de 4 camadas (apenas no modo Dia; Noite mantém sua própria penumbra!)
         if (!ehNoite) {
