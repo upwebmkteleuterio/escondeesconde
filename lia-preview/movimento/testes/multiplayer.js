@@ -402,6 +402,7 @@ export function criarTesteMultiplayer(
                 if (cores.Blusa === coresJogador.Blusa && cores.Calça === coresJogador.Calça) cores.Calça = '#855840';
                 bot.cores = cores;
                 personalizarLia(malhas)(cores);
+                opcoes.registrarMalhasFumaca?.(malhas);
 
                 if (modoCidade) {
                     const y = chao.guide(xInicial, zInicial);

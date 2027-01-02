@@ -88,6 +88,7 @@ export function criarSistemaClones(scene, {
     fumacaCaptura,
     motorPartida,
     papelJogador,
+    registrarMalhasFumaca,
 }) {
     const matSombra = criarMaterialSombraBola(scene);
 
@@ -130,6 +131,7 @@ export function criarSistemaClones(scene, {
             const meshes = root.getChildMeshes();
             if (personagemAtual.estilo === 'anime') aplicarEstiloAnime(meshes);
             personalizarLia(meshes)(coresJogador);
+            registrarMalhasFumaca?.(meshes);
             for (const m of meshes) {
                 if (!m) continue;
                 m.isPickable = false;

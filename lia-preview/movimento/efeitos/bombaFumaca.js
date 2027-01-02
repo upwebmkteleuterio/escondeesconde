@@ -1,5 +1,5 @@
 import { agoraMs } from '../cenario/relogioSincronizado.js';
-import { criarNevoaVolumeFumaca } from './nevoaVolumeFumaca.js';
+import { criarSilhuetaFumaca } from './silhuetaFumaca.js';
 
 export const REGRAS_BOMBA_FUMACA = Object.freeze({
     duracaoSegundos: 6,
@@ -11,9 +11,10 @@ export const REGRAS_BOMBA_FUMACA = Object.freeze({
 });
 
 const TEMPO_IMPACTO_MS = 150;
-const PARTICULAS_NUCLEO = 24;
-const TUFOS_BASE = 8;
-const SPRITES_TOPO = PARTICULAS_NUCLEO - TUFOS_BASE * 2;
+const TUFOS_BASE = 15;
+const PLANOS_POR_TUFO = 3;
+const SPRITES_TOPO = 8;
+const INCLINACOES_BASE = [0.23, 0.61, 0.99];
 const SPRITES_POR_NUVEM = SPRITES_TOPO + 6;
 const DURACAO_LANCAMENTO_MS = TEMPO_IMPACTO_MS + REGRAS_BOMBA_FUMACA.duracaoSegundos * 1000;
 const MAX_NUVENS = REGRAS_BOMBA_FUMACA.cargasMaximas;
@@ -130,11 +131,11 @@ function criarMaterialBaseFumaca(scene, BABYLON, textura) {
 
 function criarBaseFumaca(scene, BABYLON, material) {
     const mesh = new BABYLON.Mesh('hfBombaBaseCruzada', scene);
-    const posicoes = new Float32Array(TUFOS_BASE * 2 * 4 * 3);
-    const cores = new Float32Array(TUFOS_BASE * 2 * 4 * 4).fill(1);
+    const posicoes = new Float32Array(TUFOS_BASE * PLANOS_POR_TUFO * 4 * 3);
+    const cores = new Float32Array(TUFOS_BASE * PLANOS_POR_TUFO * 4 * 4).fill(1);
     const indices = [];
     const uvs = [];
-    for (let plano = 0; plano < TUFOS_BASE * 2; plano++) {
+    for (let plano = 0; plano < TUFOS_BASE * PLANOS_POR_TUFO; plano++) {
         const i = plano * 4;
         indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
         uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
@@ -152,32 +153,44 @@ function criarBaseFumaca(scene, BABYLON, material) {
         for (let tufo = 0; tufo < TUFOS_BASE; tufo++) {
             const fase = tufo * 2.39996;
             const angulo = fase + idade * (tufo % 2 === 0 ? 0.11 : -0.08);
-            const raio = centro.raio * (0.12 + Math.sqrt(tufo / (TUFOS_BASE - 1)) * 0.61);
+            const raio = centro.raio * Math.sqrt(tufo / (TUFOS_BASE - 1)) * (0.68 + (tufo % 3) * 0.03);
             const sopro = 0.24 * Math.sin(idade * 0.85 + tufo);
             const x = Math.cos(angulo) * raio + sopro * ventoX;
             const z = Math.sin(angulo) * raio + sopro * ventoZ;
-            const tamanho = 0.25 + centro.raio * (0.66 + (tufo % 3) * 0.035);
-            const baixo = -centro.altura * 0.04;
-            const alto = centro.altura * (0.36 + (tufo % 3) * 0.035);
-            const opacidade = escalaOpacidade * centro.densidade * (0.94 - (tufo % 3) * 0.05);
+            const tamanho = 0.25 + centro.raio * (0.52 + (tufo % 4) * 0.045);
+            const opacidade = escalaOpacidade * centro.densidade * (0.79 - (tufo % 3) * 0.04);
 
-            const vistaX = cameraPos.x - centro.x - x;
-            const vistaZ = cameraPos.z - centro.z - z;
-            const distanciaVista = Math.max(0.001, Math.hypot(vistaX, vistaZ));
-            // Os dois planos de cada tufo se cruzam a 90° e mantêm seu ângulo no mundo.
-            for (let cruz = 0; cruz < 2; cruz++) {
-                const rotacao = fase + cruz * Math.PI / 2;
+            // Pétalas arredondadas sobrepostas em alturas e inclinações diferentes.
+            // As pétalas mais rasas cobrem a base quando vista de cima.
+            for (let plano = 0; plano < PLANOS_POR_TUFO; plano++) {
+                const rotacao = fase + plano * 2.03;
                 const cos = Math.cos(rotacao);
                 const sin = Math.sin(rotacao);
-                const dx = cos * tamanho * 0.5;
-                const dz = sin * tamanho * 0.5;
-                // Suaviza as lâminas que ficam de perfil quando a câmera contorna a nuvem.
-                const frente = Math.abs(vistaZ * cos - vistaX * sin) / distanciaVista;
-                const alphaPlano = opacidade * Math.max(0, Math.min(1, (frente - 0.10) / 0.28));
-                const vertice = (tufo * 2 + cruz) * 4;
+                const inclinacao = INCLINACOES_BASE[(tufo + plano) % PLANOS_POR_TUFO];
+                const subida = Math.sin(inclinacao);
+                const avancada = Math.cos(inclinacao);
+                const meio = tamanho * (0.54 - plano * 0.04);
+                const dx = cos * meio;
+                const dz = sin * meio;
+                const ux = -sin * avancada * meio;
+                const uy = subida * meio;
+                const uz = cos * avancada * meio;
+                const cx = x + cos * tamanho * 0.12;
+                const cz = z + sin * tamanho * 0.12;
+                // Evita que o piso recorte a textura em linhas retas.
+                const cy = Math.max(uy + 0.04, centro.altura * (0.07 + ((tufo + plano * 2) % 5) * 0.032));
+                const vistaX = cameraPos.x - centro.x - cx;
+                const vistaY = cameraPos.y - centro.y - cy;
+                const vistaZ = cameraPos.z - centro.z - cz;
+                const distanciaVista = Math.max(0.001, Math.hypot(vistaX, vistaY, vistaZ));
+                const frente = Math.abs(-sin * subida * vistaX - avancada * vistaY + cos * subida * vistaZ) / distanciaVista;
+                const alphaPlano = opacidade * Math.max(0, Math.min(1, (frente - 0.10) / 0.25));
+                const vertice = (tufo * PLANOS_POR_TUFO + plano) * 4;
                 posicoes.set([
-                    x - dx, baixo, z - dz, x + dx, baixo, z + dz,
-                    x + dx, alto, z + dz, x - dx, alto, z - dz,
+                    cx - dx - ux, cy - uy, cz - dz - uz,
+                    cx + dx - ux, cy - uy, cz + dz - uz,
+                    cx + dx + ux, cy + uy, cz + dz + uz,
+                    cx - dx + ux, cy + uy, cz - dz + uz,
                 ], vertice * 3);
                 for (let canto = 0; canto < 4; canto++) cores[(vertice + canto) * 4 + 3] = alphaPlano;
             }
@@ -327,7 +340,7 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, materialBase, onIm
             const p = particulas[i];
             const sprite = p.sprite;
             if (i < SPRITES_TOPO) {
-                const angulo = (i + TUFOS_BASE * 2) * 2.39996 + idade * (i % 2 === 0 ? 0.11 : -0.08);
+                const angulo = (i + TUFOS_BASE) * 2.39996 + idade * (i % 2 === 0 ? 0.11 : -0.08);
                 const raio = centro.raio * (0.13 + Math.sqrt(i / SPRITES_TOPO) * 0.64);
                 const proporcaoAltura = 0.37 + (i % 4) * 0.105;
                 const y = centro.y + centro.altura * proporcaoAltura;
@@ -370,19 +383,18 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, materialBase, onIm
     };
 }
 
-export function criarBombaFumaca(scene, BABYLON, { onImpacto, obterCamera }) {
+export function criarBombaFumaca(scene, BABYLON, { onImpacto }) {
     const nuvens = [];
     let manager;
     let materialCapsula;
     let materialBase;
-    let nevoa;
+    const silhueta = criarSilhuetaFumaca(BABYLON, MAX_NUVENS);
 
     function preparar() {
         if (manager) return;
         manager = new BABYLON.SpriteManager('hfBombaFumacaSprites', '', MAX_NUVENS * SPRITES_POR_NUVEM, 128, scene);
         manager.texture = criarTexturaFumaca(scene, BABYLON);
         materialBase = criarMaterialBaseFumaca(scene, BABYLON, manager.texture);
-        nevoa = criarNevoaVolumeFumaca(scene, BABYLON, obterCamera(), MAX_NUVENS);
 
         materialCapsula = new BABYLON.StandardMaterial('hfBombaCapsulaMat', scene);
         materialCapsula.diffuseColor = new BABYLON.Color3(0.32, 0.23, 0.16);
@@ -421,12 +433,13 @@ export function criarBombaFumaca(scene, BABYLON, { onImpacto, obterCamera }) {
             const escalaOpacidade = 1 / (1 + sobrepostas * 0.5);
             nuvem.atualizar(dt, vento, cameraPos, personagens, agora, escalaOpacidade);
         }
-        nevoa.atualizar(nuvens, agora, intensidadeNoite);
+        silhueta.atualizar(nuvens, agora, intensidadeNoite);
     }
 
     return {
         disparar,
         atualizar,
+        registrarMalhas: silhueta.registrarMalhas,
         bloqueiaVisao: (origem, alvo) => {
             const agora = agoraMs();
             return nuvens.some(nuvem => nuvem.emCurso(agora) && nuvem.bloqueiaVisao(origem, alvo));
@@ -455,7 +468,7 @@ export function criarBombaFumaca(scene, BABYLON, { onImpacto, obterCamera }) {
         destruir() {
             for (const nuvem of nuvens) nuvem.destruir();
             materialBase?.dispose();
-            nevoa?.destruir();
+            silhueta.atualizar([], agoraMs(), 0);
         },
     };
 }

@@ -642,10 +642,10 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     };
     const bombaFumaca = suportaSistemasJogo
         ? criarBombaFumaca(scene, BABYLON, {
-              obterCamera: () => camera,
               onImpacto: (pos: { x: number; y: number; z: number }) => audioEngine.tocarFumaca3D(pos, 0.48),
           })
         : null;
+    bombaFumaca?.registrarMalhas(malhasLia);
     const audicaoPassos = modoCena === 'cidade' && papelParam === 'fugitivo'
         ? criarAudicaoPassos(volumeBasePasso3D, () => performance.now())
         : null;
@@ -764,6 +764,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   fumacaCaptura,
                   motorPartida,
                   papelJogador: papelParam,
+                  registrarMalhasFumaca: bombaFumaca?.registrarMalhas,
               })
             : null;
     if (sistemaClones) {
@@ -870,6 +871,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         escuridao,
         {
             modoCidade: modoCena === 'cidade',
+            registrarMalhasFumaca: bombaFumaca?.registrarMalhas,
             papelJogador: papelParam,
             motorPartida,
             sistemaPoderes,
