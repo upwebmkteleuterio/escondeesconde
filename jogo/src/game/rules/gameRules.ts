@@ -231,6 +231,10 @@ export const GAME_RULES = {
                 titulo: 'Saída de quinas',
                 regra: 'Com pouco avanço apesar da tentativa de andar, o bot procura um recuo ou desvio curto com passagem livre. Ele termina a manobra antes de retomar o objetivo e evita voltar à área por até 25 segundos.',
             },
+            {
+                titulo: 'Rota interrompida do Caçador',
+                regra: 'Se o Caçador deixa de avançar antes de alcançar seu objetivo, ele recalcula a rota. Se continuar preso, tenta um desvio curto e deixa o ponto de navegação em espera por até 8 segundos. Descansos e vigias de fumaça são preservados.',
+            },
         ],
         blocosCacador: [
             {

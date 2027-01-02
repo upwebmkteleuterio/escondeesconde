@@ -163,6 +163,8 @@ export function criarCerebroBot({
         memoriaPortal: null, // { centroX, centroZ, tempoRestante, pontosVarredura, idxPonto }
         acumPensamento: Math.random() * 0.25,
         tempoRelogio: 0,
+        avancoCacador: null,
+        destinosSuspensos: [],
     };
 
     function totalCargasPoderes() {
@@ -198,6 +200,8 @@ export function criarCerebroBot({
         estado.clonesDesmascarados.clear();
         estado.tempoEscondido = 0;
         estado.planoPosRaioX = null;
+        estado.avancoCacador = null;
+        estado.destinosSuspensos.length = 0;
     }
 
     function precisaDeItem(tipo) {
@@ -235,6 +239,47 @@ export function criarCerebroBot({
             estado.caminho = [{ x, z }];
             estado.waypointIdx = 0;
         }
+    }
+
+    function destinoSuspenso(x, z) {
+        return estado.destinosSuspensos.some(destino =>
+            destino.ate > estado.tempoRelogio && Math.hypot(destino.x - x, destino.z - z) < 1.5
+        );
+    }
+
+    function verificarAvancoCacador(eu, navGrid) {
+        if (estado.parado || estado.reacaoPendente > 0 || estado.fugaTrava) {
+            estado.avancoCacador = null;
+            return;
+        }
+
+        const x = estado.destinoFinalX;
+        const z = estado.destinoFinalZ;
+        const modo = estado.modo;
+        const agora = estado.tempoRelogio;
+        const amostra = estado.avancoCacador;
+        // A medida usa a posição real do bot, inclusive quando o último waypoint já não gera movimento.
+        if (!amostra || Math.hypot(eu.x - amostra.x, eu.z - amostra.z) > 0.6) {
+            estado.avancoCacador = { x: eu.x, z: eu.z, desde: agora, refezRota: false };
+            return;
+        }
+        if (agora - amostra.desde < 1.5) return;
+
+        if (!amostra.refezRota) {
+            definirDestino(x, z, eu, navGrid, true);
+            amostra.refezRota = true;
+            amostra.desde = agora;
+            return;
+        }
+
+        // Suspende apenas o ponto que falhou, incluindo um possível ponto de interceptação.
+        if (!destinoSuspenso(x, z)) {
+            estado.destinosSuspensos.push({ x, z, ate: agora + 8 });
+            if (estado.destinosSuspensos.length > 4) estado.destinosSuspensos.shift();
+        }
+        if (modo === 'investigar') estado.ultimaPista = null;
+        registrarTravamento(eu.x, eu.z, eu, navGrid);
+        estado.avancoCacador = null;
     }
 
     function ativarPoderBot(tipo) {
@@ -404,6 +449,7 @@ export function criarCerebroBot({
             let nota = calorLocal * 58 + calorArea * 34 + Math.random() * 14 - penalidadeZonasTravadas(no.x, no.z);
             if (preferirInterior && no.ehInterior) nota += 22;
             if (vId === evitarNoId) nota -= 30;
+            if (destinoSuspenso(no.x, no.z)) nota -= 200;
             if (nota > melhorNota) {
                 melhorNota = nota;
                 melhorNo = vId;
@@ -446,6 +492,7 @@ export function criarCerebroBot({
             const it = coletaveis[i];
             if (it.tipo === 'agua' && !precisaAgua) continue;
             if (it.tipo === 'poder' && !precisaPoder) continue;
+            if (destinoSuspenso(it.x, it.z)) continue;
 
             const dist = Math.hypot(it.x - eu.x, it.z - eu.z);
             if (dist > 34) continue;
@@ -556,9 +603,12 @@ export function criarCerebroBot({
             z = nuvem.z - Math.cos(reacao.rumoVigia) * raioSaida;
         }
 
+        const chegouAoPonto = Math.hypot(x - eu.x, z - eu.z) <= 0.85;
+        if (!chegouAoPonto && destinoSuspenso(x, z)) return false;
+
         estado.modo = ouviu !== null && !primeiroImpulso ? 'fumaca_ouvir'
             : primeiroImpulso ? 'fumaca_avancar' : vigiar ? 'fumaca_vigiar' : 'fumaca_contornar';
-        estado.parado = Math.hypot(x - eu.x, z - eu.z) <= 0.85;
+        estado.parado = chegouAoPonto;
         estado.correndo = primeiroImpulso && estado.estamina > 8;
         reacao.rumoVigia = Math.atan2(nuvem.x - eu.x, nuvem.z - eu.z);
         if (!estado.parado) definirDestino(x, z, eu, navGrid);
@@ -588,8 +638,8 @@ export function criarCerebroBot({
         }
 
         if (estado.papel === 'cacador') {
-            // 0.5. Portal Vermelho do Juiz aberto: Caçador SEMPRE entra no portal quando aparece!
-            if (portalVermelhoPos) {
+            // O portal tem prioridade enquanto a entrada é alcançável.
+            if (portalVermelhoPos && !destinoSuspenso(portalVermelhoPos.x, portalVermelhoPos.z)) {
                 estado.modo = 'portal_vermelho';
                 estado.parado = false;
                 estado.correndo = estado.estamina > 10;
@@ -780,12 +830,16 @@ export function criarCerebroBot({
 
                 // Curta distância (< 6.5m): fecha direto em cima da posição real do fugitivo (mesmo parado/descansando!),
                 // evitando travar a ~1.4m esperando o alvo se mexer > 2.4m para recalcular o A*!
-                if (menorDist < 6.5) {
+                if (menorDist < 6.5 && !destinoSuspenso(alvoMaisPerto.x, alvoMaisPerto.z)) {
                     estado.destinoFinalX = alvoMaisPerto.x;
                     estado.destinoFinalZ = alvoMaisPerto.z;
                     estado.caminho = [{ x: alvoMaisPerto.x, z: alvoMaisPerto.z }];
                     estado.waypointIdx = 0;
                 } else {
+                    if (destinoSuspenso(alvoInterceptX, alvoInterceptZ)) {
+                        alvoInterceptX = alvoMaisPerto.x;
+                        alvoInterceptZ = alvoMaisPerto.z;
+                    }
                     // Só força recálculo A* se o alvo deslocou > 2.4m ou o caminho acabou (economiza CPU no mobile!)
                     const deslocDestino = Math.hypot(
                         alvoInterceptX - estado.destinoFinalX,
@@ -862,20 +916,16 @@ export function criarCerebroBot({
             //      Varre os arredores (3 pontos ao redor do quarteirão); se ninguém aparecer em 14s, encerra a missão.
             if (estado.memoriaPortal && estado.memoriaPortal.tempoRestante > 0) {
                 const mp = estado.memoriaPortal;
-                if (mp.idxPonto < mp.pontosVarredura.length) {
-                    const alvoVar = mp.pontosVarredura[mp.idxPonto];
-                    const dVar = Math.hypot(alvoVar.x - eu.x, alvoVar.z - eu.z);
-                    if (dVar <= 2.6) {
-                        mp.idxPonto += 1;
-                    }
-                    if (mp.idxPonto < mp.pontosVarredura.length) {
-                        const proxVar = mp.pontosVarredura[mp.idxPonto];
+                while (mp.idxPonto < mp.pontosVarredura.length) {
+                    const ponto = mp.pontosVarredura[mp.idxPonto];
+                    if (Math.hypot(ponto.x - eu.x, ponto.z - eu.z) > 2.6 && !destinoSuspenso(ponto.x, ponto.z)) {
                         estado.modo = 'varredura_portal';
                         estado.parado = false;
                         estado.correndo = estado.estamina > 18;
-                        definirDestino(proxVar.x, proxVar.z, eu, navGrid);
+                        definirDestino(ponto.x, ponto.z, eu, navGrid);
                         return;
                     }
+                    mp.idxPonto++;
                 }
                 // Concluiu a varredura local sem encontrar o fugitivo -> encerra missão e volta à rotina normal!
                 estado.memoriaPortal = null;
@@ -912,6 +962,7 @@ export function criarCerebroBot({
                     estado.ultimaPista.z = livre.z;
                     estado.ultimaPista.faseBusca = 1;
                     estado.modo = 'investigar';
+                    estado.parado = false;
                     definirDestino(livre.x, livre.z, eu, navGrid, true);
                     return;
                 }
@@ -925,6 +976,7 @@ export function criarCerebroBot({
                     estado.ultimaPista.z = livre.z;
                     estado.ultimaPista.faseBusca = 2;
                     estado.modo = 'investigar';
+                    estado.parado = false;
                     definirDestino(livre.x, livre.z, eu, navGrid, true);
                     return;
                 }
@@ -942,10 +994,12 @@ export function criarCerebroBot({
             }
 
             // 4. Patrulha inteligente usando o Mapa Mental (priorizando vias principais e áreas não varridas)
+            const retomandoPatrulha = estado.modo !== 'patrulha';
             estado.modo = 'patrulha';
             estado.parado = estado.estamina <= 12;
             const distDest = Math.hypot(estado.destinoFinalX - eu.x, estado.destinoFinalZ - eu.z);
-            if (distDest < 2.6 || estado.noDestinoId === estado.noAtualId || estado.waypointIdx >= estado.caminho.length) {
+            if (retomandoPatrulha || distDest < 2.6 || estado.noDestinoId === estado.noAtualId ||
+                estado.waypointIdx >= estado.caminho.length || destinoSuspenso(estado.destinoFinalX, estado.destinoFinalZ)) {
                 const proxNo = escolherProximoNoMapaMental(estado.noAnteriorId, true);
                 estado.noDestinoId = proxNo;
                 definirDestino(NOS_MAPA_CIDADE[proxNo].x, NOS_MAPA_CIDADE[proxNo].z, eu, navGrid, true);
@@ -1231,6 +1285,7 @@ export function criarCerebroBot({
         if (estado.acumPensamento >= 0.30) {
             estado.acumPensamento = 0;
             pensar(ctx);
+            if (estado.papel === 'cacador' && ctx.navGrid) verificarAvancoCacador(eu, ctx.navGrid);
             if (ctx.navGrid && !estado.parado && estado.caminho.length === 0) {
                 registrarTravamento(eu.x, eu.z, eu, ctx.navGrid);
             }
