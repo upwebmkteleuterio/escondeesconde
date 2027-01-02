@@ -75,7 +75,7 @@ export const CATALOGO_PODERES = {
 };
 
 const LISTA_IDS = Object.keys(CATALOGO_PODERES);
-const PODERES_DOS_BOTS = LISTA_IDS.filter(id => id !== 'bomba_fumaca');
+const PODERES_DO_CACADOR_BOT = LISTA_IDS.filter(id => id !== 'bomba_fumaca');
 
 function criarTexturaCardMisterio(scene) {
     const w = 256;
@@ -1820,7 +1820,7 @@ export function criarSistemaPoderes(scene, {
         return lista;
     }
 
-    function coletarItemPorBot(itemId) {
+    function coletarItemPorBot(itemId, papel = 'cacador') {
         if (typeof itemId !== 'string') return null;
         const agora = performance.now();
         if (itemId.startsWith('agua_')) {
@@ -1842,7 +1842,8 @@ export function criarSistemaPoderes(scene, {
             item.halo.setEnabled(false);
             item.feixe.setEnabled(false);
             item.respawnEmMs = agora + 18_000;
-            const poderId = PODERES_DOS_BOTS[Math.floor(Math.random() * PODERES_DOS_BOTS.length)];
+            const arsenal = papel === 'fugitivo' ? LISTA_IDS : PODERES_DO_CACADOR_BOT;
+            const poderId = arsenal[Math.floor(Math.random() * arsenal.length)];
             dispararVfxAbsorcao(
                 { x: item.root.position.x, y: item.groundY, z: item.root.position.z },
                 CATALOGO_PODERES[poderId]?.corHex || '#fde68a',

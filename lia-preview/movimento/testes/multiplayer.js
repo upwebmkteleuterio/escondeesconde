@@ -513,6 +513,7 @@ export function criarTesteMultiplayer(
                     clonesDisponiveis: extras.podeBotAtivarClones?.() ?? true,
                     supervelocidadeAtiva: Boolean(extras?.supervelocidadeAtiva),
                     fumaca: extras.fumaca,
+                    dispararFumaca: extras.onBotAtivarFumaca,
                     ouvirPasso: extras.ouvirPasso,
                     velocidadesPadrao: extras?.velocidadesPadrao || null,
                     obstaculos,
@@ -616,7 +617,7 @@ export function criarTesteMultiplayer(
                         const dcx = prox.x - it.x;
                         const dcz = prox.z - it.z;
                         if (dcx * dcx + dcz * dcz < 1.55 * 1.55) {
-                            const res = sistemaPoderesRef.coletarItemPorBot(it.id);
+                            const res = sistemaPoderesRef.coletarItemPorBot(it.id, bot.papel);
                             if (res) {
                                 it._consumido = true;
                                 bot.cerebro.receberColeta(res);

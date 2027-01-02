@@ -1468,6 +1468,12 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                 dtReal: dt,
                 clonesAtivos: sistemaClones?.obterClonesAtivos?.() || [],
                 fumaca: bombaFumaca,
+                onBotAtivarFumaca: ({ x, z }: { x: number; z: number }) => {
+                    const y = floorHeight(x, z);
+                    if (!bombaFumaca?.disparar({ x, y: y + 0.9, z }, { x, y: y + 0.08, z })) return false;
+                    juizOnisciente?.registrarEventoEnergia('poder');
+                    return true;
+                },
                 ouvirPasso: audicaoPassos?.ouvir,
                 supervelocidadeAtiva: superVelAtiva,
                 velocidadesPadrao: velocidadesPadraoTmp,

@@ -14,6 +14,9 @@
 
 import { avaliarVisaoCacador, segmentoBloqueadoPorPredio } from '../fisica/partidaMotor.js';
 import { escolherEstrategiaFugitivo } from './estrategiaFugitivo.js';
+import { escolherManobraFugitivo, encontrarManobraComCobertura } from './arsenalEstrategiasFugitivo.js';
+import { REGRAS_BOMBA_FUMACA } from '../efeitos/bombaFumaca.js';
+import { agoraMs } from '../cenario/relogioSincronizado.js';
 
 // Grade real de cruzamentos de ruas da Fase Cidade
 const GRADE_X = [-44, -25.5, 0, 25.5, 44];
@@ -137,6 +140,11 @@ export function criarCerebroBot({
         cargasInvisibilidade: 0,
         cargasClones: 0,
         cargasSupervelocidade: 0,
+        cargasFumaca: 0,
+        fumacaDisponivelEm: 0,
+        planoFuga: null,
+        historicoManobras: {},
+        avaliarManobraEm: 0,
         poderAtivo: null,
         tempoPoderRestante: 0,
         ativouClonesNesteTick: false,
@@ -176,7 +184,7 @@ export function criarCerebroBot({
             estado.cargasRaioX +
             estado.cargasInvisibilidade +
             estado.cargasClones +
-            estado.cargasSupervelocidade
+            estado.cargasSupervelocidade + estado.cargasFumaca
         );
     }
 
@@ -190,6 +198,11 @@ export function criarCerebroBot({
         estado.cargasInvisibilidade = 0;
         estado.cargasClones = 0;
         estado.cargasSupervelocidade = 0;
+        estado.cargasFumaca = 0;
+        estado.fumacaDisponivelEm = 0;
+        estado.planoFuga = null;
+        estado.historicoManobras = {};
+        estado.avaliarManobraEm = 0;
         estado.poderAtivo = null;
         estado.tempoPoderRestante = 0;
         estado.ativouClonesNesteTick = false;
@@ -228,6 +241,9 @@ export function criarCerebroBot({
             else if (res.poderId === 'invisibilidade') estado.cargasInvisibilidade = Math.min(3, estado.cargasInvisibilidade + 3);
             else if (res.poderId === 'clones') estado.cargasClones = Math.min(3, estado.cargasClones + 3);
             else if (res.poderId === 'supervelocidade') estado.cargasSupervelocidade = Math.min(3, estado.cargasSupervelocidade + 3);
+            else if (res.poderId === 'bomba_fumaca' && estado.papel === 'fugitivo') {
+                estado.cargasFumaca = REGRAS_BOMBA_FUMACA.cargasMaximas;
+            }
         }
     }
 
@@ -620,6 +636,106 @@ export function criarCerebroBot({
         return true;
     }
 
+    function lancarFumaca(disparar, eu) {
+        const agora = agoraMs();
+        if (estado.poderAtivo || estado.cargasFumaca <= 0 || agora < estado.fumacaDisponivelEm || !disparar?.(eu)) return false;
+        estado.cargasFumaca--;
+        estado.fumacaDisponivelEm = agora + Math.max(REGRAS_BOMBA_FUMACA.intervaloDisparoMs, 3000);
+        return true;
+    }
+
+    function executarManobraFuga(ctx, situacao) {
+        const { eu, navGrid, obstaculos, dispararFumaca } = ctx;
+        const { cacador, perigoVisivel, vendoPorRaioX, distCacador, protegido } = situacao;
+        const tempo = estado.tempoRelogio;
+        let plano = estado.planoFuga;
+
+        if (plano?.espera) {
+            if (protegido && tempo < plano.fim) {
+                estado.modo = 'esconder_ativo';
+                estado.parado = true;
+                estado.correndo = false;
+                return true;
+            }
+            // A rotina de esconderijo continua a partir do tempo já aguardado.
+            estado.tempoEscondido = Math.max(estado.tempoEscondido, tempo - plano.inicio);
+            estado.planoFuga = null;
+            return false;
+        }
+
+        if (!plano) {
+            if (tempo < estado.avaliarManobraEm || !navGrid) return false;
+            const fumacaPronta = dispararFumaca && estado.cargasFumaca > 0 && agoraMs() >= estado.fumacaDisponivelEm;
+            const cargas = {
+                fumaca: fumacaPronta,
+                clones: ctx.clonesDisponiveis !== false && estado.cargasClones > 0,
+                adrenalina: estado.cargasAdrenalina > 0,
+                supervelocidade: estado.cargasSupervelocidade > 0,
+            };
+            const podeManobrar = !estado.poderAtivo && perigoVisivel && eu.sendoVisto && distCacador <= 20 &&
+                (cargas.fumaca || cargas.clones || cargas.adrenalina || cargas.supervelocidade);
+            const ameaca = perigoVisivel || vendoPorRaioX ? cacador : null;
+            const cacadorSeAproxima = vendoPorRaioX &&
+                (eu.x - cacador.x) * Math.sin(cacador.heading || 0) +
+                (eu.z - cacador.z) * Math.cos(cacador.heading || 0) > distCacador * 0.3;
+            if (!podeManobrar && !cacadorSeAproxima && !protegido) return false;
+            estado.avaliarManobraEm = tempo + 0.9;
+            const rota = (podeManobrar || cacadorSeAproxima)
+                ? encontrarManobraComCobertura(eu, ameaca, navGrid, obstaculos) : null;
+            const escolha = escolherManobraFugitivo({
+                cargas, visto: podeManobrar, dist: distCacador, vida: eu.vida, rota, perfil,
+                vendoPorRaioX, cacadorSeAproxima, protegido, estamina: estado.estamina,
+            }, estado.historicoManobras, tempo);
+            if (!escolha) return false;
+
+            if (escolha.abertura === 'bomba_fumaca') {
+                if (!lancarFumaca(dispararFumaca, eu)) return false;
+            } else if (escolha.abertura && !ativarPoderBot(escolha.abertura)) {
+                return false;
+            }
+            estado.historicoManobras[escolha.id] = tempo;
+            estado.estrategiaFuga = null;
+            plano = {
+                ...escolha, inicio: tempo, fim: tempo + (escolha.espera ?? 10),
+                virou: false, avaliouInvisibilidade: false,
+            };
+            estado.planoFuga = plano;
+            if (escolha.espera) {
+                estado.modo = 'esconder_ativo';
+                estado.parado = true;
+                estado.correndo = false;
+                return true;
+            }
+        }
+
+        const { esquina, saida } = plano.rota;
+        if (Math.hypot(esquina.x - eu.x, esquina.z - eu.z) < 0.95) plano.virou = true;
+        const destino = plano.virou ? saida : esquina;
+        const chegou = plano.virou && Math.hypot(saida.x - eu.x, saida.z - eu.z) < 0.95;
+        const riscoImediato = tempo - plano.inicio > 0.8 && eu.sendoVisto && perigoVisivel && distCacador < 4;
+        if (chegou || riscoImediato || tempo >= plano.fim ||
+            !navGrid.linhaLivreNoGrid(eu.x, eu.z, destino.x, destino.z)) {
+            estado.planoFuga = null;
+            return false;
+        }
+
+        if (plano.id === 'sumir_no_beco' && !plano.avaliouInvisibilidade &&
+            plano.virou && eu.sendoVisto && perigoVisivel && distCacador <= 12) {
+            plano.avaliouInvisibilidade = true;
+            ativarPoderBot('invisibilidade');
+        }
+        estado.modo = 'fugir';
+        estado.parado = false;
+        estado.correndo = estado.estamina > 5;
+        estado.destinoFinalX = destino.x;
+        estado.destinoFinalZ = destino.z;
+        if (estado.caminho[0] !== destino || estado.caminho.length !== 1) {
+            estado.caminho = [destino];
+            estado.waypointIdx = 0;
+        }
+        return true;
+    }
+
     function pensar(ctx) {
         const {
             eu,
@@ -637,6 +753,7 @@ export function criarCerebroBot({
 
         // A saída curta permanece ativa até o bot chegar ao ponto livre.
         if (estado.fugaTrava) {
+            estado.planoFuga = null;
             if (Math.hypot(estado.fugaTrava.x - eu.x, estado.fugaTrava.z - eu.z) > 0.25) return;
             estado.fugaTrava = null;
             estado.caminho = [];
@@ -1031,7 +1148,8 @@ export function criarCerebroBot({
             // - SEM Raio-X, o Fugitivo NUNCA vê através de paredes!
             // - Só detecta se: (a) está sendo visto e Caçador visível, (b) linha limpa e Caçador visível <= 38m,
             //   ou (c) Raio-X ativo dentro de 1 quadra (<= 22m) com Caçador visível.
-            if (eu.sendoVisto || (!bloqueadoPorPredio && distCacador <= 38)) {
+            const bloqueadoPorFumaca = ctx.fumaca?.bloqueiaVisao?.(eu, cacador);
+            if (!bloqueadoPorFumaca && (eu.sendoVisto || (!bloqueadoPorPredio && distCacador <= 38))) {
                 perigoVisivel = true;
                 estado.ultimaPista = {
                     x: cacador.x,
@@ -1073,8 +1191,10 @@ export function criarCerebroBot({
             estado.modo = 'fugir';
             estado.parado = false;
             estado.correndo = estado.estamina > 10;
+            estado.planoFuga = null;
             if (!estado.poderAtivo && eu.vida < 65) {
-                if (estado.cargasInvisibilidade > 0) ativarPoderBot('invisibilidade');
+                if (lancarFumaca(ctx.dispararFumaca, eu)) estado.estrategiaFuga = null;
+                else if (estado.cargasInvisibilidade > 0) ativarPoderBot('invisibilidade');
                 else if (estado.cargasAdrenalina > 0) ativarPoderBot('adrenalina');
             }
             if (estado.caminho.length === 0 || estado.waypointIdx >= estado.caminho.length) {
@@ -1085,6 +1205,17 @@ export function criarCerebroBot({
             }
             return;
         }
+
+        const limiarVidaTorre = 48 + perfil.coragemRisco * 22 + desesperoVida * 15;
+        const distTorre = torreSalvePos ? Math.hypot(torreSalvePos.x - eu.x, torreSalvePos.z - eu.z) : Infinity;
+        const priorizaTorre = perigoVisivel && eu.vida < limiarVidaTorre && distTorre < 28 && distTorre < distCacador + 8;
+        const protegido = !perigoVisivel && !eu.sendoVisto && bloqueadoPorPredio &&
+            estado.ultimaPista && Math.hypot(estado.ultimaPista.x - eu.x, estado.ultimaPista.z - eu.z) <= 24 &&
+            estado.tempoEscondido < 0.6 && !estado.poderAtivo && estado.cargasRaioX === 0;
+
+        // A Torre mantém prioridade sobre rotas táticas. A fumaça não ocupa o slot de outro poder.
+        if (priorizaTorre) estado.planoFuga = null;
+        else if (executarManobraFuga(ctx, { cacador, perigoVisivel, vendoPorRaioX, distCacador, protegido })) return;
 
         // Executa plano gravado pós-Raio-X assim que o Raio-X encerra (respeitando 1 poder por vez!)
         if (!estado.poderAtivo && estado.planoPosRaioX && estado.ultimaPista) {
@@ -1151,25 +1282,25 @@ export function criarCerebroBot({
             estado.tempoEscondido = 0;
 
             // 2a) Torre do Salve se vida caindo (desespero) e rota viável
-            const limiarVidaTorre = 48 + perfil.coragemRisco * 22 + desesperoVida * 15;
-            if (eu.vida < limiarVidaTorre && torreSalvePos) {
-                const distTorre = Math.hypot(torreSalvePos.x - eu.x, torreSalvePos.z - eu.z);
-                if (distTorre < 28 && distTorre < distCacador + 8) {
-                    estado.estrategiaFuga = null;
-                    estado.modo = 'torre';
-                    estado.parado = false;
-                    estado.correndo = estado.estamina > 5;
-                    definirDestino(torreSalvePos.x, torreSalvePos.z, eu, navGrid, true);
-                    if (!estado.poderAtivo && eu.vida < 50 + perfil.usoPoderAgressivo * 15) {
-                        if (estado.cargasSupervelocidade > 0 && distCacador <= 14) ativarPoderBot('supervelocidade');
-                        else if (estado.cargasAdrenalina > 0) ativarPoderBot('adrenalina');
-                    }
-                    return;
+            if (priorizaTorre) {
+                estado.estrategiaFuga = null;
+                estado.modo = 'torre';
+                estado.parado = false;
+                estado.correndo = estado.estamina > 5;
+                definirDestino(torreSalvePos.x, torreSalvePos.z, eu, navGrid, true);
+                if (!estado.poderAtivo && eu.vida < 50 + perfil.usoPoderAgressivo * 15) {
+                    if (estado.cargasSupervelocidade > 0 && distCacador <= 14) ativarPoderBot('supervelocidade');
+                    else if (estado.cargasAdrenalina > 0) ativarPoderBot('adrenalina');
+                    else lancarFumaca(ctx.dispararFumaca, eu);
                 }
+                return;
             }
 
-            // A estratégia escolhe poderes. O perigo atual sempre mantém a prioridade de navegação.
-            if (!estado.poderAtivo) {
+            // Defesa avulsa: fumaça é válida mesmo sem uma manobra e sem outro poder no arsenal.
+            if (eu.sendoVisto && (distCacador <= 8 || eu.vida <= 50) && !estado.poderAtivo &&
+                lancarFumaca(ctx.dispararFumaca, eu)) {
+                estado.estrategiaFuga = null;
+            } else if (!estado.poderAtivo) {
                 const plano = estado.estrategiaFuga;
                 estado.estrategiaFuga = null;
                 if (eu.sendoVisto || distCacador <= 20) {
