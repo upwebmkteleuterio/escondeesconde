@@ -8,7 +8,7 @@
  * - Micro-feixes e partículas luminosas subindo nas laterais.
  */
 
-import { criarMaterialFeixeDistorcido, criarPulsoChaoTorre } from './efeitosTorre.js';
+import { criarPulsoChaoTorre } from './efeitosTorre.js';
 
 export const TEMAS_TORRE = {
     cacador: {
@@ -128,7 +128,7 @@ function criarTexturaParticula(scene, nome) {
 }
 
 export function criarTorreEnergia(scene, {
-    tipo = 'salve', altura = 26, raioBase = 1.5, pulsoAbertura = false, distorcaoLocal = false,
+    tipo = 'salve', altura = 26, raioBase = 1.5, pulsoAbertura = false,
 } = {}) {
     const uid = Math.random().toString(36).slice(2, 7);
     const root = new BABYLON.TransformNode(`torreEnergia_${uid}`, scene);
@@ -150,15 +150,10 @@ export function criarTorreEnergia(scene, {
         return mat;
     }
 
-    const matColuna = distorcaoLocal
-        ? criarMaterialFeixeDistorcido(scene, `torreMatCol_${uid}`, texColuna, 0)
-        : criarMatSuave(`torreMatCol_${uid}`, texColuna);
-    const matHalo = distorcaoLocal
-        ? criarMaterialFeixeDistorcido(scene, `torreMatHalo_${uid}`, texColuna, 1.75)
-        : criarMatSuave(`torreMatHalo_${uid}`, texColuna);
-    const pulsoChao = pulsoAbertura ? criarPulsoChaoTorre(scene, root, raioBase) : null;
-    let distorcaoAtiva = distorcaoLocal;
+    const matColuna = criarMatSuave(`torreMatCol_${uid}`, texColuna);
+    const matHalo = criarMatSuave(`torreMatHalo_${uid}`, texColuna);
     const matChao = criarMatSuave(`torreMatChao_${uid}`, texChao);
+    const pulsoChao = pulsoAbertura ? criarPulsoChaoTorre(scene, root, raioBase) : null;
 
     // 1. Feixe principal em billboard Y (DOUBLESIDE, sempre voltado para a câmera -> laterais suaves)
     const planoFeixe = BABYLON.MeshBuilder.CreatePlane(`torreFeixe_${uid}`, {
@@ -231,18 +226,8 @@ export function criarTorreEnergia(scene, {
 
     function aplicarIntensidade(alpha) {
         const a = Math.max(0, Math.min(1, alpha));
-        if (distorcaoLocal) {
-            matColuna.setFloat('opacidade', a * 0.72);
-            matHalo.setFloat('opacidade', a * 0.29);
-            const forca = distorcaoAtiva ? 1 : 0;
-            matColuna.setFloat('forca', forca);
-            matHalo.setFloat('forca', forca);
-            matColuna.setFloat('tempo', tempo);
-            matHalo.setFloat('tempo', tempo);
-        } else {
-            matColuna.alpha = a * 0.62;
-            matHalo.alpha = a * 0.24;
-        }
+        matColuna.alpha = a * 0.62;
+        matHalo.alpha = a * 0.24;
         matChao.alpha = a * 0.92;
     }
 
@@ -256,9 +241,6 @@ export function criarTorreEnergia(scene, {
     return {
         root,
         definirTipo: aplicarTema,
-        definirDistorcao(ativa) {
-            distorcaoAtiva = ativa;
-        },
         posicionar(x, y, z) {
             const mudou = Math.hypot(x - root.position.x, z - root.position.z) > 0.1;
             root.position.set(x, y, z);

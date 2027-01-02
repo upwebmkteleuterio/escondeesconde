@@ -1,4 +1,4 @@
-// Dois VFX locais em malhas da torre, com profundidade normal da cena.
+// Pulso no chão em malha local, com profundidade normal da cena.
 const VERTEX_TORRE = `
     attribute vec3 position;
     attribute vec2 uv;
@@ -76,39 +76,4 @@ export function criarPulsoChaoTorre(scene, root, raioBase) {
     }
 
     return { iniciar, atualizar, parar, destruir() { malha.dispose(); material.dispose(); } };
-}
-
-export function criarMaterialFeixeDistorcido(scene, nome, textura, fase) {
-    const material = criarMaterial(scene, nome, `
-        precision mediump float;
-        varying vec2 vUV;
-        uniform sampler2D feixe;
-        uniform float tempo;
-        uniform float forca;
-        uniform float opacidade;
-        uniform float fase;
-        void main() {
-            vec2 uv = vUV;
-            float y = uv.y;
-            float envelope = smoothstep(0.035, 0.14, y) * (1.0 - smoothstep(0.86, 1.0, y));
-            float movimento = sin(y * 21.0 - tempo * 4.1 + fase) * 0.031
-                            + sin(y * 44.0 + tempo * 3.2 - fase) * 0.016;
-            uv.x += movimento * envelope * forca;
-            vec4 amostra = texture2D(feixe, uv);
-            if (forca > 0.001) {
-                float prisma = (0.012 + 0.006 * sin(y * 35.0 - tempo * 6.0)) * forca * envelope;
-                amostra.r = texture2D(feixe, uv + vec2(prisma, 0.0)).r;
-                amostra.b = texture2D(feixe, uv - vec2(prisma, 0.0)).b;
-            }
-            float alpha = amostra.a * opacidade;
-            if (alpha < 0.003) discard;
-            gl_FragColor = vec4(amostra.rgb, alpha);
-        }
-    `, ['tempo', 'forca', 'opacidade', 'fase'], ['feixe']);
-    material.setTexture('feixe', textura);
-    material.setFloat('fase', fase);
-    material.setFloat('opacidade', 0);
-    material.setFloat('tempo', 0);
-    material.setFloat('forca', 1);
-    return material;
 }

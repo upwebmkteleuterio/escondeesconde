@@ -1,6 +1,7 @@
 import { animacaoHumana } from '../personagens/animacao.js';
 import { personalizarLia, coresPadrao } from '../personagens/personalizacao.js';
 import { criarCerebroBot } from '../ia/cerebroBot.js';
+import { criarRastroArrancada } from '../efeitos/rastroArrancada.js';
 import {
     ALTURA_MINIMA_OBSTACULO_BOT,
     criarNavGridCidade,
@@ -358,6 +359,7 @@ export function criarTesteMultiplayer(
                     papel: papelBot,
                     personalidade: rota.personalidade,
                     cerebro,
+                    rastroArrancada: cerebro ? criarRastroArrancada(scene, rota.id) : null,
                     instancia,
                     root,
                     rota,
@@ -444,6 +446,7 @@ export function criarTesteMultiplayer(
             bot.marcadorCacadorMat?.dispose();
             bot.sombraDisco?.dispose();
             bot.sombraMat?.dispose();
+            bot.rastroArrancada?.destruir();
             bot.instancia.dispose();
             bot.root.dispose();
             for (const material of bot.materiais) material.dispose();
@@ -480,6 +483,7 @@ export function criarTesteMultiplayer(
 
             // Se o bot fugitivo foi capturado, fica oculto/espectador durante o Limbo de 10s
             if (capturado) {
+                bot.rastroArrancada?.atualizar(dt, null, null);
                 bot.amostraTravamento = null;
                 if (bot.visivel) {
                     bot.visivel = false;
@@ -707,6 +711,9 @@ export function criarTesteMultiplayer(
                 }
             }
 
+            bot.rastroArrancada?.atualizar(
+                dt, deveMostrar && !invisivelAtivo ? bot.root.position : null, bot.cerebro?.estado.poderAtivo
+            );
             if (!deveMostrar) continue;
 
             // Flutuação suave do marcador luminoso acima da cabeça do Caçador

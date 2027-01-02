@@ -24,7 +24,6 @@ export interface PlaygroundGymDeps {
     obterPlayerNode: () => any;
     acenderTorreSalve: (posicao: { x: number; y: number; z: number }) => void;
     apagarTorreSalve: () => void;
-    definirDistorcaoTorreSalve: (ativa: boolean) => void;
     efeitosJuiz3D: EfeitosJuiz3D | null;
     hudJuiz: HudJuizInstancia | null;
     sistemaPoderes: any;
@@ -246,7 +245,6 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
                 <div class="hf-qa-grid">
                     <button class="hf-qa-btn gold" data-qa="salve-abrir">Acender à frente</button>
                     <button class="hf-qa-btn" data-qa="salve-apagar">Apagar torre</button>
-                    <button class="hf-qa-btn full" data-qa="salve-distorcao" aria-pressed="true">Distorção local ligada</button>
                 </div>
             </div>
 
@@ -364,11 +362,6 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
             fecharDrawer();
         } else if (acao === 'salve-apagar') {
             deps.apagarTorreSalve();
-        } else if (acao === 'salve-distorcao') {
-            const ativa = btn.getAttribute('aria-pressed') !== 'true';
-            deps.definirDistorcaoTorreSalve(ativa);
-            btn.setAttribute('aria-pressed', String(ativa));
-            btn.textContent = ativa ? 'Distorção local ligada' : 'Distorção local desligada';
         } else if (acao.startsWith('poder-')) {
             const sub = acao.replace('poder-', '');
             if (sub === 'limpar') {

@@ -140,6 +140,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         { criarMotorPartida },
         { criarAnticolisao },
         { criarImpulso },
+        { criarRastroArrancada },
         { criarParticulasSolo },
         { criarTorreEnergia },
         { criarFumacaCaptura },
@@ -178,6 +179,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         importarModuloMovimento('fisica/partidaMotor.js'),
         importarModuloMovimento('camera/anticolisao.js'),
         importarModuloMovimento('efeitos/impulso.js'),
+        importarModuloMovimento('efeitos/rastroArrancada.js'),
         importarModuloMovimento('efeitos/particulasSolo.js'),
         importarModuloMovimento('efeitos/torreEnergia.js'),
         importarModuloMovimento('efeitos/fumacaCaptura.js'),
@@ -379,7 +381,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     // Torres de Energia 3D (teletransporte de nascimento do jogador + bots & Torre do Salve)
     const torreSpawn = criarTorreEnergia(scene, { tipo: papelParam, altura: 28, raioBase: 1.55 });
     const torreSalve = criarTorreEnergia(scene, {
-        tipo: 'salve', altura: 26, raioBase: 1.45, pulsoAbertura: true, distorcaoLocal: true,
+        tipo: 'salve', altura: 26, raioBase: 1.45, pulsoAbertura: true,
     });
     const torresBots = [
         criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
@@ -786,7 +788,6 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                   obterPlayerNode: () => playerRoot,
                   acenderTorreSalve: posicao => torreSalve.ativar({ posicao, duracaoSegundos: 0 }),
                   apagarTorreSalve: () => torreSalve.desativar(),
-                  definirDistorcaoTorreSalve: ativa => torreSalve.definirDistorcao(ativa),
                   efeitosJuiz3D,
                   hudJuiz,
                   sistemaPoderes,
@@ -1033,6 +1034,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
 
     const seguimento = criarSeguimento(camConfig, shortestAngleDiff);
     const salto = criarSalto(playerState, playerRoot.position, floorHeight, criarImpulso(scene));
+    const rastroArrancada = suportaSistemasJogo ? criarRastroArrancada(scene) : null;
     const particulasSolo = criarParticulasSolo(scene);
 
     const controles = criarControlesEntrada({
@@ -1593,6 +1595,11 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
         const noLimboLocal = Boolean(motorPartida?.estaNoLimboLocal?.());
         const movendo = Math.hypot(moveX, moveY) > 0 && !noLimboLocal;
         const actualSpeed = noLimboLocal ? 0 : Math.hypot(playerState.velocityX, playerState.velocityZ);
+        rastroArrancada?.atualizar(
+            dt,
+            noLimboLocal ? null : posicaoApresentada,
+            !noLimboLocal && sistemaPoderes?.estado.ativo ? sistemaPoderes.estado.poderId : null
+        );
         const estadoEstamina = sistemaEstamina.estado;
         const velAnimacao = noLimboLocal ? 0 : velocidadeAnimacao;
         const freandoAnimacao = freandoApresentacao;
@@ -2034,6 +2041,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             npcCtrl.dispose();
             posProcesso.dispose();
             bombaFumaca?.destruir();
+            rastroArrancada?.destruir();
             try {
                 motorPartida?.destruir?.();
                 playgroundGym?.destruir();
