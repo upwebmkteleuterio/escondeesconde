@@ -1,4 +1,5 @@
 import { agoraMs } from '../cenario/relogioSincronizado.js';
+import { criarNevoaVolumeFumaca } from './nevoaVolumeFumaca.js';
 
 export const REGRAS_BOMBA_FUMACA = Object.freeze({
     duracaoSegundos: 6,
@@ -280,13 +281,13 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, materialBase, onIm
     }
 
     function atualizar(dt, vento, cameraPos, personagens, agora, escalaOpacidade) {
-        if (!ativo) return 0;
+        if (!ativo) return;
         if (!emCurso(agora)) {
             if (inicioImpacto === -Infinity) capsule.setEnabled(false);
             ativo = false;
             base.mesh.setEnabled(false);
             for (const p of particulas) p.sprite.isVisible = false;
-            return 0;
+            return;
         }
         if (inicioImpacto === -Infinity) {
             const t = Math.min(1, (agora - inicioLancamento) / TEMPO_IMPACTO_MS);
@@ -296,7 +297,7 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, materialBase, onIm
                 origem.z + (impacto.z - origem.z) * t,
             );
             capsule.rotation.x = t * 5;
-            if (t < 1) return 0;
+            if (t < 1) return;
             capsule.setEnabled(false);
             inicioImpacto = inicioLancamento + TEMPO_IMPACTO_MS;
             volume.iniciar(impacto, inicioImpacto);
@@ -356,12 +357,6 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, materialBase, onIm
             }
             sprite.isVisible = sprite.color.a > 0.01;
         }
-
-        const distanciaCamera = Math.hypot(cameraPos.x - centro.x, cameraPos.z - centro.z);
-        const dentroCamera = cameraPos.y >= centro.y && cameraPos.y <= centro.y + centro.altura
-            ? Math.max(0, 1 - distanciaCamera / Math.max(0.01, centro.raio))
-            : 0;
-        return dentroCamera * centro.densidade * 0.63;
     }
 
     return {
@@ -375,7 +370,7 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, materialBase, onIm
     };
 }
 
-export function criarBombaFumaca(scene, BABYLON, { onImpacto }) {
+export function criarBombaFumaca(scene, BABYLON, { onImpacto, obterCamera }) {
     const nuvens = [];
     let manager;
     let materialCapsula;
@@ -387,15 +382,11 @@ export function criarBombaFumaca(scene, BABYLON, { onImpacto }) {
         manager = new BABYLON.SpriteManager('hfBombaFumacaSprites', '', MAX_NUVENS * SPRITES_POR_NUVEM, 128, scene);
         manager.texture = criarTexturaFumaca(scene, BABYLON);
         materialBase = criarMaterialBaseFumaca(scene, BABYLON, manager.texture);
+        nevoa = criarNevoaVolumeFumaca(scene, BABYLON, obterCamera(), MAX_NUVENS);
 
         materialCapsula = new BABYLON.StandardMaterial('hfBombaCapsulaMat', scene);
         materialCapsula.diffuseColor = new BABYLON.Color3(0.32, 0.23, 0.16);
         materialCapsula.emissiveColor = new BABYLON.Color3(0.18, 0.1, 0.04);
-
-        nevoa = document.createElement('div');
-        nevoa.setAttribute('aria-hidden', 'true');
-        nevoa.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;background:#a4b1c1;opacity:0';
-        document.getElementById('renderCanvas')?.after(nevoa);
     }
 
     function disparar(posOrigem, posImpacto) {
@@ -411,11 +402,10 @@ export function criarBombaFumaca(scene, BABYLON, { onImpacto }) {
         return true;
     }
 
-    function atualizar(dt, vento, cameraPos, obterPersonagens) {
+    function atualizar(dt, vento, cameraPos, obterPersonagens, intensidadeNoite) {
         if (!manager) return;
         const agora = agoraMs();
         const personagens = nuvens.some(item => item.emCurso(agora)) ? obterPersonagens() : [];
-        let opacidade = 0;
         for (const nuvem of nuvens) {
             const volume = nuvem.obterVolume(agora);
             let sobrepostas = 0;
@@ -429,10 +419,9 @@ export function criarBombaFumaca(scene, BABYLON, { onImpacto }) {
                 }
             }
             const escalaOpacidade = 1 / (1 + sobrepostas * 0.5);
-            opacidade = Math.max(opacidade, nuvem.atualizar(dt, vento, cameraPos, personagens, agora, escalaOpacidade));
+            nuvem.atualizar(dt, vento, cameraPos, personagens, agora, escalaOpacidade);
         }
-        const novaOpacidade = opacidade.toFixed(2);
-        if (nevoa.style.opacity !== novaOpacidade) nevoa.style.opacity = novaOpacidade;
+        nevoa.atualizar(nuvens, agora, intensidadeNoite);
     }
 
     return {
@@ -466,7 +455,7 @@ export function criarBombaFumaca(scene, BABYLON, { onImpacto }) {
         destruir() {
             for (const nuvem of nuvens) nuvem.destruir();
             materialBase?.dispose();
-            nevoa?.remove();
+            nevoa?.destruir();
         },
     };
 }

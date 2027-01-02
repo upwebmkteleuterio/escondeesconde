@@ -642,6 +642,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
     };
     const bombaFumaca = suportaSistemasJogo
         ? criarBombaFumaca(scene, BABYLON, {
+              obterCamera: () => camera,
               onImpacto: (pos: { x: number; y: number; z: number }) => audioEngine.tocarFumaca3D(pos, 0.48),
           })
         : null;
@@ -1559,7 +1560,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
             motorPartida?.encerrar('time_up');
         }
 
-        bombaFumaca?.atualizar(dt, estadoVento, camera.position, obterPersonagensNaFumaca);
+        bombaFumaca?.atualizar(dt, estadoVento, camera.position, obterPersonagensNaFumaca, clima.estado.intensidadeNoite);
         if (!posicaoSimulada.equals(playerRoot.position)) {
             posicaoAnterior.copyFrom(playerRoot.position);
             posicaoSimulada.copyFrom(playerRoot.position);
