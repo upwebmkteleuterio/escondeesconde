@@ -4,8 +4,8 @@ export const REGRAS_BOMBA_FUMACA = Object.freeze({
     duracaoSegundos: 6,
     intervaloDisparoMs: 250,
     cargasMaximas: 3,
-    raioMetros: 4,
-    alturaMetros: 3,
+    raioMetros: 6,
+    alturaMetros: 6,
     expansaoSegundos: 0.4,
 });
 

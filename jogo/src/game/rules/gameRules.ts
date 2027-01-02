@@ -187,7 +187,7 @@ export const GAME_RULES = {
                 corHex: '#94a8c3',
                 duracaoSegundos: 6,
                 cargasMaximas: 3,
-                resumo: 'Cria uma cortina de fumaça de cerca de 8 m de diâmetro por 6 segundos.',
+                resumo: 'Cria uma cortina de fumaça de até 12 m de diâmetro e 6 m de altura por 6 segundos.',
                 detalhes: [
                     'Cada disparo consome uma carga na hora. O intervalo mínimo entre disparos é de 250 ms. A nuvem dura 6 segundos a partir do impacto, e outro poder pode ser ativado enquanto ela se dissipa.',
                     'O trecho denso da nuvem interrompe a visão do caçador e a perda de vida por avistamento. A captura por toque continua valendo.',
