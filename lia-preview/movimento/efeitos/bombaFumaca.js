@@ -11,6 +11,7 @@ export const REGRAS_BOMBA_FUMACA = Object.freeze({
 
 const TEMPO_IMPACTO_MS = 150;
 const PARTICULAS_NUCLEO = 24;
+const PARTICULAS_BASE = 16;
 const PARTICULAS_POR_NUVEM = PARTICULAS_NUCLEO + 6;
 const DURACAO_LANCAMENTO_MS = TEMPO_IMPACTO_MS + REGRAS_BOMBA_FUMACA.duracaoSegundos * 1000;
 const MAX_NUVENS = REGRAS_BOMBA_FUMACA.cargasMaximas;
@@ -218,9 +219,16 @@ function criarNuvem(scene, BABYLON, manager, materialCapsula, onImpacto) {
             const p = particulas[i];
             const sprite = p.sprite;
             if (i < PARTICULAS_NUCLEO) {
+                // Distribui cada camada do centro à borda para cobrir a rua sem abrir vãos na base.
+                const naBase = i < PARTICULAS_BASE;
+                const indiceCamada = naBase ? i : i - PARTICULAS_BASE;
+                const totalCamada = naBase ? PARTICULAS_BASE : PARTICULAS_NUCLEO - PARTICULAS_BASE;
                 const angulo = i * 2.39996 + idade * (i % 2 === 0 ? 0.11 : -0.08);
-                const raio = centro.raio * (0.13 + Math.sqrt(i / PARTICULAS_NUCLEO) * 0.64);
-                const y = centro.y + centro.altura * (0.16 + (i % 6) * 0.105);
+                const raio = centro.raio * (0.13 + Math.sqrt(indiceCamada / totalCamada) * 0.64);
+                const proporcaoAltura = naBase
+                    ? 0.09 + (indiceCamada % 4) * 0.026
+                    : 0.37 + (indiceCamada % 4) * 0.105;
+                const y = centro.y + centro.altura * proporcaoAltura;
                 const sopro = 0.24 * Math.sin(idade * 0.85 + i);
                 const x = centro.x + Math.cos(angulo) * raio + sopro * ventoX;
                 const z = centro.z + Math.sin(angulo) * raio + sopro * ventoZ;
