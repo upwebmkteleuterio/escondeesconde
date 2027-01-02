@@ -110,3 +110,16 @@ export function usePwaInstall() {
         instalar,
     };
 }
+
+export async function atualizarJogo(): Promise<void> {
+    try {
+        if ('serviceWorker' in navigator) {
+            const registro = await navigator.serviceWorker.getRegistration();
+            await registro?.update();
+        }
+    } catch {
+        // Recarrega também quando a atualização do service worker estiver indisponível.
+    } finally {
+        window.location.reload();
+    }
+}

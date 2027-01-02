@@ -3,7 +3,7 @@ import FeixesAnimados from '@/components/FeixesAnimados';
 import HidefallModal from '@/components/HidefallModal';
 import { useNavegacaoCinematica } from '@/components/TransicaoTela';
 import { audioEngine } from '@/game/audio/audioEngine';
-import { usePwaInstall } from '@/hooks/usePwaInstall';
+import { atualizarJogo, usePwaInstall } from '@/hooks/usePwaInstall';
 import { useUiStore, type QualidadeGrafica } from '@/store/useUiStore';
 
 const OPCOES_QUALIDADE: { id: QualidadeGrafica; label: string }[] = [
@@ -206,16 +206,7 @@ export default function HomeScreen() {
                         </button>
                         <button
                             type="button"
-                            onClick={() => {
-                                if ('serviceWorker' in navigator) {
-                                    navigator.serviceWorker
-                                        .getRegistration()
-                                        .then(r => r?.update())
-                                        .finally(() => window.location.reload());
-                                } else {
-                                    window.location.reload();
-                                }
-                            }}
+                            onClick={atualizarJogo}
                             className="rounded-full border border-sky-300/45 bg-sky-400/15 px-4 py-2 text-xs font-bold text-sky-100 transition hover:bg-sky-400/25 sm:text-sm"
                         >
                             Atualizar Jogo (Puxar nova versão)

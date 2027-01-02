@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { atualizarJogo } from '@/hooks/usePwaInstall';
 
 export default function Menu() {
     const [aberto, abrir] = useState(false);
@@ -76,12 +77,18 @@ export default function Menu() {
                     <NavLink to="/cidade" onClick={() => abrir(false)}>
                         Fase Cidade
                     </NavLink>
+                    <NavLink to="/regras" onClick={() => abrir(false)}>
+                        Regras &amp; Blueprint do Jogo
+                    </NavLink>
                     <NavLink to="/playground" onClick={() => abrir(false)}>
                         Playground
                     </NavLink>
                     <NavLink to="/zoo" onClick={() => abrir(false)}>
                         Asset Zoo
                     </NavLink>
+                    <button type="button" className="acao-menu" onClick={atualizarJogo}>
+                        Atualizar Jogo
+                    </button>
                 </nav>
             </header>
         </>

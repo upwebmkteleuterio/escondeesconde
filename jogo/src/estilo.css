@@ -17,9 +17,23 @@ button:focus-visible, a:focus-visible { outline: 2px solid #367384; outline-offs
 .barra { flex: none; position: relative; z-index: 2; padding: 7px 14px; background: #f6f3eb; border-bottom: 1px solid #23394120; }
 .botao-menu { padding: 6px 11px; border-radius: 8px; background: transparent; border: 1px solid #23394148; color: inherit; }
 .botao-menu [aria-hidden] { display: inline-block; width: 1.15em; }
-.barra nav, .menu-flutuante nav { position: absolute; top: calc(100% + 6px); left: 14px; width: 170px; padding: 6px; background: #233941; border-radius: 9px; box-shadow: 0 12px 32px #14212b38; }
-.barra nav a, .menu-flutuante nav a { display: block; padding: 10px; border-radius: 6px; text-decoration: none; color: #fff9ec; }
-.barra nav a:hover, .barra nav a[aria-current], .menu-flutuante nav a:hover, .menu-flutuante nav a[aria-current] { background: #ffffff24; }
+.barra nav, .menu-flutuante nav {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 14px;
+    width: min(216px, calc(100vw - 72px));
+    max-height: calc(100dvh - 64px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 6px;
+    background: #233941;
+    border-radius: 9px;
+    box-shadow: 0 12px 32px #14212b38;
+}
+.barra nav a, .menu-flutuante nav a, .acao-menu { display: block; padding: 10px; border-radius: 6px; text-decoration: none; color: #fff9ec; }
+.acao-menu { width: 100%; text-align: left; }
+.barra nav a:hover, .barra nav a[aria-current], .menu-flutuante nav a:hover, .menu-flutuante nav a[aria-current], .acao-menu:hover { background: #ffffff24; }
 .fundo-menu { position: fixed; inset: 0; z-index: 34; }
 .menu-flutuante {
     position: fixed;
