@@ -378,7 +378,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
 
     // Torres de Energia 3D (teletransporte de nascimento do jogador + bots & Torre do Salve)
     const torreSpawn = criarTorreEnergia(scene, { tipo: papelParam, altura: 28, raioBase: 1.55 });
-    const torreSalve = criarTorreEnergia(scene, { tipo: 'salve', altura: 26, raioBase: 1.45 });
+    const torreSalve = criarTorreEnergia(scene, {
+        tipo: 'salve', altura: 26, raioBase: 1.45, pulsoAbertura: true, distorcaoLocal: true,
+    });
     const torresBots = [
         criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
         criarTorreEnergia(scene, { tipo: 'fugitivo', altura: 26, raioBase: 1.4 }),
@@ -782,6 +784,9 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                       return encontrarPontoNaRua(fx, fz);
                   },
                   obterPlayerNode: () => playerRoot,
+                  acenderTorreSalve: posicao => torreSalve.ativar({ posicao, duracaoSegundos: 0 }),
+                  apagarTorreSalve: () => torreSalve.desativar(),
+                  definirDistorcaoTorreSalve: ativa => torreSalve.definirDistorcao(ativa),
                   efeitosJuiz3D,
                   hudJuiz,
                   sistemaPoderes,

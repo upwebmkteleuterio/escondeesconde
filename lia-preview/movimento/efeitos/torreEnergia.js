@@ -8,6 +8,8 @@
  * - Micro-feixes e partículas luminosas subindo nas laterais.
  */
 
+import { criarMaterialFeixeDistorcido, criarPulsoChaoTorre } from './efeitosTorre.js';
+
 export const TEMAS_TORRE = {
     cacador: {
         rgbNucleo: '255, 224, 185',
@@ -125,7 +127,9 @@ function criarTexturaParticula(scene, nome) {
     return tex;
 }
 
-export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase = 1.5 } = {}) {
+export function criarTorreEnergia(scene, {
+    tipo = 'salve', altura = 26, raioBase = 1.5, pulsoAbertura = false, distorcaoLocal = false,
+} = {}) {
     const uid = Math.random().toString(36).slice(2, 7);
     const root = new BABYLON.TransformNode(`torreEnergia_${uid}`, scene);
     root.setEnabled(false);
@@ -146,8 +150,14 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
         return mat;
     }
 
-    const matColuna = criarMatSuave(`torreMatCol_${uid}`, texColuna);
-    const matHalo = criarMatSuave(`torreMatHalo_${uid}`, texColuna);
+    const matColuna = distorcaoLocal
+        ? criarMaterialFeixeDistorcido(scene, `torreMatCol_${uid}`, texColuna, 0)
+        : criarMatSuave(`torreMatCol_${uid}`, texColuna);
+    const matHalo = distorcaoLocal
+        ? criarMaterialFeixeDistorcido(scene, `torreMatHalo_${uid}`, texColuna, 1.75)
+        : criarMatSuave(`torreMatHalo_${uid}`, texColuna);
+    const pulsoChao = pulsoAbertura ? criarPulsoChaoTorre(scene, root, raioBase) : null;
+    let distorcaoAtiva = distorcaoLocal;
     const matChao = criarMatSuave(`torreMatChao_${uid}`, texChao);
 
     // 1. Feixe principal em billboard Y (DOUBLESIDE, sempre voltado para a câmera -> laterais suaves)
@@ -221,16 +231,38 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
 
     function aplicarIntensidade(alpha) {
         const a = Math.max(0, Math.min(1, alpha));
-        matColuna.alpha = a * 0.62;
-        matHalo.alpha = a * 0.24;
+        if (distorcaoLocal) {
+            matColuna.setFloat('opacidade', a * 0.72);
+            matHalo.setFloat('opacidade', a * 0.29);
+            const forca = distorcaoAtiva ? 1 : 0;
+            matColuna.setFloat('forca', forca);
+            matHalo.setFloat('forca', forca);
+            matColuna.setFloat('tempo', tempo);
+            matHalo.setFloat('tempo', tempo);
+        } else {
+            matColuna.alpha = a * 0.62;
+            matHalo.alpha = a * 0.24;
+        }
         matChao.alpha = a * 0.92;
+    }
+
+    function iniciarPulso() {
+        if (!pulsoChao) return;
+        const tema = TEMAS_TORRE[tipoAtual];
+        const [r, g, b] = tema.particulaB;
+        pulsoChao.iniciar(new BABYLON.Color3(r, g, b));
     }
 
     return {
         root,
         definirTipo: aplicarTema,
+        definirDistorcao(ativa) {
+            distorcaoAtiva = ativa;
+        },
         posicionar(x, y, z) {
+            const mudou = Math.hypot(x - root.position.x, z - root.position.z) > 0.1;
             root.position.set(x, y, z);
+            if (mudou && ativa) iniciarPulso();
         },
         ativar({ tipo: novoTipo, posicao, duracaoSegundos = 0 } = {}) {
             if (novoTipo) aplicarTema(novoTipo);
@@ -240,11 +272,13 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
             restante = duracaoSegundos;
             root.setEnabled(true);
             particulas.start();
+            iniciarPulso();
         },
         desativar() {
             ativa = false;
             restante = 0;
             particulas.stop();
+            pulsoChao?.parar();
         },
         estaAtiva() {
             return ativa || intensidade > 0.01;
@@ -255,6 +289,7 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
                 return;
             }
             tempo += dt;
+            pulsoChao?.atualizar(dt);
             if (ativa && duracaoTotal > 0) {
                 restante -= dt;
                 if (restante <= 0) {
@@ -281,6 +316,7 @@ export function criarTorreEnergia(scene, { tipo = 'salve', altura = 26, raioBase
             }
         },
         dispose() {
+            pulsoChao?.destruir();
             particulas.dispose();
             planoFeixe.dispose();
             planoHalo.dispose();

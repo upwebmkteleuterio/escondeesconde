@@ -22,6 +22,9 @@ import type { audioEngine as AudioEngineType } from '@/game/audio/audioEngine';
 export interface PlaygroundGymDeps {
     obterPosFrente: (distMetros?: number) => { x: number; y: number; z: number };
     obterPlayerNode: () => any;
+    acenderTorreSalve: (posicao: { x: number; y: number; z: number }) => void;
+    apagarTorreSalve: () => void;
+    definirDistorcaoTorreSalve: (ativa: boolean) => void;
     efeitosJuiz3D: EfeitosJuiz3D | null;
     hudJuiz: HudJuizInstancia | null;
     sistemaPoderes: any;
@@ -239,6 +242,15 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
             </div>
 
             <div class="hf-qa-sec">
+                <div class="hf-qa-title">Torre do Salve</div>
+                <div class="hf-qa-grid">
+                    <button class="hf-qa-btn gold" data-qa="salve-abrir">Acender à frente</button>
+                    <button class="hf-qa-btn" data-qa="salve-apagar">Apagar torre</button>
+                    <button class="hf-qa-btn full" data-qa="salve-distorcao" aria-pressed="true">Distorção local ligada</button>
+                </div>
+            </div>
+
+            <div class="hf-qa-sec">
                 <div class="hf-qa-title">Poderes & Coletáveis 3D</div>
                 <div class="hf-qa-grid">
                     <button class="hf-qa-btn cyan" data-qa="poder-adrenalina">Dar Adrenalina</button>
@@ -340,12 +352,23 @@ export function criarPlaygroundGym(deps: PlaygroundGymDeps): PlaygroundGymInstan
         } else if (acao === 'portal-som' || acao === 'portal-3d') {
             const p = deps.obterPosFrente(4.2);
             deps.efeitosJuiz3D?.abrirPortalVermelho(p.x, p.y, p.z);
+            fecharDrawer();
             if (acao === 'portal-som') {
                 deps.audioEngine.tocarSfx('portal-vermelho-braam', 0.68);
                 deps.hudJuiz?.mostrarAvisoPortalVermelho('PERIGO IMINENTE');
             }
         } else if (acao === 'portal-off') {
             deps.efeitosJuiz3D?.fecharPortalVermelho();
+        } else if (acao === 'salve-abrir') {
+            deps.acenderTorreSalve(deps.obterPosFrente(6));
+            fecharDrawer();
+        } else if (acao === 'salve-apagar') {
+            deps.apagarTorreSalve();
+        } else if (acao === 'salve-distorcao') {
+            const ativa = btn.getAttribute('aria-pressed') !== 'true';
+            deps.definirDistorcaoTorreSalve(ativa);
+            btn.setAttribute('aria-pressed', String(ativa));
+            btn.textContent = ativa ? 'Distorção local ligada' : 'Distorção local desligada';
         } else if (acao.startsWith('poder-')) {
             const sub = acao.replace('poder-', '');
             if (sub === 'limpar') {

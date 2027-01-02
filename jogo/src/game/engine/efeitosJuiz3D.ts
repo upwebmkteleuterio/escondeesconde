@@ -22,13 +22,14 @@ export interface EfeitosJuiz3D {
 
 type FabricaTorreEnergia = (
     scene: any,
-    opcoes?: { tipo?: string; altura?: number; raioBase?: number }
+    opcoes?: { tipo?: string; altura?: number; raioBase?: number; pulsoAbertura?: boolean }
 ) => {
     root: any;
     ativar: (opts: { tipo?: string; posicao?: { x: number; y: number; z: number }; duracaoSegundos?: number }) => void;
     desativar: () => void;
     estaAtiva: () => boolean;
     atualizar: (dt: number) => void;
+    dispose: () => void;
 };
 
 export function criarEfeitosJuiz3D(
@@ -41,6 +42,7 @@ export function criarEfeitosJuiz3D(
         tipo: 'cacador',
         altura: 26,
         raioBase: 1.45,
+        pulsoAbertura: true,
     });
 
     let portalAtivo = false;
@@ -158,8 +160,7 @@ export function criarEfeitosJuiz3D(
     }
 
     function destruir(): void {
-        torrePortalVermelho.desativar();
-        if (torrePortalVermelho.root) torrePortalVermelho.root.dispose();
+        torrePortalVermelho.dispose();
         if (coroaMesh) coroaMesh.dispose();
         if (coroaMat) coroaMat.dispose();
     }
