@@ -1483,6 +1483,7 @@ export async function iniciarMotorCidade(opcoes: OpcoesMotorCidade): Promise<Ins
                     );
                     return evPortal.destinoCacador;
                 },
+                podeBotAtivarClones: () => Boolean(sistemaClones && !sistemaClones.ativo),
                 onBotAtivarClones: (botOrigem: any, duracaoSeg: number) => {
                     if (sistemaClones && !sistemaClones.ativo && botOrigem?.root?.position) {
                         sistemaClones.ativar(botOrigem.root.position, botOrigem.heading || 0, duracaoSeg, {

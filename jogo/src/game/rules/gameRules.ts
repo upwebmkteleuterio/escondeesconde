@@ -304,14 +304,14 @@ export const GAME_RULES = {
                 logicaValidacao: 'escondido + pista <= 24m + tempoEscondido >= 0.6s -> ativa raio_x | leitura <= 22m: dotCostas < -0.25 -> atravessa pelas costas | dotCostas > 0.30 && d <= 19m -> grava planoPosRaioX ("clones_emboscada" | "fuga_oposta") e executa ao encerrar raio_x.',
             },
             {
-                titulo: '3. Uso Estratégico dos 5 Poderes (Nunca Aleatório)',
+                titulo: '3. Arsenal e estratégias de perseguição',
                 regras: [
-                    'Multiclone (Clones): disparado apenas na janela ideal (7m a 19m) — nem colado demais (evita esbarrão imediato) nem longe demais (evita queimar os 15s antes do Caçador chegar).',
-                    'Supervelocidade: ativada quando o Caçador encurta muito (<= 12m) ou a vida cai abaixo de 50% sendo visto, abrindo fuga limpa.',
-                    'Invisibilidade: usada quando está sendo visto em rua aberta (8m a 26m) conforme o desespero sobe.',
-                    'Adrenalina: usada para correr até a Torre do Salve com vida baixa ou abrir distância em fuga próxima.',
+                    'O bot fugitivo usa Adrenalina, Invisibilidade, Visão Raio-X, Multiclone e a arrancada da Supervelocidade. A desaceleração do mundo e a Bomba de Fumaça ficam com o jogador.',
+                    'Durante uma perseguição, pode combinar Multiclone com Invisibilidade, Invisibilidade com Adrenalina ou Adrenalina com Multiclone. Distância, vida, fôlego, estresse, personalidade e cargas definem o que faz sentido.',
+                    'O segundo poder só entra depois do primeiro e se o perigo ainda justificar. A estratégia é descartada ao perder contato ou priorizar a Torre. Um clone só é lançado se o sistema de clones estiver livre.',
+                    'Em emergência, o fugitivo usa Supervelocidade ou Adrenalina para abrir distância. A pontuação reduz a preferência pela última sequência por 45 segundos para variar quando houver alternativas.',
                 ],
-                logicaValidacao: '1 poder por vez (!estado.poderAtivo) | supervelocidade: d <= 12m || (visto && vida < 50%) | clones: 7m..19m (dispara 5 clones reais) | invisibilidade: visto && 8m..26m && nota > 70 | adrenalina: d <= 18m || vida < 55%.',
+                logicaValidacao: 'Um poder por vez. A cada decisão de perseguição, o cérebro valida percepção e arsenal antes de chamar estrategiaFugitivo.js. A navegação e a escolha de cobertura permanecem com o cérebro.',
             },
             {
                 titulo: '4. Coleta Segura & Torre do Salve',

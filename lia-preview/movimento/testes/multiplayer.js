@@ -510,6 +510,7 @@ export function criarTesteMultiplayer(
                     eu,
                     participantes: listaParticipantes,
                     clonesAtivos: extras?.clonesAtivos || [],
+                    clonesDisponiveis: extras.podeBotAtivarClones?.() ?? true,
                     supervelocidadeAtiva: Boolean(extras?.supervelocidadeAtiva),
                     fumaca: extras.fumaca,
                     ouvirPasso: extras.ouvirPasso,

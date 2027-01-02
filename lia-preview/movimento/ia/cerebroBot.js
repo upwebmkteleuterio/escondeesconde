@@ -13,6 +13,7 @@
  */
 
 import { avaliarVisaoCacador, segmentoBloqueadoPorPredio } from '../fisica/partidaMotor.js';
+import { escolherEstrategiaFugitivo } from './estrategiaFugitivo.js';
 
 // Grade real de cruzamentos de ruas da Fase Cidade
 const GRADE_X = [-44, -25.5, 0, 25.5, 44];
@@ -155,6 +156,8 @@ export function criarCerebroBot({
         reacaoFumaca: null,
         clonesDesmascarados: new Map(), // idClone -> { tempoSemVer }
         tempoEscondido: 0,
+        estrategiaFuga: null,
+        ultimaEstrategiaFuga: null,
         planoPosRaioX: null, // 'clones_emboscada' | 'fuga_oposta' | null
         // Memória anti-travamento (evita ficar preso entre árvore e prédio!)
         zonasTravadas: [], // [{ x, z, tempoRestante, vezes }]
@@ -199,6 +202,8 @@ export function criarCerebroBot({
         estado.alvoAvistadoId = null;
         estado.clonesDesmascarados.clear();
         estado.tempoEscondido = 0;
+        estado.estrategiaFuga = null;
+        estado.ultimaEstrategiaFuga = null;
         estado.planoPosRaioX = null;
         estado.avancoCacador = null;
         estado.destinosSuspensos.length = 0;
@@ -620,6 +625,7 @@ export function criarCerebroBot({
             eu,
             participantes,
             clonesAtivos = [],
+            clonesDisponiveis = true,
             supervelocidadeAtiva = false,
             obstaculos,
             torreSalvePos,
@@ -1048,6 +1054,8 @@ export function criarCerebroBot({
             }
         }
 
+        if (!perigoVisivel || distCacador > 26) estado.estrategiaFuga = null;
+
         // Desespero emocional crescente conforme a vida cai durante os 10s de visão!
         const desesperoVida = Math.max(0, Math.min(1, (100 - (eu.vida ?? 100)) / 100));
         if (eu.sendoVisto) {
@@ -1083,7 +1091,7 @@ export function criarCerebroBot({
             const plano = estado.planoPosRaioX;
             estado.planoPosRaioX = null;
             const distUlt = Math.hypot(estado.ultimaPista.x - eu.x, estado.ultimaPista.z - eu.z);
-            if (plano === 'clones_emboscada' && estado.cargasClones > 0 && distUlt >= 7.0 && distUlt <= 20.0) {
+            if (plano === 'clones_emboscada' && clonesDisponiveis && estado.cargasClones > 0 && distUlt >= 7.0 && distUlt <= 20.0) {
                 ativarPoderBot('clones');
             } else if (plano === 'fuga_oposta' && distUlt <= 24.0) {
                 if (estado.cargasSupervelocidade > 0 && distUlt <= 14.0) ativarPoderBot('supervelocidade');
@@ -1118,7 +1126,7 @@ export function criarCerebroBot({
 
             if (dotCostas > 0.30 && distCacador <= 19.0) {
                 // Caçador está vindo pelo lado do prédio: grava plano pós-Raio-X e já escorrega pela saída oposta!
-                if (estado.cargasClones > 0 && distCacador >= 7.0 && distCacador <= 19.0) {
+                if (clonesDisponiveis && estado.cargasClones > 0 && distCacador >= 7.0 && distCacador <= 19.0) {
                     estado.planoPosRaioX = 'clones_emboscada';
                 } else if (
                     estado.cargasInvisibilidade > 0 ||
@@ -1147,6 +1155,7 @@ export function criarCerebroBot({
             if (eu.vida < limiarVidaTorre && torreSalvePos) {
                 const distTorre = Math.hypot(torreSalvePos.x - eu.x, torreSalvePos.z - eu.z);
                 if (distTorre < 28 && distTorre < distCacador + 8) {
+                    estado.estrategiaFuga = null;
                     estado.modo = 'torre';
                     estado.parado = false;
                     estado.correndo = estado.estamina > 5;
@@ -1159,25 +1168,33 @@ export function criarCerebroBot({
                 }
             }
 
-            // 2b) USO ESTRATÉGICO DOS 5 PODERES DO FUGITIVO (Regra global: 1 poder por vez, NUNCA aleatório!)
-            if (!estado.poderAtivo && (eu.sendoVisto || distCacador <= 20.0)) {
-                // Supervelocidade: Caçador muito perto (<= 12m) ou vida crítica (< 50%) sendo visto
-                if (estado.cargasSupervelocidade > 0 && (distCacador <= 12.0 || (eu.sendoVisto && eu.vida < 50))) {
-                    ativarPoderBot('supervelocidade');
-                }
-                // Clones (Multiclone): JANELA IDEAL (7m a 19m) — nem colado (esbarrão), nem longe demais (tempo desperdiçado)
-                else if (estado.cargasClones > 0 && distCacador >= 7.0 && distCacador <= 19.0 && (eu.sendoVisto || em.stress > 0.38)) {
-                    ativarPoderBot('clones');
-                }
-                // Invisibilidade: sendo visto em rua aberta (8m a 26m) com desespero subindo
-                else if (estado.cargasInvisibilidade > 0 && eu.sendoVisto && distCacador >= 8.0 && distCacador <= 26.0) {
-                    const notaInvis =
-                        42 + em.stress * 34 + desesperoVida * 44 + perfil.usoPoderAgressivo * 16;
-                    if (notaInvis > 70) ativarPoderBot('invisibilidade');
-                }
-                // Adrenalina: arrancada para abrir distância em perseguição próxima
-                else if (estado.cargasAdrenalina > 0 && (distCacador <= 18.0 || eu.vida < 55)) {
-                    ativarPoderBot('adrenalina');
+            // A estratégia escolhe poderes. O perigo atual sempre mantém a prioridade de navegação.
+            if (!estado.poderAtivo) {
+                const plano = estado.estrategiaFuga;
+                estado.estrategiaFuga = null;
+                if (eu.sendoVisto || distCacador <= 20) {
+                    const escolha = escolherEstrategiaFugitivo({
+                        dist: distCacador,
+                        visto: eu.sendoVisto,
+                        vida: eu.vida,
+                        stress: em.stress,
+                        estamina: estado.estamina,
+                        desespero: desesperoVida,
+                        perfil,
+                        agora: estado.tempoRelogio,
+                        plano,
+                        ultimoPlano: estado.ultimaEstrategiaFuga,
+                        cargas: {
+                            adrenalina: estado.cargasAdrenalina,
+                            invisibilidade: estado.cargasInvisibilidade,
+                            clones: clonesDisponiveis ? estado.cargasClones : 0,
+                            supervelocidade: estado.cargasSupervelocidade,
+                        },
+                    });
+                    if (escolha && ativarPoderBot(escolha.poder) && escolha.proximo) {
+                        estado.estrategiaFuga = escolha;
+                        estado.ultimaEstrategiaFuga = { id: escolha.id, tempo: estado.tempoRelogio };
+                    }
                 }
             }
 
